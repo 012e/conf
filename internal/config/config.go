@@ -82,7 +82,7 @@ func (c *Config) GetDefault(key, fallback string) string {
 	return fallback
 }
 
-var knownDomains = []string{"audio", "display", "input", "power", "net", "bt", "notify", "dpms", "backlight", "keyboard"}
+var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "net", "bluetooth", "notify"}
 var knownDefaults = []string{"touchpad", "backlight"}
 
 func newViper(domains []string) *viper.Viper {
@@ -173,28 +173,27 @@ func Template() string {
 
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
-# display = "xrandr"  # xrandr
-# input = "xinput"    # xinput
+# display = "xrandr"          # xrandr
+# backlight = "sysfs"         # sysfs
+# session = "xset"            # xset
+# pointer = "xinput"          # xinput
+# keyboard = "setxkbmap"      # setxkbmap
 # power = "powerprofilesctl"
 # net = "nmcli"
-# bt = "bluetoothctl"
+# bluetooth = "bluetoothctl"
 # notify = "dunstctl"
-# Optional domain overrides:
-# dpms = ""
-# backlight = ""
-# keyboard = ""
 
 [defaults]
 touchpad = "touchpad"
 # backlight = "intel_backlight"
 
 [aliases.audio_outputs]
-# speakers / headphones (legacy alias: [aliases.audio_sinks])
+# speakers / headphones
 # headset = "alsa_output.usb-Plantronics_Plantronics_Blackwire_3220_Series"
 # speaker = "HiFi__Speaker__sink"
 
 [aliases.audio_inputs]
-# microphones (legacy alias: [aliases.audio_sources])
+# microphones
 # mic = "HiFi__Mic1__source"
 
 [aliases.input_devices]

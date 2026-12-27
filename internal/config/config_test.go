@@ -18,8 +18,6 @@ touchpad = "ELAN06FA"
 
 [aliases.audio_outputs]
 speakers = "alsa_output.pci-0000_00_1f.3.analog-stereo"
-
-[aliases.audio_sinks]
 headset = "alsa_output.usb-Plantronics#1"
 `
 	cfg, err := config.ParseString(src)
@@ -38,10 +36,10 @@ headset = "alsa_output.usb-Plantronics#1"
 	if got := cfg.ResolveAlias("audio_outputs", "speakers"); got != "alsa_output.pci-0000_00_1f.3.analog-stereo" {
 		t.Fatalf("unexpected audio_outputs alias: %q", got)
 	}
-	if got := cfg.ResolveAlias("audio_sinks", "headset"); got != "alsa_output.usb-Plantronics#1" {
+	if got := cfg.ResolveAlias("audio_outputs", "headset"); got != "alsa_output.usb-Plantronics#1" {
 		t.Fatalf("unexpected alias (hash inside quotes should not strip): %q", got)
 	}
-	if got := cfg.ResolveAlias("audio_sinks", "unknown"); got != "unknown" {
+	if got := cfg.ResolveAlias("audio_outputs", "unknown"); got != "unknown" {
 		t.Fatalf("expected unmatched alias to pass through, got %q", got)
 	}
 }
@@ -69,33 +67,41 @@ func TestEnvOverride(t *testing.T) {
 
 func TestLoadWithDomains(t *testing.T) {
 	t.Setenv("CONF_BACKENDS_CUSTOM", "mybackend")
-	t.Setenv("CONF_BACKENDS_DPMS", "dpmsctl")
-	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " dpms "})
+	t.Setenv("CONF_BACKENDS_SESSION", "xset")
+	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " session "})
 	if err != nil {
 		t.Fatalf("LoadWithDomains failed: %v", err)
 	}
 	if got := cfg.BackendOverride("custom"); got != "mybackend" {
 		t.Fatalf("expected custom override mybackend from env, got %q", got)
 	}
-	if got := cfg.BackendOverride("dpms"); got != "dpmsctl" {
-		t.Fatalf("expected dpms override dpmsctl from env, got %q", got)
+	if got := cfg.BackendOverride("session"); got != "xset" {
+		t.Fatalf("expected session override xset from env, got %q", got)
 	}
 
-	// Built-in Load should also bind new known domains like dpms, backlight, keyboard.
+	// Built-in Load should also bind all known domains.
 	t.Setenv("CONF_BACKENDS_BACKLIGHT", "blctl")
+	t.Setenv("CONF_BACKENDS_POINTER", "xinput")
 	t.Setenv("CONF_BACKENDS_KEYBOARD", "kbdctl")
+	t.Setenv("CONF_BACKENDS_BLUETOOTH", "bluetoothctl")
 	cfg, err = config.Load(t.TempDir() + "/missing.toml")
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
-	if got := cfg.BackendOverride("dpms"); got != "dpmsctl" {
-		t.Fatalf("expected dpms override dpmsctl, got %q", got)
+	if got := cfg.BackendOverride("session"); got != "xset" {
+		t.Fatalf("expected session override xset, got %q", got)
 	}
 	if got := cfg.BackendOverride("backlight"); got != "blctl" {
 		t.Fatalf("expected backlight override blctl, got %q", got)
 	}
+	if got := cfg.BackendOverride("pointer"); got != "xinput" {
+		t.Fatalf("expected pointer override xinput, got %q", got)
+	}
 	if got := cfg.BackendOverride("keyboard"); got != "kbdctl" {
 		t.Fatalf("expected keyboard override kbdctl, got %q", got)
+	}
+	if got := cfg.BackendOverride("bluetooth"); got != "bluetoothctl" {
+		t.Fatalf("expected bluetooth override bluetoothctl, got %q", got)
 	}
 }
 

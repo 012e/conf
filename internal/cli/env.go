@@ -1,0 +1,119 @@
+package cli
+
+import (
+	"io"
+	"strings"
+
+	"conf/internal/config"
+	"conf/internal/domain"
+	"conf/internal/execx"
+	"conf/internal/registry"
+	"conf/internal/term"
+)
+
+// DomainRegistry is the type-erased view of a domain registry used by doctor and config loading.
+type DomainRegistry interface {
+	Domain() string
+	Has(name string) bool
+	Names() []string
+	Inspect(override string) registry.DomainReport
+}
+
+// Env holds shared CLI runtime state, IO streams, config, and domain registries.
+type Env struct {
+	Config     *config.Config
+	ConfigPath string
+	Runner     execx.Runner
+	Stdout     io.Writer
+	Stderr     io.Writer
+
+	JSONOutput bool
+	ColorMode  string
+	NoColor    bool
+
+	Audio     *registry.Registry[domain.Audio]
+	Display   *registry.Registry[domain.Display]
+	Backlight *registry.Registry[domain.Backlight]
+	Session   *registry.Registry[domain.Session]
+	Pointer   *registry.Registry[domain.Pointer]
+	Keyboard  *registry.Registry[domain.Keyboard]
+	Power     *registry.Registry[domain.Power]
+	Net       *registry.Registry[domain.Net]
+	Bluetooth *registry.Registry[domain.Bluetooth]
+	Notify    *registry.Registry[domain.Notify]
+}
+
+// EffectiveColorMode resolves --no-color and --color.
+func (e *Env) EffectiveColorMode() string {
+	if e.NoColor {
+		return "never"
+	}
+	return e.ColorMode
+}
+
+// Palette returns the active lipgloss palette for writer w.
+func (e *Env) Palette(w io.Writer) term.Palette {
+	if e.JSONOutput {
+		return term.Plain()
+	}
+	return term.NewPalette(w, e.EffectiveColorMode())
+}
+
+// OverrideFor returns the scoped flag override when non-empty, or the config override for domainName.
+func (e *Env) OverrideFor(domainName, flagOverride string) string {
+	if v := strings.TrimSpace(flagOverride); v != "" {
+		return v
+	}
+	return e.Config.BackendOverride(domainName)
+}
+
+// ResolveAlias resolves a configured alias within a single scope.
+func (e *Env) ResolveAlias(scope, query string) string {
+	return e.Config.ResolveAlias(scope, query)
+}
+
+// Registries returns all non-nil domain registries in canonical order.
+func (e *Env) Registries() []DomainRegistry {
+	var regs []DomainRegistry
+	if e.Audio != nil {
+		regs = append(regs, e.Audio)
+	}
+	if e.Display != nil {
+		regs = append(regs, e.Display)
+	}
+	if e.Backlight != nil {
+		regs = append(regs, e.Backlight)
+	}
+	if e.Session != nil {
+		regs = append(regs, e.Session)
+	}
+	if e.Pointer != nil {
+		regs = append(regs, e.Pointer)
+	}
+	if e.Keyboard != nil {
+		regs = append(regs, e.Keyboard)
+	}
+	if e.Power != nil {
+		regs = append(regs, e.Power)
+	}
+	if e.Net != nil {
+		regs = append(regs, e.Net)
+	}
+	if e.Bluetooth != nil {
+		regs = append(regs, e.Bluetooth)
+	}
+	if e.Notify != nil {
+		regs = append(regs, e.Notify)
+	}
+	return regs
+}
+
+// RegisteredDomains returns the domain names of all non-nil registries.
+func (e *Env) RegisteredDomains() []string {
+	regs := e.Registries()
+	domains := make([]string, len(regs))
+	for i, r := range regs {
+		domains[i] = r.Domain()
+	}
+	return domains
+}
