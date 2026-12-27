@@ -1,0 +1,253 @@
+package audio
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"conf/internal/domain"
+	"conf/internal/execx"
+	"conf/internal/registry"
+)
+
+var (
+	reWpctlVol  = regexp.MustCompile(`Volume:\s*([0-9.]+)(\s+\[MUTED\])?`)
+	reWpctlNode = regexp.MustCompile(`^(\*?)\s*(\d+)\.\s+(.*?)(?:\s+\[vol:\s*([0-9.]+)(\s+MUTED)?\])?$`)
+)
+
+// WpctlFactory returns the registry factory for WirePlumber/PipeWire's wpctl backend.
+func WpctlFactory(r execx.Runner) registry.Factory[domain.Audio] {
+	return registry.Factory[domain.Audio]{
+		Name:     "wpctl",
+		Priority: 100,
+		Probe: func() registry.ProbeResult {
+			if ok, _ := execx.HasCommand(r, "wpctl"); !ok {
+				return registry.Fail("wpctl not found in PATH")
+			}
+			if _, err := r.Run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"); err != nil {
+				return registry.Fail("wpctl cannot reach PipeWire/WirePlumber: " + err.Error())
+			}
+			return registry.OK("wpctl connected to PipeWire/WirePlumber")
+		},
+		New: func() (domain.Audio, error) {
+			return &wpctlBackend{r: r}, nil
+		},
+	}
+}
+
+type wpctlBackend struct {
+	r execx.Runner
+}
+
+func (b *wpctlBackend) getVolume(target string) (int, bool, error) {
+	out, err := b.r.Run("wpctl", "get-volume", target)
+	if err != nil {
+		return 0, false, err
+	}
+	return ParseWpctlVolume(out)
+}
+
+// ParseWpctlVolume parses output such as "Volume: 0.60" or "Volume: 0.60 [MUTED]".
+func ParseWpctlVolume(out string) (int, bool, error) {
+	m := reWpctlVol.FindStringSubmatch(strings.TrimSpace(out))
+	if m == nil {
+		return 0, false, fmt.Errorf("unexpected wpctl volume output: %q", strings.TrimSpace(out))
+	}
+	f, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return 0, false, err
+	}
+	return int(math.Round(f * 100)), strings.Contains(m[2], "MUTED"), nil
+}
+
+// ParseWpctlStatus extracts sink or source entries from `wpctl status` output.
+func ParseWpctlStatus(out, section string) []domain.AudioDevice {
+	var devices []domain.AudioDevice
+	inAudio := false
+	inTarget := false
+
+	for _, raw := range strings.Split(out, "\n") {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "Audio" {
+			inAudio = true
+			inTarget = false
+			continue
+		}
+		if inAudio && (trimmed == "Video" || trimmed == "Settings") {
+			break
+		}
+		if !inAudio {
+			continue
+		}
+
+		clean := strings.TrimLeft(trimmed, "│├└─ ")
+		clean = strings.TrimSpace(clean)
+		if strings.HasSuffix(clean, ":") {
+			inTarget = strings.EqualFold(strings.TrimSuffix(clean, ":"), section)
+			continue
+		}
+		if !inTarget || clean == "" {
+			continue
+		}
+
+		m := reWpctlNode.FindStringSubmatch(clean)
+		if m == nil {
+			continue
+		}
+		vol := 0
+		if m[4] != "" {
+			if f, err := strconv.ParseFloat(m[4], 64); err == nil {
+				vol = int(math.Round(f * 100))
+			}
+		}
+		devices = append(devices, domain.AudioDevice{
+			ID:          m[2],
+			Name:        m[2],
+			Description: strings.TrimSpace(m[3]),
+			Volume:      vol,
+			Muted:       strings.Contains(m[5], "MUTED"),
+			Default:     m[1] == "*",
+		})
+	}
+	return devices
+}
+
+func (b *wpctlBackend) enrichNodeName(dev *domain.AudioDevice) {
+	out, err := b.r.Run("wpctl", "inspect", dev.ID)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "node.name =") {
+			dev.Name = strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "node.name =")), `"`)
+		} else if strings.HasPrefix(line, "node.description =") {
+			desc := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "node.description =")), `"`)
+			if desc != "" {
+				dev.Description = desc
+			}
+		}
+	}
+}
+
+func (b *wpctlBackend) listSection(section string) ([]domain.AudioDevice, error) {
+	out, err := b.r.Run("wpctl", "status")
+	if err != nil {
+		return nil, err
+	}
+	devs := ParseWpctlStatus(out, section)
+	for i := range devs {
+		b.enrichNodeName(&devs[i])
+	}
+	return devs, nil
+}
+
+func (b *wpctlBackend) ListSinks() ([]domain.AudioDevice, error) {
+	return b.listSection("Sinks")
+}
+
+func (b *wpctlBackend) ListSources() ([]domain.AudioDevice, error) {
+	return b.listSection("Sources")
+}
+
+func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
+	vol, muted, err := b.getVolume("@DEFAULT_AUDIO_SINK@")
+	if err != nil {
+		return domain.AudioStatus{}, err
+	}
+	st := domain.AudioStatus{
+		Backend: "wpctl",
+		Volume:  vol,
+		Muted:   muted,
+	}
+	if sinks, err := b.ListSinks(); err == nil {
+		for i := range sinks {
+			if sinks[i].Default {
+				s := sinks[i]
+				s.Volume = vol
+				s.Muted = muted
+				st.Sink = &s
+				break
+			}
+		}
+	}
+	if sources, err := b.ListSources(); err == nil {
+		for i := range sources {
+			if sources[i].Default {
+				src := sources[i]
+				st.Source = &src
+				break
+			}
+		}
+	}
+	return st, nil
+}
+
+func (b *wpctlBackend) SetVolume(spec string) (int, error) {
+	vs, err := ParseVolumeSpec(spec)
+	if err != nil {
+		return 0, err
+	}
+	var arg string
+	if vs.Relative {
+		if vs.Percent >= 0 {
+			arg = fmt.Sprintf("%d%%+", vs.Percent)
+		} else {
+			arg = fmt.Sprintf("%d%%-", -vs.Percent)
+		}
+	} else {
+		arg = fmt.Sprintf("%d%%", vs.Percent)
+	}
+	if _, err := b.r.Run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", arg); err != nil {
+		return 0, err
+	}
+	vol, _, err := b.getVolume("@DEFAULT_AUDIO_SINK@")
+	return vol, err
+}
+
+func (b *wpctlBackend) SetMute(mode string) (bool, error) {
+	norm, err := NormalizeMuteMode(mode)
+	if err != nil {
+		return false, err
+	}
+	if _, err := b.r.Run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", norm); err != nil {
+		return false, err
+	}
+	_, muted, err := b.getVolume("@DEFAULT_AUDIO_SINK@")
+	return muted, err
+}
+
+func (b *wpctlBackend) SetDefaultSink(query string) (domain.AudioDevice, error) {
+	sinks, err := b.ListSinks()
+	if err != nil {
+		return domain.AudioDevice{}, err
+	}
+	dev, err := MatchDevice(sinks, query)
+	if err != nil {
+		return domain.AudioDevice{}, err
+	}
+	if _, err := b.r.Run("wpctl", "set-default", dev.ID); err != nil {
+		return domain.AudioDevice{}, err
+	}
+	dev.Default = true
+	return dev, nil
+}
+
+func (b *wpctlBackend) SetDefaultSource(query string) (domain.AudioDevice, error) {
+	sources, err := b.ListSources()
+	if err != nil {
+		return domain.AudioDevice{}, err
+	}
+	dev, err := MatchDevice(sources, query)
+	if err != nil {
+		return domain.AudioDevice{}, err
+	}
+	if _, err := b.r.Run("wpctl", "set-default", dev.ID); err != nil {
+		return domain.AudioDevice{}, err
+	}
+	dev.Default = true
+	return dev, nil
+}
