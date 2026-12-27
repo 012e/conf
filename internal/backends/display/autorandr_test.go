@@ -416,6 +416,20 @@ func TestBackendAutoSaveApplyRemoveAndRetry(t *testing.T) {
 	}
 }
 
+func TestLoadProfileNotFoundMessage(t *testing.T) {
+	dir := t.TempDir()
+	_, err := LoadProfile(dir, "missing")
+	if err == nil {
+		t.Fatal("expected error loading missing profile")
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected error to wrap os.ErrNotExist, got: %v", err)
+	}
+	if got := err.Error(); got != `profile "missing" not found` {
+		t.Fatalf("error = %q, want %q", got, `profile "missing" not found`)
+	}
+}
+
 func TestRunXrandrWithRetryCancelDuringWait(t *testing.T) {
 	r := &fakeRunner{failOnce: true}
 	ctx, cancel := context.WithCancel(context.Background())

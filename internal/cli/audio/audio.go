@@ -297,5 +297,5 @@ func printAudioDevices(env *cli.Env, p term.Palette, devs []domain.AudioDevice) 
 		}
 		rows = append(rows, []string{mark, d.ID, vol, d.Description, d.Name})
 	}
-	fmt.Fprintln(env.Stdout, p.Table([]string{"", "ID", "VOL", "DEVICE", "NAME"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(1, 2))...))
+	fmt.Fprintln(env.Stdout, p.Table([]string{"", "ID", "VOL", "DEVICE", "NAME"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(1, 2), term.NoWrap(0, 1, 2))...))
 }

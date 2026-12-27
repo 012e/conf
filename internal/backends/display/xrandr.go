@@ -16,7 +16,7 @@ import (
 
 var (
 	reXrandrOutput = regexp.MustCompile(`^(\S+)\s+(connected|disconnected)\s*(primary)?\s*(\d+x\d+\+\d+\+\d+)?`)
-	reXrandrMode   = regexp.MustCompile(`^\s*(\d+x\d+)\s+([0-9.]+)\*`)
+	reXrandrMode   = regexp.MustCompile(`^\s*(\d+x\d+)\s+(?:[^*\n]*\s)?([0-9.]+)\*`)
 )
 
 var _ domain.Display = (*xrandrBackend)(nil)

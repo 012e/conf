@@ -17,8 +17,22 @@ type TableOption func(*tableConfig)
 
 type tableConfig struct {
 	rightAlign map[int]bool
+	noWrap     map[int]bool
 	width      int
 	borderRow  bool
+}
+
+// NoWrap prevents the given 0-based column indices from wrapping when the
+// constrained table width leaves enough room for the remaining columns.
+func NoWrap(cols ...int) TableOption {
+	return func(c *tableConfig) {
+		if c.noWrap == nil {
+			c.noWrap = map[int]bool{}
+		}
+		for _, col := range cols {
+			c.noWrap[col] = true
+		}
+	}
 }
 
 // RightAlign right-aligns the given 0-based column indices (both header and body).
@@ -79,6 +93,39 @@ func (p Palette) Table(headers []string, rows [][]string, opts ...TableOption) s
 	headerStyle := p.Renderer.NewStyle().Bold(true).Padding(0, 1)
 	baseStyle := p.Renderer.NewStyle().Padding(0, 1)
 
+	fixedWidths := map[int]int{}
+	if cfg.width > 0 && len(cfg.noWrap) > 0 {
+		colMax := make([]int, len(headers))
+		for col, h := range headers {
+			colMax[col] = lipgloss.Width(h)
+		}
+		for _, row := range rows {
+			for col := 0; col < len(row) && col < len(colMax); col++ {
+				if cw := lipgloss.Width(row[col]); cw > colMax[col] {
+					colMax[col] = cw
+				}
+			}
+		}
+		const minFlexColWidth = 6
+		fixedSum := 0
+		flexCount := 0
+		for col := range headers {
+			if cfg.noWrap[col] {
+				fixedSum += colMax[col] + 2
+			} else {
+				flexCount++
+			}
+		}
+		borders := len(headers) + 1
+		if flexCount > 0 && fixedSum+borders+flexCount*minFlexColWidth <= cfg.width {
+			for col := range headers {
+				if cfg.noWrap[col] {
+					fixedWidths[col] = colMax[col] + 2
+				}
+			}
+		}
+	}
+
 	t := table.New().
 		Border(lipgloss.RoundedBorder()).
 		BorderTop(true).
@@ -95,6 +142,9 @@ func (p Palette) Table(headers []string, rows [][]string, opts ...TableOption) s
 			st := baseStyle
 			if row == table.HeaderRow {
 				st = headerStyle
+			}
+			if fw, ok := fixedWidths[col]; ok {
+				st = st.Width(fw)
 			}
 			if cfg.rightAlign[col] {
 				st = st.Align(lipgloss.Right)

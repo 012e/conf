@@ -775,6 +775,7 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 		{"doctor", "--backend", "   "},
 		{"doctor", "--backend", "=wpctl"},
 		{"doctor", "--backend", "audio="},
+		{"audio", "--backend", "nope", "volume", "get"},
 	} {
 		out.Reset()
 		errBuf.Reset()

@@ -102,3 +102,27 @@ func TestTerminalWidthFromColumns(t *testing.T) {
 		t.Fatalf("expected 0 for non-TTY without COLUMNS, got %d", got)
 	}
 }
+
+func TestTableNoWrapKeepsKeyColumnsIntact(t *testing.T) {
+	p := term.Plain()
+	rows := [][]string{
+		{"audio", "wpctl", "100", "ACTIVE", "wpctl connected to PipeWire/WirePlumber"},
+		{"power", "powerprofilesctl", "100", "ACTIVE", "power-profiles-daemon active"},
+	}
+	out := p.Table(
+		[]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"},
+		rows,
+		term.RightAlign(2),
+		term.NoWrap(0, 1, 2, 3),
+		term.WithWidth(80),
+	)
+	if !strings.Contains(out, "powerprofilesctl") {
+		t.Fatalf("expected powerprofilesctl on one line, got:\n%s", out)
+	}
+	for i, line := range strings.Split(out, "\n") {
+		plain := ansi.Strip(line)
+		if !strings.HasSuffix(plain, "╮") && !strings.HasSuffix(plain, "│") && !strings.HasSuffix(plain, "┤") && !strings.HasSuffix(plain, "╯") {
+			t.Errorf("line %d lost its right border: %q", i, plain)
+		}
+	}
+}

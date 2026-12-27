@@ -1,0 +1,267 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"conf/internal/domain"
+)
+
+func TestInputPointerListAndProps(t *testing.T) {
+	requireEnv(t, "DISPLAY")
+	requireTool(t, "xinput")
+	_, env := isolatedConfigOpts(t)
+
+	res := mustRunConf(t, []string{"--json", "input", "pointer", "list"}, env...)
+	devs := mustJSON[[]domain.InputDevice](t, res.Stdout)
+	if len(devs) == 0 {
+		t.Fatal("expected at least one input device from xinput list")
+	}
+
+	text := mustRunConf(t, []string{"input", "pointer", "list"}, env...)
+	if !strings.Contains(text.Stdout, "DEVICE") || !strings.Contains(text.Stdout, devs[0].Name) {
+		t.Errorf("unexpected pointer list text:\n%s", text.Stdout)
+	}
+
+	// Find a non-XTEST slave pointer device with writable "Device Enabled" property (Xvfb exposes "Xvfb mouse").
+	target := ""
+	for _, d := range devs {
+		if d.Role == "slave" && d.Kind == "pointer" && !strings.Contains(strings.ToLower(d.Name), "xtest") {
+			target = d.Name
+			break
+		}
+	}
+	if target == "" {
+		t.Skip("no non-XTEST slave pointer device available in xinput list")
+	}
+
+	origRes := mustRunConf(t, []string{"--json", "input", "pointer", "prop", "get", target, "Device Enabled"}, env...)
+	orig := mustJSON[struct {
+		Device   domain.InputDevice `json:"device"`
+		Property string             `json:"property"`
+		Value    string             `json:"value"`
+	}](t, origRes.Stdout)
+	if orig.Property != "Device Enabled" {
+		t.Fatalf("unexpected property name: %q", orig.Property)
+	}
+	t.Cleanup(func() {
+		_ = runConf(t, []string{"input", "pointer", "prop", "set", target, "Device Enabled", orig.Value}, env...)
+	})
+
+	// Toggle off/on via real xinput set-prop and verify via prop get.
+	tog := mustJSON[struct {
+		Value string `json:"value"`
+	}](t, mustRunConf(t, []string{"--json", "input", "pointer", "prop", "toggle", target, "Device Enabled"}, env...).Stdout)
+	wantAfterTog := "0"
+	if orig.Value == "0" {
+		wantAfterTog = "1"
+	}
+	if tog.Value != wantAfterTog {
+		t.Fatalf("prop toggle value = %q, want %q", tog.Value, wantAfterTog)
+	}
+
+	verify := mustJSON[struct {
+		Value string `json:"value"`
+	}](t, mustRunConf(t, []string{"--json", "input", "pointer", "prop", "get", target, "Device Enabled"}, env...).Stdout)
+	if verify.Value != wantAfterTog {
+		t.Fatalf("prop get after toggle = %q, want %q", verify.Value, wantAfterTog)
+	}
+
+	// Set with friendly on/off alias.
+	mustRunConf(t, []string{"input", "pointer", "prop", "set", target, "Device Enabled", "on"}, env...)
+	afterOn := mustJSON[struct {
+		Value string `json:"value"`
+	}](t, mustRunConf(t, []string{"--json", "input", "pointer", "prop", "get", target, "Device Enabled"}, env...).Stdout)
+	if afterOn.Value != "1" {
+		t.Fatalf("prop get after set on = %q, want 1", afterOn.Value)
+	}
+
+	// Passing "toggle" to prop set is rejected.
+	if bad := runConf(t, []string{"input", "pointer", "prop", "set", target, "Device Enabled", "toggle"}, env...); bad.Code != 1 {
+		t.Errorf("prop set toggle exited %d, want 1", bad.Code)
+	}
+	// Unknown device fails.
+	if bad := runConf(t, []string{"input", "pointer", "prop", "get", "no-such-device-xyz", "Device Enabled"}, env...); bad.Code != 1 {
+		t.Errorf("unknown device prop get exited %d, want 1", bad.Code)
+	}
+
+	// Touchpad switch commands using defaults.touchpad configured to the live slave pointer device.
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(cfgPath, []byte("[defaults]\ntouchpad = \""+target+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tpOff := mustJSON[struct {
+		Enabled bool `json:"enabled"`
+	}](t, mustRunConf(t, []string{"--config", cfgPath, "--json", "input", "pointer", "touchpad", "off"}, env...).Stdout)
+	if tpOff.Enabled {
+		t.Fatalf("expected touchpad disabled after off")
+	}
+	tpTog := mustJSON[struct {
+		Enabled bool `json:"enabled"`
+	}](t, mustRunConf(t, []string{"--config", cfgPath, "--json", "input", "pointer", "touchpad", "toggle"}, env...).Stdout)
+	if !tpTog.Enabled {
+		t.Fatalf("expected touchpad enabled after toggle")
+	}
+	tpGet := mustJSON[struct {
+		Enabled bool `json:"enabled"`
+	}](t, mustRunConf(t, []string{"--config", cfgPath, "--json", "input", "pointer", "touchpad", "get"}, env...).Stdout)
+	if !tpGet.Enabled {
+		t.Fatalf("expected touchpad enabled from get")
+	}
+}
+
+func TestInputKeyboardLayoutOptionsAndRepeat(t *testing.T) {
+	requireEnv(t, "DISPLAY")
+	requireTool(t, "setxkbmap")
+	requireTool(t, "xset")
+	_, env := isolatedConfigOpts(t)
+
+	// Capture original state for cleanup.
+	origKB := mustJSON[domain.KeyboardState](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "get"}, env...).Stdout)
+	origLayout := mustJSON[map[string]string](t, mustRunConf(t, []string{"--json", "input", "keyboard", "layout", "get"}, env...).Stdout)
+	origRep := mustJSON[domain.KeyboardRepeatState](t, mustRunConf(t, []string{"--json", "input", "keyboard", "repeat", "get"}, env...).Stdout)
+	t.Cleanup(func() {
+		layout := origLayout["layout"]
+		if layout == "" {
+			layout = "us"
+		}
+		args := []string{"input", "keyboard", "layout", "set", layout}
+		if v := origLayout["variant"]; v != "" {
+			args = append(args, v)
+		}
+		_ = runConf(t, args, env...)
+		if origKB.Options == "" {
+			_ = runConf(t, []string{"input", "keyboard", "options", "clear"}, env...)
+		} else {
+			_ = runConf(t, []string{"input", "keyboard", "options", "set", origKB.Options}, env...)
+		}
+		if origRep.DelayMs > 0 && origRep.RateHz > 0 {
+			_ = runConf(t, []string{"input", "keyboard", "repeat", "set", intStr(origRep.DelayMs), intStr(origRep.RateHz)}, env...)
+		}
+	})
+
+	// Clear options to start clean.
+	mustRunConf(t, []string{"input", "keyboard", "options", "clear"}, env...)
+
+	// Catalog list from real /usr/share/X11/xkb/rules/evdev.{xml,lst}.
+	catalog := mustJSON[[]domain.KeyboardOption](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "list"}, env...).Stdout)
+	if len(catalog) < 50 {
+		t.Fatalf("expected substantial XKB option catalog, got %d items", len(catalog))
+	}
+	swap := mustJSON[[]domain.KeyboardOption](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "list", "swap"}, env...).Stdout)
+	foundSwapEsc := false
+	for _, opt := range swap {
+		if opt.Name == "caps:swapescape" {
+			foundSwapEsc = true
+		}
+	}
+	if !foundSwapEsc {
+		t.Fatalf("expected caps:swapescape in options list 'swap', got %d entries", len(swap))
+	}
+
+	// Unknown option returns suggestion error.
+	badOpt := runConf(t, []string{"input", "keyboard", "options", "add", "caps:swapescap"}, env...)
+	if badOpt.Code != 1 || !strings.Contains(badOpt.Stderr, "caps:swapescape") {
+		t.Errorf("typo option add: code=%d stderr=%q", badOpt.Code, badOpt.Stderr)
+	}
+
+	// Add, verify, toggle second option, verify --enabled list.
+	mustRunConf(t, []string{"input", "keyboard", "options", "add", "caps:swapescape"}, env...)
+	optsAfterAdd := mustJSON[struct {
+		Options string                  `json:"options"`
+		Items   []domain.KeyboardOption `json:"items"`
+	}](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "get"}, env...).Stdout)
+	if !strings.Contains(optsAfterAdd.Options, "caps:swapescape") {
+		t.Fatalf("expected caps:swapescape active after add, got %q", optsAfterAdd.Options)
+	}
+
+	mustRunConf(t, []string{"input", "keyboard", "options", "toggle", "compose:ralt"}, env...)
+	enabledList := mustJSON[[]domain.KeyboardOption](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "list", "--enabled"}, env...).Stdout)
+	enabledNames := map[string]bool{}
+	for _, opt := range enabledList {
+		enabledNames[opt.Name] = true
+	}
+	if !enabledNames["caps:swapescape"] || !enabledNames["compose:ralt"] {
+		t.Fatalf("expected both caps:swapescape and compose:ralt enabled, got %v", enabledNames)
+	}
+
+	// Layout switch preserves active options (exercises live setxkbmap + xkbcomp reconciliation).
+	st := mustJSON[domain.KeyboardState](t, mustRunConf(t, []string{"--json", "input", "keyboard", "layout", "set", "de"}, env...).Stdout)
+	if st.Layout != "de" {
+		t.Fatalf("layout = %q, want de", st.Layout)
+	}
+	if !strings.Contains(st.Options, "caps:swapescape") {
+		t.Errorf("layout change dropped caps:swapescape option: got %q", st.Options)
+	}
+
+	// Set layout with variant.
+	stVar := mustJSON[domain.KeyboardState](t, mustRunConf(t, []string{"--json", "input", "keyboard", "layout", "set", "us", "intl"}, env...).Stdout)
+	if stVar.Layout != "us" || stVar.Variant != "intl" {
+		t.Fatalf("layout/variant = %q/%q, want us/intl", stVar.Layout, stVar.Variant)
+	}
+
+	// Remove one option while keeping the other.
+	mustRunConf(t, []string{"input", "keyboard", "options", "remove", "caps:swapescape"}, env...)
+	afterRem := mustJSON[struct {
+		Options string `json:"options"`
+	}](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "get"}, env...).Stdout)
+	if strings.Contains(afterRem.Options, "caps:swapescape") || !strings.Contains(afterRem.Options, "compose:ralt") {
+		t.Errorf("unexpected options after remove: %q", afterRem.Options)
+	}
+
+	// Replace all options with set, then clear.
+	mustRunConf(t, []string{"input", "keyboard", "options", "set", "ctrl:nocaps"}, env...)
+	afterSet := mustJSON[struct {
+		Options string `json:"options"`
+	}](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "get"}, env...).Stdout)
+	if strings.TrimSpace(afterSet.Options) != "ctrl:nocaps" {
+		t.Errorf("options after set = %q, want ctrl:nocaps", afterSet.Options)
+	}
+	mustRunConf(t, []string{"input", "keyboard", "options", "clear"}, env...)
+	afterClear := mustJSON[struct {
+		Options string `json:"options"`
+	}](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "get"}, env...).Stdout)
+	if afterClear.Options != "" {
+		t.Errorf("options after clear = %q, want empty", afterClear.Options)
+	}
+
+	// Auto-repeat get & set round-trip via real `xset r rate`.
+	repSet := mustJSON[domain.KeyboardRepeatState](t, mustRunConf(t, []string{"--json", "input", "keyboard", "repeat", "set", "250", "35"}, env...).Stdout)
+	if repSet.DelayMs != 250 || repSet.RateHz != 35 {
+		t.Fatalf("repeat set = %+v, want delay=250 rate=35", repSet)
+	}
+	repGet := mustJSON[domain.KeyboardRepeatState](t, mustRunConf(t, []string{"--json", "input", "keyboard", "repeat", "get"}, env...).Stdout)
+	if repGet.DelayMs != 250 || repGet.RateHz != 35 {
+		t.Fatalf("repeat get = %+v, want delay=250 rate=35", repGet)
+	}
+	repText := mustRunConf(t, []string{"input", "keyboard", "repeat", "get"}, env...)
+	if !strings.Contains(repText.Stdout, "delay=250ms") || !strings.Contains(repText.Stdout, "rate=35Hz") {
+		t.Errorf("unexpected repeat text: %q", repText.Stdout)
+	}
+}
+
+func intStr(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}

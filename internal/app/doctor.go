@@ -140,7 +140,7 @@ func (a *App) newDoctorCmd() *cobra.Command {
 					})
 				}
 			}
-			fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2))...))
+			fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...))
 			return nil
 		},
 	}

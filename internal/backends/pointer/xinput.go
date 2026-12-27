@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	reXinputDev  = regexp.MustCompile(`^(.*?)\s+id=(\d+)\s+\[(master|slave)\s+(pointer|keyboard)(?:\s+\(\d+\))?\]`)
+	reXinputDev  = regexp.MustCompile(`^(.*?)\s+id=(\d+)\s+\[(?:(master|slave)\s+(pointer|keyboard)(?:\s+\(\d+\))?|floating\s+slave)\]`)
 	reXinputProp = regexp.MustCompile(`^(.+?)\s+\((\d+)\):\s*(.*)$`)
 )
 
@@ -54,17 +54,22 @@ var _ domain.Pointer = (*xinputBackend)(nil)
 func ParseXinputList(out string) []domain.InputDevice {
 	var devices []domain.InputDevice
 	for _, raw := range strings.Split(out, "\n") {
-		clean := strings.TrimLeft(raw, "⎡⎜⎣↳ \t")
+		clean := strings.TrimLeft(raw, "⎡⎜⎣↳∼~ \t")
 		clean = strings.TrimSpace(clean)
 		m := reXinputDev.FindStringSubmatch(clean)
 		if m == nil {
 			continue
 		}
+		role, kind := m[3], m[4]
+		if role == "" {
+			role = "slave"
+			kind = "floating"
+		}
 		devices = append(devices, domain.InputDevice{
 			Name: strings.TrimSpace(m[1]),
 			ID:   m[2],
-			Role: m[3],
-			Kind: m[4],
+			Role: role,
+			Kind: kind,
 		})
 	}
 	return devices

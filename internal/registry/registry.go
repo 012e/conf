@@ -6,6 +6,17 @@ import (
 	"strings"
 )
 
+// UnknownBackendError reports that an explicitly requested backend is not registered for a domain.
+type UnknownBackendError struct {
+	Domain    string
+	Backend   string
+	Available []string
+}
+
+func (e *UnknownBackendError) Error() string {
+	return fmt.Sprintf("%s: unknown backend %q (available: %s)", e.Domain, e.Backend, strings.Join(e.Available, ", "))
+}
+
 // ProbeResult describes whether a backend factory can operate in the current environment.
 type ProbeResult struct {
 	OK     bool
@@ -140,7 +151,11 @@ func (r *Registry[T]) Detect(override string) (T, string, error) {
 				return inst, f.Name, nil
 			}
 		}
-		return zero, "", fmt.Errorf("%s: unknown backend %q (available: %s)", r.domain, override, strings.Join(r.Names(), ", "))
+		return zero, "", &UnknownBackendError{
+			Domain:    r.domain,
+			Backend:   override,
+			Available: r.Names(),
+		}
 	}
 
 	sorted := r.sorted()

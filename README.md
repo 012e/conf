@@ -49,9 +49,9 @@ conf session screensaver toggle      # get/on/off/toggle screensaver
 
 conf input pointer list              # list pointer devices
 conf input pointer touchpad toggle   # get/on/off/toggle touchpad
-conf input pointer prop get touchpad "Tapping Enabled"
-conf input pointer prop set touchpad "Tapping Enabled" on
-conf input pointer prop toggle touchpad "Tapping Enabled"
+conf input pointer prop get touchpad "libinput Tapping Enabled"
+conf input pointer prop set touchpad "libinput Tapping Enabled" on
+conf input pointer prop toggle touchpad "libinput Tapping Enabled"
 conf input keyboard layout set us    # set keyboard layout (or `get` to read)
 conf input keyboard options get      # show enabled options with readable descriptions
 conf input keyboard options list     # browse or search available options (e.g. `list swap`)

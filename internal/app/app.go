@@ -47,7 +47,8 @@ func isUsageError(err error) bool {
 		return false
 	}
 	var ue usageError
-	if errors.As(err, &ue) {
+	var ube *registry.UnknownBackendError
+	if errors.As(err, &ue) || errors.As(err, &ube) {
 		return true
 	}
 	msg := err.Error()

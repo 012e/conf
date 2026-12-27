@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export DISPLAY="${DISPLAY:-:99}"
+export XDG_RUNTIME_DIR="$(mktemp -d /tmp/conf-e2e-runtime-XXXXXX)"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+XVFB_PID=""
+DUNST_PID=""
+PA_PID=""
+PW_PID=""
+WP_PID=""
+
+cleanup() {
+  local rc=$?
+  set +e
+  [[ -n "$WP_PID" ]] && kill "$WP_PID" 2>/dev/null
+  [[ -n "$PW_PID" ]] && kill "$PW_PID" 2>/dev/null
+  [[ -n "$PA_PID" ]] && kill "$PA_PID" 2>/dev/null
+  [[ -n "$DUNST_PID" ]] && kill "$DUNST_PID" 2>/dev/null
+  [[ -n "$XVFB_PID" ]] && kill "$XVFB_PID" 2>/dev/null
+  rm -rf "$XDG_RUNTIME_DIR"
+  exit "$rc"
+}
+trap cleanup EXIT
+
+wait_for() {
+  local desc="$1"
+  local logfile="$2"
+  local attempts="$3"
+  shift 3
+  for ((i = 1; i <= attempts; i++)); do
+    if "$@" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "timed out waiting for $desc" >&2
+  if [[ -n "$logfile" && -f "$logfile" ]]; then
+    echo "--- $logfile ---" >&2
+    cat "$logfile" >&2
+  fi
+  return 1
+}
+
+# If we are not yet inside a D-Bus session, re-exec under dbus-run-session.
+if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+  exec dbus-run-session -- "$0" "$@"
+fi
+
+# 1. Start virtual X11 display with RANDR + XTEST extensions.
+Xvfb "$DISPLAY" -screen 0 1920x1080x24 +extension RANDR +extension XTEST -noreset -nolisten tcp >/tmp/xvfb.log 2>&1 &
+XVFB_PID=$!
+wait_for "Xvfb ($DISPLAY)" /tmp/xvfb.log 50 xset q
+
+# 2. Start dunst notification daemon on the virtual display + session D-Bus.
+# Wait for NameHasOwner rather than calling dunstctl first, to avoid racing D-Bus auto-activation.
+dunst >/tmp/dunst.log 2>&1 &
+DUNST_PID=$!
+wait_for "dunst" /tmp/dunst.log 50 bash -c '
+  dbus-send --session --dest=org.freedesktop.DBus --type=method_call --print-reply \
+    /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner \
+    string:org.freedesktop.Notifications 2>/dev/null | grep -q "boolean true"
+'
+
+# 3. Start PulseAudio (-n skips host/udev/ALSA defaults) with two null sinks and two non-monitor remap sources.
+PA_RUNTIME="$(mktemp -d /tmp/conf-e2e-pa-XXXXXX)"
+chmod 700 "$PA_RUNTIME"
+export PULSE_SERVER="unix:${PA_RUNTIME}/native"
+pulseaudio \
+  -n \
+  --daemonize=no \
+  --exit-idle-time=-1 \
+  --disallow-exit=yes \
+  --load="module-native-protocol-unix auth-anonymous=1 socket=${PA_RUNTIME}/native" \
+  --load="module-null-sink sink_name=e2e_speakers sink_properties=device.description=E2E_Speakers" \
+  --load="module-null-sink sink_name=e2e_headphones sink_properties=device.description=E2E_Headphones" \
+  --load="module-remap-source master=e2e_speakers.monitor source_name=e2e_mic_a source_properties=device.description=E2E_Mic_A" \
+  --load="module-remap-source master=e2e_headphones.monitor source_name=e2e_mic_b source_properties=device.description=E2E_Mic_B" \
+  >/tmp/pulseaudio.log 2>&1 &
+PA_PID=$!
+wait_for "PulseAudio" /tmp/pulseaudio.log 50 pactl info
+pactl set-default-sink e2e_speakers
+pactl set-default-source e2e_mic_a
+
+# 4. Run full e2e suite (CLI, config, doctor, Xvfb display/session/pointer/keyboard, dunst, pactl).
+echo "=== Running e2e suite (CLI, Xvfb, dunst, PulseAudio) ==="
+go test -v -count=1 -tags=e2e ./tests/e2e/...
+
+# 5. Stop PulseAudio and run wpctl e2e against headless PipeWire + WirePlumber (if available).
+kill "$PA_PID" 2>/dev/null || true
+wait "$PA_PID" 2>/dev/null || true
+PA_PID=""
+rm -rf "$PA_RUNTIME"
+unset PULSE_SERVER
+
+if command -v pipewire >/dev/null 2>&1 && command -v wireplumber >/dev/null 2>&1 && command -v wpctl >/dev/null 2>&1; then
+  PW_RUNTIME="$(mktemp -d /tmp/conf-e2e-pw-XXXXXX)"
+  chmod 700 "$PW_RUNTIME"
+  XDG_RUNTIME_DIR="$PW_RUNTIME" pipewire >/tmp/pipewire.log 2>&1 &
+  PW_PID=$!
+  if wait_for "PipeWire" /tmp/pipewire.log 50 env XDG_RUNTIME_DIR="$PW_RUNTIME" pw-cli info 0; then
+    XDG_RUNTIME_DIR="$PW_RUNTIME" wireplumber >/tmp/wireplumber.log 2>&1 &
+    WP_PID=$!
+    # Give WirePlumber a moment to register default-node policy before creating the virtual sink.
+    sleep 0.3
+    # Create two virtual null sinks and two virtual sources so wpctl exercises real listing and default switching.
+    XDG_RUNTIME_DIR="$PW_RUNTIME" pw-cli create-node adapter \
+      '{ factory.name=support.null-audio-sink node.name=e2e_pw_a node.description="E2E PW A" media.class=Audio/Sink object.linger=true audio.position=[FL FR] }' \
+      >/tmp/pw-node.log 2>&1 || true
+    XDG_RUNTIME_DIR="$PW_RUNTIME" pw-cli create-node adapter \
+      '{ factory.name=support.null-audio-sink node.name=e2e_pw_b node.description="E2E PW B" media.class=Audio/Sink object.linger=true audio.position=[FL FR] }' \
+      >>/tmp/pw-node.log 2>&1 || true
+    XDG_RUNTIME_DIR="$PW_RUNTIME" pw-cli create-node adapter \
+      '{ factory.name=support.null-audio-sink node.name=e2e_pw_mic_a node.description="E2E PW Mic A" media.class=Audio/Source object.linger=true audio.position=[FL FR] }' \
+      >>/tmp/pw-node.log 2>&1 || true
+    XDG_RUNTIME_DIR="$PW_RUNTIME" pw-cli create-node adapter \
+      '{ factory.name=support.null-audio-sink node.name=e2e_pw_mic_b node.description="E2E PW Mic B" media.class=Audio/Source object.linger=true audio.position=[FL FR] }' \
+      >>/tmp/pw-node.log 2>&1 || true
+
+    if wait_for "PipeWire default sink" /tmp/wireplumber.log 50 env XDG_RUNTIME_DIR="$PW_RUNTIME" wpctl get-volume @DEFAULT_AUDIO_SINK@; then
+      # Give WirePlumber a beat to register all four nodes, then ensure a default source is selected.
+      sleep 0.3
+      SRC_ID="$(XDG_RUNTIME_DIR="$PW_RUNTIME" wpctl status | awk '/Sources:/{flag=1; next} /Filters:|Streams:|Video/{flag=0} flag' | grep 'E2E PW Mic A' | grep -oE '[0-9]+' | head -n 1 || true)"
+      if [[ -n "$SRC_ID" ]]; then
+        XDG_RUNTIME_DIR="$PW_RUNTIME" wpctl set-default "$SRC_ID" >/dev/null 2>&1 || true
+      fi
+      echo "=== Running wpctl e2e against live PipeWire/WirePlumber ==="
+      XDG_RUNTIME_DIR="$PW_RUNTIME" go test -v -count=1 -tags=e2e -run TestAudioWpctlIfAvailable ./tests/e2e/...
+    else
+      echo "note: PipeWire/WirePlumber did not expose @DEFAULT_AUDIO_SINK@ (skipping wpctl e2e)" >&2
+      cat /tmp/pipewire.log /tmp/wireplumber.log /tmp/pw-node.log >&2 || true
+    fi
+  else
+    echo "note: PipeWire daemon did not become ready (skipping wpctl e2e)" >&2
+  fi
+
+  [[ -n "$WP_PID" ]] && kill "$WP_PID" 2>/dev/null || true
+  [[ -n "$PW_PID" ]] && kill "$PW_PID" 2>/dev/null || true
+  WP_PID=""
+  PW_PID=""
+  rm -rf "$PW_RUNTIME"
+fi

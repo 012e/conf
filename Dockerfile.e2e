@@ -1,0 +1,36 @@
+FROM golang:1.27-trixie
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    dbus \
+    dunst \
+    libnotify-bin \
+    pipewire \
+    pipewire-pulse \
+    pulseaudio \
+    pulseaudio-utils \
+    wireplumber \
+    x11-xkb-utils \
+    x11-xserver-utils \
+    xinput \
+    xkb-data \
+    xvfb \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create an unprivileged user so PulseAudio, PipeWire, and D-Bus behave like a normal desktop session.
+RUN useradd -m -s /bin/bash tester
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN go build -o /usr/local/bin/conf . && \
+    chmod +x /src/tests/e2e/run.sh && \
+    chown -R tester:tester /src
+
+USER tester
+ENV CONF_BIN=/usr/local/bin/conf
+ENV HOME=/home/tester
+
+CMD ["/src/tests/e2e/run.sh"]

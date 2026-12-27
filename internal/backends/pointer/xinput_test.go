@@ -37,14 +37,19 @@ func TestParseAndMatchXinput(t *testing.T) {
 ⎜   ↳ ELAN06FA:00 04F3:31BE Touchpad          	id=9	[slave  pointer  (2)]
 ⎣ Virtual core keyboard                   	id=3	[master keyboard (2)]
     ↳ AT Translated Set 2 keyboard            	id=13	[slave  keyboard (3)]
+∼ Disabled Touchpad                           	id=14	[floating slave]
 `
 	devs := pointer.ParseXinputList(sample)
-	if len(devs) != 5 {
-		t.Fatalf("expected 5 devices, got %d: %+v", len(devs), devs)
+	if len(devs) != 6 {
+		t.Fatalf("expected 6 devices, got %d: %+v", len(devs), devs)
 	}
-	tp, err := pointer.MatchInputDevice(devs, "touchpad")
+	tp, err := pointer.MatchInputDevice(devs, "ELAN06FA")
 	if err != nil || tp.ID != "9" {
 		t.Fatalf("expected touchpad id=9 (not hardcoded 13), got %+v err=%v", tp, err)
+	}
+	floating, err := pointer.MatchInputDevice(devs, "Disabled Touchpad")
+	if err != nil || floating.ID != "14" || floating.Role != "slave" || floating.Kind != "floating" {
+		t.Fatalf("expected floating slave id=14, got %+v err=%v", floating, err)
 	}
 }
 

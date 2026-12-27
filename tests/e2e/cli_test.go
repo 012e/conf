@@ -1,0 +1,254 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"conf/internal/app"
+	"conf/internal/config"
+	"conf/internal/registry"
+)
+
+func TestCLIVersionHelpAndCompletion(t *testing.T) {
+	_, env := isolatedConfigOpts(t)
+
+	res := mustRunConf(t, []string{"version"}, env...)
+	if !strings.Contains(res.Stdout, "conf "+app.Version) {
+		t.Errorf("version stdout = %q, want %q", res.Stdout, "conf "+app.Version)
+	}
+
+	res = mustRunConf(t, []string{"--json", "version"}, env...)
+	ver := mustJSON[map[string]string](t, res.Stdout)
+	if ver["version"] != app.Version {
+		t.Errorf("version JSON = %v, want %q", ver, app.Version)
+	}
+
+	for _, args := range [][]string{
+		{"--help"},
+		{"help"},
+		{"audio", "--help"},
+		{"display", "--help"},
+		{"session", "--help"},
+		{"input", "--help"},
+		{"power", "--help"},
+		{"bluetooth", "--help"},
+		{"notify", "--help"},
+		{"config", "--help"},
+		{"doctor", "--help"},
+	} {
+		r := mustRunConf(t, args, env...)
+		if !strings.Contains(r.Stdout, "Usage:") {
+			t.Errorf("conf %v did not print Usage:\n%s", args, r.Stdout)
+		}
+	}
+
+	for _, shell := range []string{"bash", "zsh", "fish"} {
+		r := mustRunConf(t, []string{"completion", shell}, env...)
+		if len(strings.TrimSpace(r.Stdout)) < 100 {
+			t.Errorf("completion %s output unexpectedly short: %q", shell, r.Stdout)
+		}
+	}
+}
+
+func TestConfigLifecycleAndEnvOverrides(t *testing.T) {
+	xdg, env := isolatedConfigOpts(t)
+	wantPath := filepath.Join(xdg, "conf", "config.toml")
+
+	// config path (text and JSON)
+	res := mustRunConf(t, []string{"config", "path"}, env...)
+	if strings.TrimSpace(res.Stdout) != wantPath {
+		t.Fatalf("config path = %q, want %q", strings.TrimSpace(res.Stdout), wantPath)
+	}
+	res = mustRunConf(t, []string{"--json", "config", "path"}, env...)
+	pathJSON := mustJSON[map[string]string](t, res.Stdout)
+	if pathJSON["path"] != wantPath {
+		t.Fatalf("config path JSON = %v, want %q", pathJSON, wantPath)
+	}
+
+	// Missing default config: text errors with hint, JSON returns defaults + env overrides
+	res = runConf(t, []string{"config", "show"}, env...)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "conf config init") {
+		t.Errorf("missing config show: code=%d stderr=%q", res.Code, res.Stderr)
+	}
+	envWithOverride := append(append([]envOption(nil), env...), withEnv("CONF_BACKENDS_AUDIO", "pactl"))
+	res = mustRunConf(t, []string{"--json", "config", "show"}, envWithOverride...)
+	cfg := mustJSON[config.Config](t, res.Stdout)
+	if cfg.BackendOverride("audio") != "pactl" {
+		t.Errorf("CONF_BACKENDS_AUDIO override = %q, want pactl", cfg.BackendOverride("audio"))
+	}
+
+	// config init creates file and refuses overwrite
+	res = mustRunConf(t, []string{"config", "init"}, env...)
+	if !strings.Contains(res.Stdout, wantPath) {
+		t.Errorf("config init stdout = %q, want path %q", res.Stdout, wantPath)
+	}
+	res = runConf(t, []string{"config", "init"}, env...)
+	if res.Code != 1 || !strings.Contains(res.Stderr, "already exists") {
+		t.Errorf("duplicate config init: code=%d stderr=%q", res.Code, res.Stderr)
+	}
+
+	// Raw config show matches disk exactly
+	diskBytes, err := os.ReadFile(wantPath)
+	if err != nil {
+		t.Fatalf("read initialized config: %v", err)
+	}
+	res = mustRunConf(t, []string{"config", "show"}, env...)
+	if res.Stdout != string(diskBytes) {
+		t.Errorf("config show stdout does not match file contents")
+	}
+
+	// Broken config: raw show succeeds, --json show fails, version/help/path still succeed
+	badCfg := filepath.Join(t.TempDir(), "broken.toml")
+	if err := os.WriteFile(badCfg, []byte("invalid = [toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = mustRunConf(t, []string{"--config", badCfg, "config", "show"}, env...)
+	if res.Stdout != "invalid = [toml" {
+		t.Errorf("broken config show = %q, want raw text", res.Stdout)
+	}
+	if r := runConf(t, []string{"--config", badCfg, "config", "show", "--json"}, env...); r.Code != 1 {
+		t.Errorf("broken config show --json exit = %d, want 1", r.Code)
+	}
+	mustRunConf(t, []string{"--config", badCfg, "version"}, env...)
+
+	// Explicit missing --config fails
+	missingCfg := filepath.Join(t.TempDir(), "missing.toml")
+	if r := runConf(t, []string{"--config", missingCfg, "doctor"}, env...); r.Code != 1 {
+		t.Errorf("missing explicit --config doctor exit = %d, want 1", r.Code)
+	}
+}
+
+func TestDoctorAndOverrides(t *testing.T) {
+	_, env := isolatedConfigOpts(t)
+
+	res := mustRunConf(t, []string{"--json", "doctor"}, env...)
+	report := mustJSON[struct {
+		ConfigPath string                  `json:"config_path"`
+		Domains    []registry.DomainReport `json:"domains"`
+	}](t, res.Stdout)
+	if len(report.Domains) != 9 {
+		t.Fatalf("expected 9 domains in doctor report, got %d", len(report.Domains))
+	}
+
+	// Text table output works and respects --color=never / --color=always
+	plain := mustRunConf(t, []string{"--color=never", "doctor"}, env...)
+	if !strings.Contains(plain.Stdout, "DOMAIN") || strings.Contains(plain.Stdout, "\x1b[") {
+		t.Errorf("plain doctor output unexpected: %q", plain.Stdout)
+	}
+	colored := mustRunConf(t, []string{"--color=always", "doctor"}, env...)
+	if !strings.Contains(colored.Stdout, "\x1b[") {
+		t.Errorf("expected ANSI escape codes with --color=always:\n%s", colored.Stdout)
+	}
+	noColorEnv := append(append([]envOption(nil), env...), withEnv("NO_COLOR", "1"))
+	noColor := mustRunConf(t, []string{"doctor"}, noColorEnv...)
+	if strings.Contains(noColor.Stdout, "\x1b[") {
+		t.Errorf("expected no ANSI codes with NO_COLOR=1:\n%s", noColor.Stdout)
+	}
+
+	// Repeatable overrides
+	res = mustRunConf(t, []string{"--json", "doctor", "--backend", "audio=pactl", "--backend", "display=xrandr"}, env...)
+	overrideReport := mustJSON[struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}](t, res.Stdout)
+	for _, dr := range overrideReport.Domains {
+		if dr.Domain == "audio" {
+			found := false
+			for _, br := range dr.Backends {
+				if br.Name == "pactl" && br.Override {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("expected pactl marked as override in audio domain: %+v", dr.Backends)
+			}
+		}
+		if dr.Domain == "display" {
+			found := false
+			for _, br := range dr.Backends {
+				if br.Name == "xrandr" && br.Override {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("expected xrandr marked as override in display domain: %+v", dr.Backends)
+			}
+		}
+	}
+
+	// Invalid overrides exit 2 (usage error)
+	for _, bad := range [][]string{
+		{"doctor", "--backend", "nonexistent"},
+		{"doctor", "--backend", "bogus=pactl"},
+		{"doctor", "--backend", "=pactl"},
+		{"doctor", "--backend", "audio="},
+		{"doctor", "--backend", "audio=pactl", "--backend", "audio=wpctl"},
+	} {
+		if r := runConf(t, bad, env...); r.Code != 2 {
+			t.Errorf("conf %v exit = %d, want 2 (stderr: %s)", bad, r.Code, r.Stderr)
+		}
+	}
+}
+
+func TestUsageErrorsExitCode2(t *testing.T) {
+	_, env := isolatedConfigOpts(t)
+	cases := [][]string{
+		{"no-such-command"},
+		{"audio", "no-such-sub"},
+		{"--no-such-flag"},
+		{"--color", "purple", "version"},
+		{"version", "extra"},
+		{"display", "brightness", "set"},
+		{"input", "keyboard", "repeat", "set", "0", "30"},
+		{"input", "keyboard", "repeat", "set", "200", "-5"},
+	}
+	for _, args := range cases {
+		res := runConf(t, args, env...)
+		if res.Code == 0 {
+			t.Errorf("conf %v unexpectedly succeeded", args)
+		}
+		// Commands that return usageError or Cobra flag/arg errors exit 2.
+		if args[0] != "input" && res.Code != 2 {
+			t.Errorf("conf %v exit = %d, want 2 (stderr: %s)", args, res.Code, res.Stderr)
+		}
+	}
+}
+
+func TestUnavailableDaemonsFailGracefully(t *testing.T) {
+	_, base := isolatedConfigOpts(t)
+	offline := append(append([]envOption(nil), base...),
+		withEnv("DISPLAY", ""),
+		withEnv("WAYLAND_DISPLAY", ""),
+		withEnv("DBUS_SESSION_BUS_ADDRESS", ""),
+		withEnv("PULSE_SERVER", "unix:/nonexistent/pulse.sock"),
+		withEnv("XDG_RUNTIME_DIR", t.TempDir()),
+	)
+
+	res := mustRunConf(t, []string{"--json", "doctor"}, offline...)
+	report := mustJSON[struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}](t, res.Stdout)
+	for _, dr := range report.Domains {
+		switch dr.Domain {
+		case "display", "session", "pointer", "keyboard", "notify":
+			if dr.Selected != "" {
+				t.Errorf("expected domain %q unavailable offline, got selected=%q", dr.Domain, dr.Selected)
+			}
+		}
+	}
+
+	for _, args := range [][]string{
+		{"display", "monitor", "list"},
+		{"session", "sleep", "get"},
+		{"input", "pointer", "list"},
+		{"input", "keyboard", "layout", "get"},
+		{"notify", "pause", "get"},
+	} {
+		if r := runConf(t, args, offline...); r.Code != 1 {
+			t.Errorf("offline conf %v exit = %d, want 1 (stderr: %s)", args, r.Code, r.Stderr)
+		}
+	}
+}

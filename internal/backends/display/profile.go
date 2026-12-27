@@ -435,6 +435,18 @@ func LoadProfiles(dir string) ([]Profile, error) {
 	return profiles, nil
 }
 
+type profileNotFoundError struct {
+	name string
+}
+
+func (e profileNotFoundError) Error() string {
+	return fmt.Sprintf("profile %q not found", e.name)
+}
+
+func (e profileNotFoundError) Unwrap() error {
+	return os.ErrNotExist
+}
+
 // LoadProfile reads a single profile by name, following symlinks (e.g. `default -> mobile`).
 func LoadProfile(dir, name string) (Profile, error) {
 	if err := ValidateProfileName(name); err != nil {
@@ -450,10 +462,16 @@ func LoadProfile(dir, name string) (Profile, error) {
 	}
 	cfgBytes, err := os.ReadFile(filepath.Join(pdir, "config"))
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Profile{}, profileNotFoundError{name: name}
+		}
 		return Profile{}, err
 	}
 	setupBytes, err := os.ReadFile(filepath.Join(pdir, "setup"))
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Profile{}, profileNotFoundError{name: name}
+		}
 		return Profile{}, err
 	}
 	cfg, err := ParseConfigFile(resolvedName, string(cfgBytes), string(setupBytes))
