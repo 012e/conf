@@ -21,8 +21,8 @@ func newBrightnessCmd(env *cli.Env) *cobra.Command {
 		if env.JSONOutput {
 			return env.EmitJSON(br)
 		}
-		fmt.Fprintf(env.Stdout, "%d%% (%d/%d %s)\n", br.Percent, br.Raw, br.Max, br.Device)
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "%d%% (%d/%d %s)\n", br.Percent, br.Raw, br.Max, br.Device)
+		return err
 	}
 
 	brightnessSetCmd := &cobra.Command{

@@ -46,8 +46,8 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				}
 				rows = append(rows, []string{d.ID, role, d.Kind, d.Name})
 			}
-			fmt.Fprintln(env.Stdout, p.Table([]string{"ID", "ROLE", "TYPE", "DEVICE"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(0))...))
-			return nil
+			_, err = fmt.Fprintln(env.Stdout, p.Table([]string{"ID", "ROLE", "TYPE", "DEVICE"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(0))...))
+			return err
 		},
 	}
 
@@ -58,11 +58,11 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 		}
 		p := env.Palette(env.Stdout)
 		if enabled {
-			fmt.Fprintf(env.Stdout, "touchpad: %s (%s)\n", p.OK("enabled"), dev.Name)
-		} else {
-			fmt.Fprintf(env.Stdout, "touchpad: %s (%s)\n", p.Warn("disabled"), dev.Name)
+			_, err := fmt.Fprintf(env.Stdout, "touchpad: %s (%s)\n", p.OK("enabled"), dev.Name)
+			return err
 		}
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "touchpad: %s (%s)\n", p.Warn("disabled"), dev.Name)
+		return err
 	}
 
 	touchpadTarget := func() string {
@@ -113,8 +113,8 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 		if env.JSONOutput {
 			return env.EmitJSON(map[string]any{"device": dev, "property": prop, "value": val})
 		}
-		fmt.Fprintf(env.Stdout, "%s: %s = %s\n", dev.Name, prop, val)
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "%s: %s = %s\n", dev.Name, prop, val)
+		return err
 	}
 
 	propSetCmd := &cobra.Command{

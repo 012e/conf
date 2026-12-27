@@ -35,15 +35,21 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 		if env.JSONOutput {
 			return env.EmitJSON(st)
 		}
-		fmt.Fprintf(env.Stdout, "layout=%s", st.Layout)
+		if _, err := fmt.Fprintf(env.Stdout, "layout=%s", st.Layout); err != nil {
+			return err
+		}
 		if st.Variant != "" {
-			fmt.Fprintf(env.Stdout, " variant=%s", st.Variant)
+			if _, err := fmt.Fprintf(env.Stdout, " variant=%s", st.Variant); err != nil {
+				return err
+			}
 		}
 		if st.Options != "" {
-			fmt.Fprintf(env.Stdout, " options=%s", st.Options)
+			if _, err := fmt.Fprintf(env.Stdout, " options=%s", st.Options); err != nil {
+				return err
+			}
 		}
-		fmt.Fprintln(env.Stdout)
-		return nil
+		_, err := fmt.Fprintln(env.Stdout)
+		return err
 	}
 
 	printActiveOptions := func(st domain.KeyboardState, byName map[string]domain.KeyboardOption) error {
@@ -51,8 +57,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return env.EmitJSON(st)
 		}
 		active := splitKeyboardOptions([]string{st.Options})
-		printKeyboardOptionsTable(env, enrichKeyboardOptions(active, byName), false)
-		return nil
+		return printKeyboardOptionsTable(env, enrichKeyboardOptions(active, byName), false)
 	}
 
 	completeOptions := func(onlyActive, excludeActive bool) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
@@ -125,12 +130,16 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(map[string]string{"layout": st.Layout, "variant": st.Variant})
 				}
-				fmt.Fprintf(env.Stdout, "layout=%s", st.Layout)
-				if st.Variant != "" {
-					fmt.Fprintf(env.Stdout, " variant=%s", st.Variant)
+				if _, err := fmt.Fprintf(env.Stdout, "layout=%s", st.Layout); err != nil {
+					return err
 				}
-				fmt.Fprintln(env.Stdout)
-				return nil
+				if st.Variant != "" {
+					if _, err := fmt.Fprintf(env.Stdout, " variant=%s", st.Variant); err != nil {
+						return err
+					}
+				}
+				_, err = fmt.Fprintln(env.Stdout)
+				return err
 			},
 		},
 		&cobra.Command{
@@ -178,8 +187,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			if env.JSONOutput {
 				return env.EmitJSON(cli.NonNilSlice(filtered))
 			}
-			printKeyboardOptionsTable(env, filtered, true)
-			return nil
+			return printKeyboardOptionsTable(env, filtered, true)
 		},
 	}
 	optionsListCmd.Flags().StringVar(&listCategory, "category", "", "Filter by category name or short prefix")
@@ -276,7 +284,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			if !env.JSONOutput && len(missing) > 0 {
 				p := env.Palette(env.Stderr)
 				for _, m := range missing {
-					fmt.Fprintf(env.Stderr, "%s option not enabled: %s\n", p.Warn("note:"), m)
+					_, _ = fmt.Fprintf(env.Stderr, "%s option not enabled: %s\n", p.Warn("note:"), m)
 				}
 			}
 			return printActiveOptions(updated, byName)
@@ -341,11 +349,11 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			}
 			p := env.Palette(env.Stdout)
 			if isActive {
-				fmt.Fprintf(env.Stdout, "%s: %s\n", p.Warn("disabled"), formatOptionLabel(meta))
-			} else {
-				fmt.Fprintf(env.Stdout, "%s: %s\n", p.OK("enabled"), formatOptionLabel(meta))
+				_, err := fmt.Fprintf(env.Stdout, "%s: %s\n", p.Warn("disabled"), formatOptionLabel(meta))
+				return err
 			}
-			return nil
+			_, err = fmt.Fprintf(env.Stdout, "%s: %s\n", p.OK("enabled"), formatOptionLabel(meta))
+			return err
 		},
 	}
 	optionsToggleCmd.Flags().BoolVar(&toggleForce, "force", false, "Bypass option validation")
@@ -407,8 +415,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 						Items:   cli.NonNilSlice(items),
 					})
 				}
-				printKeyboardOptionsTable(env, items, false)
-				return nil
+				return printKeyboardOptionsTable(env, items, false)
 			},
 		},
 		optionsListCmd,
@@ -432,8 +439,8 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(updated)
 				}
-				fmt.Fprintln(env.Stdout, "no keyboard options enabled")
-				return nil
+				_, err = fmt.Fprintln(env.Stdout, "no keyboard options enabled")
+				return err
 			},
 		},
 	)
@@ -443,11 +450,11 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return env.EmitJSON(st)
 		}
 		if st.Enabled {
-			fmt.Fprintf(env.Stdout, "delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
-		} else {
-			fmt.Fprintf(env.Stdout, "enabled=off delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
+			_, err := fmt.Fprintf(env.Stdout, "delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
+			return err
 		}
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "enabled=off delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
+		return err
 	}
 
 	detectRepeat := func() (domain.KeyboardRepeat, error) {

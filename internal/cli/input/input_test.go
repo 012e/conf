@@ -16,7 +16,6 @@ import (
 type fakePointer struct {
 	devices []domain.InputDevice
 	dev     domain.InputDevice
-	prop    string
 	val     string
 
 	lastSetQuery string

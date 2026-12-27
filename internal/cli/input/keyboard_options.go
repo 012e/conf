@@ -86,14 +86,14 @@ func formatOptionLabel(opt domain.KeyboardOption) string {
 	return opt.Name
 }
 
-func printKeyboardOptionsTable(env *cli.Env, opts []domain.KeyboardOption, showStatus bool) {
+func printKeyboardOptionsTable(env *cli.Env, opts []domain.KeyboardOption, showStatus bool) error {
 	if len(opts) == 0 {
 		if showStatus {
-			fmt.Fprintln(env.Stdout, "no matching keyboard options")
-		} else {
-			fmt.Fprintln(env.Stdout, "no keyboard options enabled")
+			_, err := fmt.Fprintln(env.Stdout, "no matching keyboard options")
+			return err
 		}
-		return
+		_, err := fmt.Fprintln(env.Stdout, "no keyboard options enabled")
+		return err
 	}
 	p := env.Palette(env.Stdout)
 	rows := make([][]string, 0, len(opts))
@@ -120,7 +120,8 @@ func printKeyboardOptionsTable(env *cli.Env, opts []domain.KeyboardOption, showS
 	if showStatus {
 		headers = []string{"STATUS", "OPTION", "CATEGORY", "EFFECT"}
 	}
-	fmt.Fprintln(env.Stdout, p.Table(headers, rows, cli.TableOpts(env.Stdout)...))
+	_, err := fmt.Fprintln(env.Stdout, p.Table(headers, rows, cli.TableOpts(env.Stdout)...))
+	return err
 }
 
 func unknownOptionError(name string, catalog []domain.KeyboardOption) error {
@@ -337,6 +338,6 @@ func printReplacementNotes(env *cli.Env, replaced []optionReplacement) {
 	}
 	p := env.Palette(env.Stderr)
 	for _, r := range replaced {
-		fmt.Fprintf(env.Stderr, "%s replaced %s with %s (%s allows one choice)\n", p.Warn("note:"), r.Old, r.New, r.Category)
+		_, _ = fmt.Fprintf(env.Stderr, "%s replaced %s with %s (%s allows one choice)\n", p.Warn("note:"), r.Old, r.New, r.Category)
 	}
 }

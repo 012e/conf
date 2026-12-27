@@ -54,9 +54,13 @@ func New(env *cli.Env) *cobra.Command {
 				p := env.Palette(env.Stdout)
 				for _, prof := range st.Profiles {
 					if prof == st.Profile {
-						fmt.Fprintf(env.Stdout, "%s %s\n", p.OKBold("*"), formatProfile(p, prof))
+						if _, err := fmt.Fprintf(env.Stdout, "%s %s\n", p.OKBold("*"), formatProfile(p, prof)); err != nil {
+							return err
+						}
 					} else {
-						fmt.Fprintf(env.Stdout, "  %s\n", formatProfile(p, prof))
+						if _, err := fmt.Fprintf(env.Stdout, "  %s\n", formatProfile(p, prof)); err != nil {
+							return err
+						}
 					}
 				}
 				return nil
@@ -79,8 +83,8 @@ func New(env *cli.Env) *cobra.Command {
 					return env.EmitJSON(map[string]string{"profile": st.Profile})
 				}
 				env.PrintWarnings(st.Warnings)
-				fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), st.Profile))
-				return nil
+				_, err = fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), st.Profile))
+				return err
 			},
 		},
 		&cobra.Command{
@@ -99,8 +103,8 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(map[string]string{"profile": cur})
 				}
-				fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), cur))
-				return nil
+				_, err = fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), cur))
+				return err
 			},
 		},
 	)

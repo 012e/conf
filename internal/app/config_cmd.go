@@ -20,8 +20,8 @@ func (a *App) newConfigCmd() *cobra.Command {
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]string{"path": a.ConfigPath})
 			}
-			fmt.Fprintln(a.Stdout, a.ConfigPath)
-			return nil
+			_, err := fmt.Fprintln(a.Stdout, a.ConfigPath)
+			return err
 		},
 	}
 	showCmd := &cobra.Command{
@@ -72,8 +72,8 @@ func (a *App) newConfigCmd() *cobra.Command {
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]string{"created": a.ConfigPath})
 			}
-			fmt.Fprintf(a.Stdout, "created %s\n", a.ConfigPath)
-			return nil
+			_, err := fmt.Fprintf(a.Stdout, "created %s\n", a.ConfigPath)
+			return err
 		},
 	}
 	cmd := &cobra.Command{

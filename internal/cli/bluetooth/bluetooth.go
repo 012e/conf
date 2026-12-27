@@ -22,8 +22,8 @@ func New(env *cli.Env) *cobra.Command {
 		if st.Powered {
 			state = p.OK("on")
 		}
-		fmt.Fprintf(env.Stdout, "bluetooth: %s  (%s %s)\n", state, st.Name, st.Controller)
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "bluetooth: %s  (%s %s)\n", state, st.Name, st.Controller)
+		return err
 	}
 
 	powerCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{

@@ -103,7 +103,9 @@ func (a *App) newDoctorCmd() *cobra.Command {
 				})
 			}
 			p := a.Palette(a.Stdout)
-			fmt.Fprintf(a.Stdout, "config: %s  color: %s\n", a.ConfigPath, p.ProfileName())
+			if _, err := fmt.Fprintf(a.Stdout, "config: %s  color: %s\n", a.ConfigPath, p.ProfileName()); err != nil {
+				return err
+			}
 			var rows [][]string
 			for _, dr := range reports {
 				domainLabel := dr.Domain
@@ -140,8 +142,8 @@ func (a *App) newDoctorCmd() *cobra.Command {
 					})
 				}
 			}
-			fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...))
-			return nil
+			_, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...))
+			return err
 		},
 	}
 	cmd.Flags().StringArrayVar(&overrides, "backend", nil, "Force a tool override (name or domain=name; repeatable)")

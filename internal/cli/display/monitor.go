@@ -49,8 +49,8 @@ func newMonitorCmd(env *cli.Env) *cobra.Command {
 				}
 				rows = append(rows, []string{o.Name, state, res, ref})
 			}
-			fmt.Fprintln(env.Stdout, p.Table([]string{"MONITOR", "STATUS", "RESOLUTION", "REFRESH"}, rows, cli.TableOpts(env.Stdout)...))
-			return nil
+			_, err = fmt.Fprintln(env.Stdout, p.Table([]string{"MONITOR", "STATUS", "RESOLUTION", "REFRESH"}, rows, cli.TableOpts(env.Stdout)...))
+			return err
 		},
 	})
 

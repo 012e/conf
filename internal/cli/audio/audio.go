@@ -53,8 +53,8 @@ func New(env *cli.Env) *cobra.Command {
 			if env.JSONOutput {
 				return env.EmitJSON(map[string]int{"volume": vol})
 			}
-			fmt.Fprintf(env.Stdout, "%d%%\n", vol)
-			return nil
+			_, err = fmt.Fprintf(env.Stdout, "%d%%\n", vol)
+			return err
 		},
 	}
 	cli.AllowNegativeArgs(volSetCmd)
@@ -75,8 +75,8 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(map[string]int{"volume": st.Volume})
 				}
-				fmt.Fprintf(env.Stdout, "%d%%\n", st.Volume)
-				return nil
+				_, err = fmt.Fprintf(env.Stdout, "%d%%\n", st.Volume)
+				return err
 			},
 		},
 		volSetCmd,
@@ -88,11 +88,11 @@ func New(env *cli.Env) *cobra.Command {
 		}
 		p := env.Palette(env.Stdout)
 		if muted {
-			fmt.Fprintln(env.Stdout, p.Warn("muted"))
-		} else {
-			fmt.Fprintln(env.Stdout, p.OK("unmuted"))
+			_, err := fmt.Fprintln(env.Stdout, p.Warn("muted"))
+			return err
 		}
-		return nil
+		_, err := fmt.Fprintln(env.Stdout, p.OK("unmuted"))
+		return err
 	}
 
 	muteCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
@@ -147,8 +147,7 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(cli.NonNilSlice(devs))
 				}
-				printAudioDevices(env, env.Palette(env.Stdout), devs)
-				return nil
+				return printAudioDevices(env, env.Palette(env.Stdout), devs)
 			},
 		},
 		&cobra.Command{
@@ -170,8 +169,8 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(st.Sink)
 				}
-				fmt.Fprintf(env.Stdout, "%s (%s)\n", st.Sink.Description, st.Sink.Name)
-				return nil
+				_, err = fmt.Fprintf(env.Stdout, "%s (%s)\n", st.Sink.Description, st.Sink.Name)
+				return err
 			},
 		},
 		&cobra.Command{
@@ -191,8 +190,8 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(dev)
 				}
-				fmt.Fprintf(env.Stdout, "default output: %s (%s)\n", dev.Description, dev.Name)
-				return nil
+				_, err = fmt.Fprintf(env.Stdout, "default output: %s (%s)\n", dev.Description, dev.Name)
+				return err
 			},
 		},
 	)
@@ -218,8 +217,7 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(cli.NonNilSlice(devs))
 				}
-				printAudioDevices(env, env.Palette(env.Stdout), devs)
-				return nil
+				return printAudioDevices(env, env.Palette(env.Stdout), devs)
 			},
 		},
 		&cobra.Command{
@@ -240,8 +238,8 @@ func New(env *cli.Env) *cobra.Command {
 						if env.JSONOutput {
 							return env.EmitJSON(d)
 						}
-						fmt.Fprintf(env.Stdout, "%s (%s)\n", d.Description, d.Name)
-						return nil
+						_, err := fmt.Fprintf(env.Stdout, "%s (%s)\n", d.Description, d.Name)
+						return err
 					}
 				}
 				return fmt.Errorf("no default input device found")
@@ -264,8 +262,8 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(dev)
 				}
-				fmt.Fprintf(env.Stdout, "default input: %s (%s)\n", dev.Description, dev.Name)
-				return nil
+				_, err = fmt.Fprintf(env.Stdout, "default input: %s (%s)\n", dev.Description, dev.Name)
+				return err
 			},
 		},
 	)
@@ -284,7 +282,7 @@ func New(env *cli.Env) *cobra.Command {
 	return cmd
 }
 
-func printAudioDevices(env *cli.Env, p term.Palette, devs []domain.AudioDevice) {
+func printAudioDevices(env *cli.Env, p term.Palette, devs []domain.AudioDevice) error {
 	rows := make([][]string, 0, len(devs))
 	for _, d := range devs {
 		mark := ""
@@ -297,5 +295,6 @@ func printAudioDevices(env *cli.Env, p term.Palette, devs []domain.AudioDevice) 
 		}
 		rows = append(rows, []string{mark, d.ID, vol, d.Description, d.Name})
 	}
-	fmt.Fprintln(env.Stdout, p.Table([]string{"", "ID", "VOL", "DEVICE", "NAME"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(1, 2), term.NoWrap(0, 1, 2))...))
+	_, err := fmt.Fprintln(env.Stdout, p.Table([]string{"", "ID", "VOL", "DEVICE", "NAME"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(1, 2), term.NoWrap(0, 1, 2))...))
+	return err
 }
