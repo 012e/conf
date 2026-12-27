@@ -16,13 +16,21 @@ var (
 	reXinputProp = regexp.MustCompile(`^(.+?)\s+\((\d+)\):\s*(.*)$`)
 )
 
-// XinputFactory returns the registry factory for X11 input control (xinput + setxkbmap).
+// XinputFactory returns the registry factory for X11 input device control (xinput).
 func XinputFactory(r execx.Runner) registry.Factory[domain.Input] {
+	return XinputFactoryWithEnv(r, os.Getenv)
+}
+
+// XinputFactoryWithEnv returns the registry factory for X11 input device control using the given env lookup.
+func XinputFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Input] {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
 	return registry.Factory[domain.Input]{
 		Name:     "xinput",
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
-			if os.Getenv("DISPLAY") == "" {
+			if getenv("DISPLAY") == "" {
 				return registry.Fail("DISPLAY is unset (not in an X11 session)")
 			}
 			if ok, _ := execx.HasCommand(r, "xinput"); !ok {
@@ -39,6 +47,8 @@ func XinputFactory(r execx.Runner) registry.Factory[domain.Input] {
 type xinputBackend struct {
 	r execx.Runner
 }
+
+var _ domain.Input = (*xinputBackend)(nil)
 
 // ParseXinputList parses `xinput list` output into InputDevice entries with stable names.
 func ParseXinputList(out string) []domain.InputDevice {
@@ -220,65 +230,4 @@ func (b *xinputBackend) ToggleProperty(deviceQuery, propName string) (domain.Inp
 		return dev, prop.Name, "", err
 	}
 	return dev, prop.Name, next, nil
-}
-
-// ParseSetxkbmap parses `setxkbmap -query` output.
-func ParseSetxkbmap(out string) domain.KeyboardState {
-	var st domain.KeyboardState
-	for _, line := range strings.Split(out, "\n") {
-		k, v, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		k = strings.TrimSpace(k)
-		v = strings.TrimSpace(v)
-		switch k {
-		case "rules":
-			st.Rules = v
-		case "model":
-			st.Model = v
-		case "layout":
-			st.Layout = v
-		case "variant":
-			st.Variant = v
-		case "options":
-			st.Options = v
-		}
-	}
-	return st
-}
-
-func (b *xinputBackend) GetKeyboard() (domain.KeyboardState, error) {
-	if ok, _ := execx.HasCommand(b.r, "setxkbmap"); !ok {
-		return domain.KeyboardState{}, fmt.Errorf("setxkbmap not found in PATH")
-	}
-	out, err := b.r.Run("setxkbmap", "-query")
-	if err != nil {
-		return domain.KeyboardState{}, err
-	}
-	return ParseSetxkbmap(out), nil
-}
-
-func (b *xinputBackend) SetKeyboardLayout(layout, variant string) (domain.KeyboardState, error) {
-	if ok, _ := execx.HasCommand(b.r, "setxkbmap"); !ok {
-		return domain.KeyboardState{}, fmt.Errorf("setxkbmap not found in PATH")
-	}
-	args := []string{"-layout", layout}
-	if variant != "" {
-		args = append(args, "-variant", variant)
-	}
-	if _, err := b.r.Run("setxkbmap", args...); err != nil {
-		return domain.KeyboardState{}, err
-	}
-	return b.GetKeyboard()
-}
-
-func (b *xinputBackend) SetKeyboardOptions(options string) (domain.KeyboardState, error) {
-	if ok, _ := execx.HasCommand(b.r, "setxkbmap"); !ok {
-		return domain.KeyboardState{}, fmt.Errorf("setxkbmap not found in PATH")
-	}
-	if _, err := b.r.Run("setxkbmap", "-option", "", "-option", options); err != nil {
-		return domain.KeyboardState{}, err
-	}
-	return b.GetKeyboard()
 }

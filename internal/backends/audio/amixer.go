@@ -39,6 +39,8 @@ type amixerBackend struct {
 	r execx.Runner
 }
 
+var _ domain.Audio = (*amixerBackend)(nil)
+
 func parseAmixer(out string) (int, bool, error) {
 	pm := reAmixerPct.FindStringSubmatch(out)
 	if pm == nil {
@@ -126,16 +128,4 @@ func (b *amixerBackend) ListSinks() ([]domain.AudioDevice, error) {
 		return nil, err
 	}
 	return []domain.AudioDevice{*st.Sink}, nil
-}
-
-func (b *amixerBackend) ListSources() ([]domain.AudioDevice, error) {
-	return nil, fmt.Errorf("amixer backend does not support listing sources; use wpctl or pactl")
-}
-
-func (b *amixerBackend) SetDefaultSink(_ string) (domain.AudioDevice, error) {
-	return domain.AudioDevice{}, fmt.Errorf("amixer backend does not support switching default sinks; use wpctl or pactl")
-}
-
-func (b *amixerBackend) SetDefaultSource(_ string) (domain.AudioDevice, error) {
-	return domain.AudioDevice{}, fmt.Errorf("amixer backend does not support switching default sources; use wpctl or pactl")
 }

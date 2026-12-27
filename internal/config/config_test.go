@@ -16,6 +16,9 @@ display = 'xrandr'
 [defaults]
 touchpad = "ELAN06FA"
 
+[aliases.audio_outputs]
+speakers = "alsa_output.pci-0000_00_1f.3.analog-stereo"
+
 [aliases.audio_sinks]
 headset = "alsa_output.usb-Plantronics#1"
 `
@@ -32,6 +35,9 @@ headset = "alsa_output.usb-Plantronics#1"
 	if cfg.GetDefault("touchpad", "fallback") != "ELAN06FA" {
 		t.Fatalf("unexpected touchpad default: %q", cfg.GetDefault("touchpad", "fallback"))
 	}
+	if got := cfg.ResolveAlias("audio_outputs", "speakers"); got != "alsa_output.pci-0000_00_1f.3.analog-stereo" {
+		t.Fatalf("unexpected audio_outputs alias: %q", got)
+	}
 	if got := cfg.ResolveAlias("audio_sinks", "headset"); got != "alsa_output.usb-Plantronics#1" {
 		t.Fatalf("unexpected alias (hash inside quotes should not strip): %q", got)
 	}
@@ -40,8 +46,78 @@ headset = "alsa_output.usb-Plantronics#1"
 	}
 }
 
-func TestParseRejectsOutsideSection(t *testing.T) {
-	if _, err := config.ParseString(`audio = "wpctl"`); err == nil {
-		t.Fatalf("expected error for key outside section")
+func TestParseInvalidTOML(t *testing.T) {
+	if _, err := config.ParseString(`[backends\naudio = `); err == nil {
+		t.Fatalf("expected error for invalid TOML")
+	}
+}
+
+func TestEnvOverride(t *testing.T) {
+	t.Setenv("CONF_BACKENDS_AUDIO", "pactl")
+	t.Setenv("CONF_DEFAULTS_TOUCHPAD", "ELAN")
+	cfg, err := config.Load(t.TempDir() + "/missing.toml")
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if cfg.BackendOverride("audio") != "pactl" {
+		t.Fatalf("expected audio override pactl from env, got %q", cfg.BackendOverride("audio"))
+	}
+	if cfg.GetDefault("touchpad", "") != "ELAN" {
+		t.Fatalf("expected touchpad default ELAN from env, got %q", cfg.GetDefault("touchpad", ""))
+	}
+}
+
+func TestLoadWithDomains(t *testing.T) {
+	t.Setenv("CONF_BACKENDS_CUSTOM", "mybackend")
+	t.Setenv("CONF_BACKENDS_DPMS", "dpmsctl")
+	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " dpms "})
+	if err != nil {
+		t.Fatalf("LoadWithDomains failed: %v", err)
+	}
+	if got := cfg.BackendOverride("custom"); got != "mybackend" {
+		t.Fatalf("expected custom override mybackend from env, got %q", got)
+	}
+	if got := cfg.BackendOverride("dpms"); got != "dpmsctl" {
+		t.Fatalf("expected dpms override dpmsctl from env, got %q", got)
+	}
+
+	// Built-in Load should also bind new known domains like dpms, backlight, keyboard.
+	t.Setenv("CONF_BACKENDS_BACKLIGHT", "blctl")
+	t.Setenv("CONF_BACKENDS_KEYBOARD", "kbdctl")
+	cfg, err = config.Load(t.TempDir() + "/missing.toml")
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if got := cfg.BackendOverride("dpms"); got != "dpmsctl" {
+		t.Fatalf("expected dpms override dpmsctl, got %q", got)
+	}
+	if got := cfg.BackendOverride("backlight"); got != "blctl" {
+		t.Fatalf("expected backlight override blctl, got %q", got)
+	}
+	if got := cfg.BackendOverride("keyboard"); got != "kbdctl" {
+		t.Fatalf("expected keyboard override kbdctl, got %q", got)
+	}
+}
+
+func TestMixedCaseKeyLookup(t *testing.T) {
+	cfg := &config.Config{
+		Backends: map[string]string{
+			"Audio": "pactl",
+		},
+		Defaults: map[string]string{
+			"TouchPad": "ELAN06FA",
+		},
+	}
+	if got := cfg.BackendOverride("Audio"); got != "pactl" {
+		t.Fatalf("expected Audio=pactl, got %q", got)
+	}
+	if got := cfg.GetDefault("TouchPad", "fallback"); got != "ELAN06FA" {
+		t.Fatalf("expected TouchPad=ELAN06FA, got %q", got)
+	}
+	if got := cfg.BackendOverride("Missing"); got != "" {
+		t.Fatalf("expected empty override for missing domain, got %q", got)
+	}
+	if got := cfg.GetDefault("Missing", "fallback"); got != "fallback" {
+		t.Fatalf("expected fallback for missing default, got %q", got)
 	}
 }

@@ -4,38 +4,55 @@ Centralized desktop configuration CLI in Go with extensible **Factory + Registry
 
 ## Architecture
 
-- `internal/registry` — generic `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
+- **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
-- Explicit registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- Zero external dependencies (pure Go stdlib).
+- Built with standard Go CLI libraries:
+  - [`spf13/cobra`](https://github.com/spf13/cobra) — command tree, flags, help, and shell completion (`conf completion bash|zsh|fish`).
+  - [`spf13/viper`](https://github.com/spf13/viper) — TOML/YAML/JSON config loading and `CONF_*` environment variable overrides.
+  - [`charmbracelet/lipgloss`](https://github.com/charmbracelet/lipgloss) + [`muesli/termenv`](https://github.com/muesli/termenv) — TTY-aware color profiles (`truecolor`, `ansi256`, `ansi16`, plain text).
+- Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
 
 ## Usage
 
 ```sh
-conf doctor                          # inspect all domains, priorities, and probe reasons
+conf doctor                          # check which system tools conf detected
 conf config init                     # create ~/.config/conf/config.toml template
 
-conf audio status                    # default sink, volume, mute
-conf audio vol +5%                   # adjust default sink volume
-conf audio mute toggle               # toggle mute
-conf audio sinks                     # list sinks with node names
-conf audio set-sink headset          # switch by alias, node name, or substring
+conf audio status                    # current volume, mute, output device
+conf audio volume get                # read volume (alias: vol)
+conf audio volume set +5%            # adjust volume
+conf audio mute toggle               # get/on/off/toggle mute
+conf audio output list               # list speakers and headphones (alias: sink)
+conf audio output get                # show default speaker/headphone output
+conf audio output set headset        # switch speaker/headphone output
+conf audio input list                # list microphones (alias: source)
+conf audio input get                 # show default microphone input
+conf audio input set mic             # switch microphone input
 
-conf display status                  # outputs, profile, DPMS, brightness
-conf display dpms toggle             # properly toggles xset +dpms / -dpms
-conf display screensaver toggle      # toggles xset s on / off separately
-conf display apply desk              # apply autorandr profile
-conf display brightness get          # read sysfs backlight
+conf display status                  # monitors, profile, screen sleep, brightness
+conf display monitor list            # list monitors (alias: output)
+conf display profile list            # list saved monitor profiles
+conf display profile apply desk      # apply a saved monitor profile
+conf display sleep toggle            # get/on/off/toggle screen sleep (alias: dpms)
+conf display screensaver toggle      # get/on/off/toggle screensaver
+conf display brightness get          # read screen brightness
+conf display brightness set +10%     # adjust screen brightness
 
-conf input list                      # list xinput devices with dynamic IDs
-conf input touchpad toggle           # resolves touchpad & "Device Enabled" by name
-conf input device touchpad "Tapping Enabled" toggle
-conf input keyboard status
+conf input device list               # list input devices
+conf input device get touchpad "Tapping Enabled"
+conf input device set touchpad "Tapping Enabled" on
+conf input device toggle touchpad "Tapping Enabled"
+conf input touchpad toggle           # get/on/off/toggle touchpad
+conf input keyboard status           # active layout, variant, and options (alias: get)
+conf input keyboard layout set us    # set keyboard layout (or `get` to read)
+conf input keyboard options set ctrl:nocaps
 
-conf power status                    # active power-profiles-daemon profile
-conf net status                      # active NetworkManager connections
-conf bt status                       # Bluetooth controller power state
-conf notify paused toggle            # toggle dunst pause
+conf power status                    # active and available power profiles
+conf power profile list              # list available power profiles
+conf power profile get               # active power profile (or `set <name>`)
+conf net status                      # active network connections (alias: network)
+conf bluetooth power toggle          # get/on/off/toggle Bluetooth (alias: bt)
+conf notify pause toggle             # get/on/off/toggle pause (aliases: paused, dnd)
 ```
 
 Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` to force a specific backend (e.g. `conf --backend pactl audio status`).

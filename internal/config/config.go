@@ -1,21 +1,22 @@
 package config
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
+
+	"github.com/spf13/viper"
 )
 
-// Config holds user preferences loaded from ~/.config/conf/config.toml.
+// Config holds user preferences loaded via Viper from ~/.config/conf/config.toml
+// (or any TOML/YAML/JSON file specified via --config) and CONF_* environment variables.
 type Config struct {
-	Backends map[string]string            `json:"backends"`
-	Aliases  map[string]map[string]string `json:"aliases"`
-	Defaults map[string]string            `json:"defaults"`
+	Backends map[string]string            `mapstructure:"backends" json:"backends"`
+	Aliases  map[string]map[string]string `mapstructure:"aliases" json:"aliases"`
+	Defaults map[string]string            `mapstructure:"defaults" json:"defaults"`
 }
 
 // Default returns an empty initialized Config.
@@ -41,19 +42,25 @@ func DefaultPath() string {
 
 // BackendOverride returns the configured backend override for a domain, if any.
 func (c *Config) BackendOverride(domain string) string {
-	if c == nil {
+	if c == nil || c.Backends == nil {
 		return ""
+	}
+	if v := strings.TrimSpace(c.Backends[strings.ToLower(domain)]); v != "" {
+		return v
 	}
 	return strings.TrimSpace(c.Backends[domain])
 }
 
-// ResolveAlias maps an alias within a scope (e.g. "audio.sinks", "input.devices")
+// ResolveAlias maps an alias within a scope (e.g. "audio_outputs", "input_devices")
 // to its configured target, returning the input unchanged if no alias exists.
 func (c *Config) ResolveAlias(scope, name string) string {
 	if c == nil || c.Aliases == nil {
 		return name
 	}
-	if m, ok := c.Aliases[scope]; ok {
+	if m, ok := c.Aliases[strings.ToLower(scope)]; ok {
+		if target, ok := m[strings.ToLower(name)]; ok && target != "" {
+			return target
+		}
 		if target, ok := m[name]; ok && target != "" {
 			return target
 		}
@@ -66,88 +73,102 @@ func (c *Config) GetDefault(key, fallback string) string {
 	if c == nil || c.Defaults == nil {
 		return fallback
 	}
+	if v := strings.TrimSpace(c.Defaults[strings.ToLower(key)]); v != "" {
+		return v
+	}
 	if v := strings.TrimSpace(c.Defaults[key]); v != "" {
 		return v
 	}
 	return fallback
 }
 
-// Load reads a TOML config file. A missing file returns Default() without error.
-func Load(path string) (*Config, error) {
-	if path == "" {
-		path = DefaultPath()
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return Default(), nil
-		}
-		return nil, fmt.Errorf("open config %s: %w", path, err)
-	}
-	defer f.Close()
+var knownDomains = []string{"audio", "display", "input", "power", "net", "bt", "notify", "dpms", "backlight", "keyboard"}
+var knownDefaults = []string{"touchpad", "backlight"}
 
-	return Parse(f)
+func newViper(domains []string) *viper.Viper {
+	v := viper.New()
+	v.SetEnvPrefix("CONF")
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+	for _, d := range domains {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if d == "" {
+			continue
+		}
+		_ = v.BindEnv("backends." + d)
+	}
+	for _, k := range knownDefaults {
+		_ = v.BindEnv("defaults." + k)
+	}
+	return v
 }
 
-// Parse parses a minimal TOML subset supporting [backends], [defaults],
-// and [aliases.<scope>] tables with string key/value pairs and # comments.
-func Parse(r io.Reader) (*Config, error) {
+func decodeViper(v *viper.Viper) (*Config, error) {
 	cfg := Default()
-	scanner := bufio.NewScanner(r)
-	section := ""
-	lineNo := 0
-
-	for scanner.Scan() {
-		lineNo++
-		line := strings.TrimSpace(stripComment(scanner.Text()))
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			section = strings.TrimSpace(line[1 : len(line)-1])
-			continue
-		}
-		key, val, ok := splitKeyValue(line)
-		if !ok {
-			return nil, fmt.Errorf("config line %d: expected key = value, got %q", lineNo, line)
-		}
-		key = unquoteKey(key)
-		val, err := parseValue(val)
-		if err != nil {
-			return nil, fmt.Errorf("config line %d: %w", lineNo, err)
-		}
-
-		switch {
-		case section == "backends":
-			cfg.Backends[key] = val
-		case section == "defaults":
-			cfg.Defaults[key] = val
-		case strings.HasPrefix(section, "aliases."):
-			scope := strings.TrimPrefix(section, "aliases.")
-			if cfg.Aliases[scope] == nil {
-				cfg.Aliases[scope] = map[string]string{}
-			}
-			cfg.Aliases[scope][key] = val
-		case section == "":
-			return nil, fmt.Errorf("config line %d: key %q outside of section", lineNo, key)
-		default:
-			// Ignore unknown sections for forward compatibility.
-		}
+	if err := v.Unmarshal(cfg); err != nil {
+		return nil, fmt.Errorf("decode config: %w", err)
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read config: %w", err)
+	if cfg.Backends == nil {
+		cfg.Backends = map[string]string{}
+	}
+	if cfg.Aliases == nil {
+		cfg.Aliases = map[string]map[string]string{}
+	}
+	if cfg.Defaults == nil {
+		cfg.Defaults = map[string]string{}
 	}
 	return cfg, nil
 }
 
-// ParseString parses TOML config content from a string.
+// Load reads config from path via Viper using the built-in known domains.
+// A missing default file returns Default() without error.
+// Explicit config extensions (.toml, .yaml, .yml, .json) are inferred automatically by Viper.
+func Load(path string) (*Config, error) {
+	return LoadWithDomains(path, knownDomains)
+}
+
+// LoadWithDomains reads config from path via Viper and binds CONF_BACKENDS_<DOMAIN>
+// environment variables for the provided domains (lowercased).
+// A missing file returns defaults (with env overrides applied) without error.
+// Explicit config extensions (.toml, .yaml, .yml, .json) are inferred automatically by Viper.
+func LoadWithDomains(path string, domains []string) (*Config, error) {
+	if path == "" {
+		path = DefaultPath()
+	}
+	v := newViper(domains)
+	v.SetConfigFile(path)
+	if filepath.Ext(path) == "" {
+		v.SetConfigType("toml")
+	}
+
+	if err := v.ReadInConfig(); err != nil {
+		var notFound viper.ConfigFileNotFoundError
+		if errors.Is(err, os.ErrNotExist) || errors.As(err, &notFound) {
+			return decodeViper(v)
+		}
+		return nil, fmt.Errorf("read config %s: %w", path, err)
+	}
+	return decodeViper(v)
+}
+
+// Parse reads TOML config content from r via Viper.
+func Parse(r io.Reader) (*Config, error) {
+	v := newViper(knownDomains)
+	v.SetConfigType("toml")
+	if err := v.ReadConfig(r); err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	return decodeViper(v)
+}
+
+// ParseString parses TOML config content from a string via Viper.
 func ParseString(src string) (*Config, error) {
 	return Parse(strings.NewReader(src))
 }
 
 // Template returns an example config.toml file.
 func Template() string {
-	return `# conf configuration
+	return `# conf configuration (loaded by Viper; env overrides use CONF_*)
 # Precedence: --backend flag > [backends] override > highest-priority passing Probe()
 
 [backends]
@@ -158,80 +179,25 @@ func Template() string {
 # net = "nmcli"
 # bt = "bluetoothctl"
 # notify = "dunstctl"
+# Optional domain overrides:
+# dpms = ""
+# backlight = ""
+# keyboard = ""
 
 [defaults]
 touchpad = "touchpad"
 # backlight = "intel_backlight"
 
-[aliases.audio_sinks]
+[aliases.audio_outputs]
+# speakers / headphones (legacy alias: [aliases.audio_sinks])
 # headset = "alsa_output.usb-Plantronics_Plantronics_Blackwire_3220_Series"
 # speaker = "HiFi__Speaker__sink"
 
-[aliases.audio_sources]
+[aliases.audio_inputs]
+# microphones (legacy alias: [aliases.audio_sources])
 # mic = "HiFi__Mic1__source"
 
 [aliases.input_devices]
 # touchpad = "ELAN06FA:00 04F3:31BE Touchpad"
 `
-}
-
-func stripComment(s string) string {
-	inDouble := false
-	inSingle := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c == '\\' && inDouble && i+1 < len(s) {
-			i++
-			continue
-		}
-		if c == '"' && !inSingle {
-			inDouble = !inDouble
-		} else if c == '\'' && !inDouble {
-			inSingle = !inSingle
-		} else if c == '#' && !inDouble && !inSingle {
-			return s[:i]
-		}
-	}
-	return s
-}
-
-func splitKeyValue(s string) (string, string, bool) {
-	inDouble := false
-	inSingle := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c == '\\' && inDouble && i+1 < len(s) {
-			i++
-			continue
-		}
-		if c == '"' && !inSingle {
-			inDouble = !inDouble
-		} else if c == '\'' && !inDouble {
-			inSingle = !inSingle
-		} else if c == '=' && !inDouble && !inSingle {
-			return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+1:]), true
-		}
-	}
-	return "", "", false
-}
-
-func unquoteKey(k string) string {
-	if len(k) >= 2 && ((k[0] == '"' && k[len(k)-1] == '"') || (k[0] == '\'' && k[len(k)-1] == '\'')) {
-		return k[1 : len(k)-1]
-	}
-	return k
-}
-
-func parseValue(v string) (string, error) {
-	if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
-		u, err := strconv.Unquote(v)
-		if err != nil {
-			return "", fmt.Errorf("invalid string %s: %w", v, err)
-		}
-		return u, nil
-	}
-	if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
-		return v[1 : len(v)-1], nil
-	}
-	return v, nil
 }

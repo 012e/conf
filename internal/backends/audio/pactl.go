@@ -34,6 +34,11 @@ type pactlBackend struct {
 	r execx.Runner
 }
 
+var (
+	_ domain.Audio         = (*pactlBackend)(nil)
+	_ domain.AudioSwitcher = (*pactlBackend)(nil)
+)
+
 type pactlVolumeChannel struct {
 	ValuePercent string `json:"value_percent"`
 }
@@ -123,7 +128,9 @@ func (b *pactlBackend) Status() (domain.AudioStatus, error) {
 			break
 		}
 	}
-	if sources, err := b.ListSources(); err == nil {
+	if sources, err := b.ListSources(); err != nil {
+		st.Warnings = append(st.Warnings, "list sources: "+err.Error())
+	} else {
 		for i := range sources {
 			if sources[i].Default {
 				src := sources[i]

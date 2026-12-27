@@ -107,6 +107,17 @@ func (r *Registry[T]) Names() []string {
 	return names
 }
 
+// Has reports whether a factory with the given name is registered.
+func (r *Registry[T]) Has(name string) bool {
+	name = strings.TrimSpace(name)
+	for _, f := range r.factories {
+		if f.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // Detect resolves and instantiates a backend.
 // Resolution order:
 //  1. Explicit override (if non-empty)
@@ -154,7 +165,7 @@ func (r *Registry[T]) Detect(override string) (T, string, error) {
 	return zero, "", fmt.Errorf("%s: no available backend (%s)", r.domain, strings.Join(reasons, "; "))
 }
 
-// Inspect probes every registered factory without mutating state and reports the resolution outcome.
+// Inspect probes every registered factory and verifies initialization of the selected candidate.
 func (r *Registry[T]) Inspect(override string) DomainReport {
 	override = strings.TrimSpace(override)
 	sorted := r.sorted()
@@ -177,14 +188,25 @@ func (r *Registry[T]) Inspect(override string) DomainReport {
 			overrideFound = true
 			br.Override = true
 			if res.OK {
-				br.Selected = true
-				report.Selected = f.Name
+				if _, err := f.New(); err != nil {
+					br.OK = false
+					br.Reason = "init failed: " + err.Error()
+					report.Error = fmt.Sprintf("override %q init failed: %v", override, err)
+				} else {
+					br.Selected = true
+					report.Selected = f.Name
+				}
 			} else {
 				report.Error = fmt.Sprintf("override %q is unavailable: %s", override, res.Reason)
 			}
 		} else if override == "" && report.Selected == "" && res.OK {
-			br.Selected = true
-			report.Selected = f.Name
+			if _, err := f.New(); err != nil {
+				br.OK = false
+				br.Reason = "init failed: " + err.Error()
+			} else {
+				br.Selected = true
+				report.Selected = f.Name
+			}
 		}
 		report.Backends = append(report.Backends, br)
 	}

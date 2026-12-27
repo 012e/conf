@@ -1,0 +1,87 @@
+package term_test
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
+
+	"conf/internal/term"
+)
+
+func TestTablePlainAndAligned(t *testing.T) {
+	p := term.Plain()
+	out := p.Table(
+		[]string{"ID", "NAME"},
+		[][]string{
+			{"4", "Mouse"},
+			{"12", "Keyboard"},
+		},
+		term.RightAlign(0),
+	)
+	if strings.Contains(out, "\x1b[") {
+		t.Fatalf("plain table must not contain ANSI escapes, got:\n%s", out)
+	}
+	if !strings.Contains(out, "╭") || !strings.Contains(out, "╰") || !strings.Contains(out, "╮") || !strings.Contains(out, "╯") {
+		t.Fatalf("expected intact rounded border characters, got:\n%s", out)
+	}
+	if !strings.Contains(out, " 4 ") || !strings.Contains(out, "12 ") {
+		t.Fatalf("expected right-aligned ID column, got:\n%s", out)
+	}
+}
+
+func TestTableKeepsCompactWhenUnderWidth(t *testing.T) {
+	p := term.Plain()
+	out := p.Table(
+		[]string{"ID", "NAME"},
+		[][]string{{"4", "Mouse"}},
+		term.WithWidth(100),
+	)
+	firstLine, _, _ := strings.Cut(out, "\n")
+	if len([]rune(firstLine)) > 30 {
+		t.Fatalf("expected compact table not stretched to 100 cols, got %d cols:\n%s", len([]rune(firstLine)), out)
+	}
+}
+
+func TestTableColoredAndWrapped(t *testing.T) {
+	var buf bytes.Buffer
+	p := term.NewPaletteWithProfile(&buf, termenv.TrueColor)
+	out := p.Table(
+		[]string{"NAME", "DETAILS"},
+		[][]string{
+			{p.OKBold("wpctl"), "wpctl connected to PipeWire/WirePlumber audio server"},
+			{p.Dim("amixer"), "amixer Master control available"},
+		},
+		term.WithWidth(44),
+	)
+	if !strings.Contains(out, "\x1b[") {
+		t.Fatalf("expected ANSI escapes in colored table, got:\n%s", out)
+	}
+	if !strings.Contains(out, "wpctl") || !strings.Contains(out, "amixer") {
+		t.Fatalf("expected row content, got:\n%s", out)
+	}
+	lines := strings.Split(out, "\n")
+	if len(lines) < 6 {
+		t.Fatalf("expected long row to wrap onto multiple lines, got:\n%s", out)
+	}
+	for i, line := range lines {
+		plain := ansi.Strip(line)
+		if !strings.HasSuffix(plain, "╮") && !strings.HasSuffix(plain, "│") && !strings.HasSuffix(plain, "┤") && !strings.HasSuffix(plain, "╯") {
+			t.Errorf("line %d lost its right border: %q", i, plain)
+		}
+	}
+}
+
+func TestTerminalWidthFromColumns(t *testing.T) {
+	var buf bytes.Buffer
+	t.Setenv("COLUMNS", "112")
+	if got := term.TerminalWidth(&buf); got != 112 {
+		t.Fatalf("got %d, want 112", got)
+	}
+	t.Setenv("COLUMNS", "")
+	if got := term.TerminalWidth(&buf); got != 0 {
+		t.Fatalf("expected 0 for non-TTY without COLUMNS, got %d", got)
+	}
+}

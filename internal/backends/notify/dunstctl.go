@@ -33,6 +33,8 @@ type dunstBackend struct {
 	r execx.Runner
 }
 
+var _ domain.Notify = (*dunstBackend)(nil)
+
 func (b *dunstBackend) Status() (domain.NotifyStatus, error) {
 	out, err := b.r.Run("dunstctl", "is-paused")
 	if err != nil {

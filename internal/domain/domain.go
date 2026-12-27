@@ -12,19 +12,24 @@ type AudioDevice struct {
 
 // AudioStatus summarizes the default output and input state.
 type AudioStatus struct {
-	Backend string       `json:"backend"`
-	Sink    *AudioDevice `json:"sink,omitempty"`
-	Source  *AudioDevice `json:"source,omitempty"`
-	Volume  int          `json:"volume"`
-	Muted   bool         `json:"muted"`
+	Backend  string       `json:"backend"`
+	Sink     *AudioDevice `json:"sink,omitempty"`
+	Source   *AudioDevice `json:"source,omitempty"`
+	Volume   int          `json:"volume"`
+	Muted    bool         `json:"muted"`
+	Warnings []string     `json:"warnings,omitempty"`
 }
 
-// Audio controls system volume, mute state, and default sinks/sources.
+// Audio controls system volume, mute state, and listing playback sinks.
 type Audio interface {
 	Status() (AudioStatus, error)
 	SetVolume(spec string) (int, error)
 	SetMute(mode string) (bool, error)
 	ListSinks() ([]AudioDevice, error)
+}
+
+// AudioSwitcher manages capture sources and default sink/source selection.
+type AudioSwitcher interface {
 	ListSources() ([]AudioDevice, error)
 	SetDefaultSink(query string) (AudioDevice, error)
 	SetDefaultSource(query string) (AudioDevice, error)
@@ -58,6 +63,24 @@ type BrightnessState struct {
 	Max     int    `json:"max"`
 }
 
+// DisplayApplyOptions configures monitor profile application and auto-switching.
+type DisplayApplyOptions struct {
+	DefaultProfile string   `json:"default_profile,omitempty"`
+	Force          bool     `json:"force,omitempty"`
+	DryRun         bool     `json:"dry_run,omitempty"`
+	IgnoreLid      bool     `json:"ignore_lid,omitempty"`
+	Skip           []string `json:"skip,omitempty"`
+}
+
+// DisplayApplyResult reports the outcome of applying or auto-selecting a display profile.
+type DisplayApplyResult struct {
+	Profile  string   `json:"profile,omitempty"`
+	Changed  bool     `json:"changed"`
+	Fallback bool     `json:"fallback,omitempty"`
+	DryRun   bool     `json:"dry_run,omitempty"`
+	Actions  []string `json:"actions,omitempty"`
+}
+
 // DisplayStatus summarizes outputs, active profile, DPMS, and backlight.
 type DisplayStatus struct {
 	Backend       string           `json:"backend"`
@@ -65,17 +88,30 @@ type DisplayStatus struct {
 	ActiveProfile string           `json:"active_profile,omitempty"`
 	DPMS          *DPMSState       `json:"dpms,omitempty"`
 	Brightness    *BrightnessState `json:"brightness,omitempty"`
+	Warnings      []string         `json:"warnings,omitempty"`
 }
 
-// Display controls outputs, profiles, DPMS/screensaver, and backlight.
+// Display controls outputs and monitor profiles.
 type Display interface {
 	Status() (DisplayStatus, error)
 	ListOutputs() ([]DisplayOutput, error)
 	ListProfiles() ([]string, error)
-	ApplyProfile(profile string) error
+	DetectedProfiles(ignoreLid bool) ([]string, error)
+	ApplyProfile(profile string, opts DisplayApplyOptions) (DisplayApplyResult, error)
+	AutoProfile(opts DisplayApplyOptions) (DisplayApplyResult, error)
+	SaveProfile(profile string, force, ignoreLid bool) error
+	RemoveProfile(profile string) error
+}
+
+// DPMS controls Display Power Management Signaling and screensaver settings.
+type DPMS interface {
 	GetDPMS() (DPMSState, error)
 	SetDPMS(mode string) (DPMSState, error)
 	SetScreenSaver(mode string) (DPMSState, error)
+}
+
+// Backlight controls display brightness.
+type Backlight interface {
 	GetBrightness() (BrightnessState, error)
 	SetBrightness(spec string) (BrightnessState, error)
 }
@@ -97,12 +133,16 @@ type KeyboardState struct {
 	Options string `json:"options,omitempty"`
 }
 
-// Input controls pointer/touchpad devices, properties, and keyboard layout.
+// Input controls pointer/touchpad devices and properties.
 type Input interface {
 	ListDevices() ([]InputDevice, error)
 	GetProperty(deviceQuery, propName string) (InputDevice, string, string, error)
 	SetProperty(deviceQuery, propName, value string) (InputDevice, string, string, error)
 	ToggleProperty(deviceQuery, propName string) (InputDevice, string, string, error)
+}
+
+// Keyboard controls XKB keyboard layout and options.
+type Keyboard interface {
 	GetKeyboard() (KeyboardState, error)
 	SetKeyboardLayout(layout, variant string) (KeyboardState, error)
 	SetKeyboardOptions(options string) (KeyboardState, error)
@@ -113,6 +153,7 @@ type PowerStatus struct {
 	Backend  string   `json:"backend"`
 	Profile  string   `json:"profile"`
 	Profiles []string `json:"profiles"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Power manages system power profiles.

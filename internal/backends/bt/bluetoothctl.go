@@ -33,6 +33,8 @@ type btBackend struct {
 	r execx.Runner
 }
 
+var _ domain.Bluetooth = (*btBackend)(nil)
+
 func (b *btBackend) Status() (domain.BluetoothStatus, error) {
 	out, err := b.r.Run("bluetoothctl", "show")
 	if err != nil {

@@ -32,6 +32,8 @@ type powerProfilesBackend struct {
 	r execx.Runner
 }
 
+var _ domain.Power = (*powerProfilesBackend)(nil)
+
 func (b *powerProfilesBackend) Status() (domain.PowerStatus, error) {
 	cur, err := b.r.Run("powerprofilesctl", "get")
 	if err != nil {
@@ -41,7 +43,9 @@ func (b *powerProfilesBackend) Status() (domain.PowerStatus, error) {
 		Backend: "powerprofilesctl",
 		Profile: strings.TrimSpace(cur),
 	}
-	if out, err := b.r.Run("powerprofilesctl", "list"); err == nil {
+	if out, err := b.r.Run("powerprofilesctl", "list"); err != nil {
+		st.Warnings = append(st.Warnings, "failed to list power profiles: "+err.Error())
+	} else {
 		for _, line := range strings.Split(out, "\n") {
 			t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
 			if strings.HasSuffix(t, ":") && !strings.Contains(t, " ") {

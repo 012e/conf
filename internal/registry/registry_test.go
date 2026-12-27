@@ -1,6 +1,8 @@
 package registry_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"conf/internal/registry"
@@ -87,4 +89,131 @@ func TestRegistryDuplicatePanics(t *testing.T) {
 	f := registry.Factory[int]{Name: "dup", New: func() (int, error) { return 1, nil }}
 	r.Register(f)
 	r.Register(f)
+}
+
+func TestRegistryHas(t *testing.T) {
+	r := registry.New[string]("audio")
+	r.Register(registry.Factory[string]{
+		Name: "wpctl",
+		New:  func() (string, error) { return "wpctl", nil },
+	})
+
+	if !r.Has("wpctl") {
+		t.Fatalf("expected Has(wpctl) to be true")
+	}
+	if !r.Has(" wpctl ") {
+		t.Fatalf("expected Has to trim whitespace")
+	}
+	if r.Has("pactl") {
+		t.Fatalf("expected Has(pactl) to be false")
+	}
+}
+
+func TestRegistryInspectMatchesDetectOnInitFailure(t *testing.T) {
+	t.Run("auto fallback when higher-priority New fails", func(t *testing.T) {
+		lowNewCalls := 0
+		r := registry.New[string]("audio")
+		r.Register(registry.Factory[string]{
+			Name:     "wpctl",
+			Priority: 100,
+			Probe:    func() registry.ProbeResult { return registry.OK("present") },
+			New:      func() (string, error) { return "", errors.New("socket missing") },
+		})
+		r.Register(registry.Factory[string]{
+			Name:     "pactl",
+			Priority: 80,
+			Probe:    func() registry.ProbeResult { return registry.OK("present") },
+			New:      func() (string, error) { return "pactl-inst", nil },
+		})
+		r.Register(registry.Factory[string]{
+			Name:     "amixer",
+			Priority: 40,
+			Probe:    func() registry.ProbeResult { return registry.OK("present") },
+			New: func() (string, error) {
+				lowNewCalls++
+				return "amixer-inst", nil
+			},
+		})
+
+		_, name, err := r.Detect("")
+		if err != nil {
+			t.Fatalf("Detect failed: %v", err)
+		}
+		if name != "pactl" {
+			t.Fatalf("expected Detect to select pactl, got %q", name)
+		}
+
+		rep := r.Inspect("")
+		if rep.Selected != name {
+			t.Fatalf("expected Inspect.Selected=%q to match Detect, got %q", name, rep.Selected)
+		}
+		if rep.Error != "" {
+			t.Fatalf("expected no report error, got %q", rep.Error)
+		}
+		if rep.Backends[0].OK || !strings.Contains(rep.Backends[0].Reason, "init failed: socket missing") {
+			t.Fatalf("expected failed backend marked OK=false with init failed reason, got %+v", rep.Backends[0])
+		}
+		if !rep.Backends[1].Selected || !rep.Backends[1].OK {
+			t.Fatalf("expected pactl selected, got %+v", rep.Backends[1])
+		}
+		if lowNewCalls != 0 {
+			t.Fatalf("expected lower-priority New not to be called after selection, got %d", lowNewCalls)
+		}
+	})
+
+	t.Run("override error when New fails", func(t *testing.T) {
+		r := registry.New[string]("audio")
+		r.Register(registry.Factory[string]{
+			Name:     "wpctl",
+			Priority: 100,
+			Probe:    func() registry.ProbeResult { return registry.OK("present") },
+			New:      func() (string, error) { return "", errors.New("boom") },
+		})
+		r.Register(registry.Factory[string]{
+			Name:     "pactl",
+			Priority: 80,
+			Probe:    func() registry.ProbeResult { return registry.OK("present") },
+			New:      func() (string, error) { return "pactl-inst", nil },
+		})
+
+		if _, _, err := r.Detect("wpctl"); err == nil {
+			t.Fatalf("expected Detect override to fail")
+		}
+
+		rep := r.Inspect("wpctl")
+		if rep.Selected != "" {
+			t.Fatalf("expected empty Selected on override init failure, got %q", rep.Selected)
+		}
+		if rep.Error == "" {
+			t.Fatalf("expected report.Error on override init failure")
+		}
+		if !rep.Backends[0].Override || rep.Backends[0].OK || rep.Backends[0].Selected {
+			t.Fatalf("unexpected override backend report: %+v", rep.Backends[0])
+		}
+		if rep.Backends[0].Reason != "init failed: boom" {
+			t.Fatalf("expected reason 'init failed: boom', got %q", rep.Backends[0].Reason)
+		}
+	})
+
+	t.Run("auto all fail when only candidate New fails", func(t *testing.T) {
+		r := registry.New[string]("audio")
+		r.Register(registry.Factory[string]{
+			Name:     "wpctl",
+			Priority: 100,
+			Probe:    func() registry.ProbeResult { return registry.OK("present") },
+			New:      func() (string, error) { return "", errors.New("broken") },
+		})
+
+		if _, _, err := r.Detect(""); err == nil {
+			t.Fatalf("expected Detect to fail")
+		}
+
+		rep := r.Inspect("")
+		if rep.Selected != "" || rep.Error != "no available backend" {
+			t.Fatalf("unexpected report: %+v", rep)
+		}
+		if rep.Backends[0].OK || rep.Backends[0].Reason != "init failed: broken" {
+			t.Fatalf("unexpected backend report: %+v", rep.Backends[0])
+		}
+	})
 }

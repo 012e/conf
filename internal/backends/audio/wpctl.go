@@ -41,6 +41,11 @@ type wpctlBackend struct {
 	r execx.Runner
 }
 
+var (
+	_ domain.Audio         = (*wpctlBackend)(nil)
+	_ domain.AudioSwitcher = (*wpctlBackend)(nil)
+)
+
 func (b *wpctlBackend) getVolume(target string) (int, bool, error) {
 	out, err := b.r.Run("wpctl", "get-volume", target)
 	if err != nil {
@@ -163,24 +168,29 @@ func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
 		Volume:  vol,
 		Muted:   muted,
 	}
-	if sinks, err := b.ListSinks(); err == nil {
-		for i := range sinks {
-			if sinks[i].Default {
-				s := sinks[i]
-				s.Volume = vol
-				s.Muted = muted
-				st.Sink = &s
-				break
-			}
+	out, err := b.r.Run("wpctl", "status")
+	if err != nil {
+		st.Warnings = append(st.Warnings, "wpctl status: "+err.Error())
+		return st, nil
+	}
+	sinks := ParseWpctlStatus(out, "Sinks")
+	for i := range sinks {
+		if sinks[i].Default {
+			s := sinks[i]
+			b.enrichNodeName(&s)
+			s.Volume = vol
+			s.Muted = muted
+			st.Sink = &s
+			break
 		}
 	}
-	if sources, err := b.ListSources(); err == nil {
-		for i := range sources {
-			if sources[i].Default {
-				src := sources[i]
-				st.Source = &src
-				break
-			}
+	sources := ParseWpctlStatus(out, "Sources")
+	for i := range sources {
+		if sources[i].Default {
+			src := sources[i]
+			b.enrichNodeName(&src)
+			st.Source = &src
+			break
 		}
 	}
 	return st, nil
@@ -201,7 +211,7 @@ func (b *wpctlBackend) SetVolume(spec string) (int, error) {
 	} else {
 		arg = fmt.Sprintf("%d%%", vs.Percent)
 	}
-	if _, err := b.r.Run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", arg); err != nil {
+	if _, err := b.r.Run("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", arg); err != nil {
 		return 0, err
 	}
 	vol, _, err := b.getVolume("@DEFAULT_AUDIO_SINK@")

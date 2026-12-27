@@ -32,6 +32,8 @@ type nmcliBackend struct {
 	r execx.Runner
 }
 
+var _ domain.Net = (*nmcliBackend)(nil)
+
 func (b *nmcliBackend) Status() (domain.NetStatus, error) {
 	out, err := b.r.Run("nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "con", "show", "--active")
 	if err != nil {

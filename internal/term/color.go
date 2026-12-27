@@ -5,33 +5,66 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
-// Level represents the ANSI color capability of the output terminal.
-type Level int
-
-const (
-	LevelNone Level = iota
-	Level16
-	Level256
-	LevelTrueColor
-)
-
-func (l Level) String() string {
-	switch l {
-	case Level16:
-		return "ansi16"
-	case Level256:
-		return "ansi256"
-	case LevelTrueColor:
+// ProfileName returns a human-readable name for a termenv color profile.
+func ProfileName(p termenv.Profile) string {
+	switch p {
+	case termenv.TrueColor:
 		return "truecolor"
+	case termenv.ANSI256:
+		return "ansi256"
+	case termenv.ANSI:
+		return "ansi16"
 	default:
 		return "none"
 	}
 }
 
-// IsTTY reports whether w is backed by a character device (terminal).
-func IsTTY(w io.Writer) bool {
+// ValidateColorMode reports whether mode is a recognized --color value.
+func ValidateColorMode(mode string) error {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "auto", "always", "never", "on", "off", "true", "false", "1", "0":
+		return nil
+	default:
+		return fmt.Errorf("invalid --color mode %q (expected auto, always, or never)", mode)
+	}
+}
+
+// DetectProfile determines the termenv color profile from writer TTY status,
+// mode ("auto"|"always"|"never"), and environment variables (NO_COLOR, TERM, COLORTERM).
+func DetectProfile(w io.Writer, getenv func(string) string, mode string) termenv.Profile {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "never", "off", "false", "0":
+		return termenv.Ascii
+	case "always", "on", "true", "1":
+		return detectCapability(getenv)
+	default: // "auto"
+		if !isTTY(w, getenv) {
+			return termenv.Ascii
+		}
+		if getenv("NO_COLOR") != "" {
+			return termenv.Ascii
+		}
+		t := strings.ToLower(strings.TrimSpace(getenv("TERM")))
+		if t == "" || t == "dumb" {
+			return termenv.Ascii
+		}
+		return detectCapability(getenv)
+	}
+}
+
+func isTTY(w io.Writer, _ func(string) string) bool {
+	return fileIsCharDevice(w)
+}
+
+func fileIsCharDevice(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	if !ok || f == nil {
 		return false
@@ -43,213 +76,117 @@ func IsTTY(w io.Writer) bool {
 	return (fi.Mode() & os.ModeCharDevice) != 0
 }
 
-// DetectLevel determines the color level from output TTY status, mode ("auto"|"always"|"never"),
-// and environment variables (NO_COLOR, COLORTERM, TERM).
-func DetectLevel(w io.Writer, getenv func(string) string, mode string) Level {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "never", "off", "false", "0":
-		return LevelNone
-	case "always", "on", "true", "1":
-		return detectCapability(getenv)
-	default: // "auto"
-		if !IsTTY(w) {
-			return LevelNone
-		}
-		if getenv("NO_COLOR") != "" {
-			return LevelNone
-		}
-		t := strings.ToLower(strings.TrimSpace(getenv("TERM")))
-		if t == "" || t == "dumb" {
-			return LevelNone
-		}
-		return detectCapability(getenv)
-	}
-}
-
-func detectCapability(getenv func(string) string) Level {
-	colorTerm := strings.ToLower(strings.TrimSpace(getenv("COLORTERM")))
+func detectCapability(getenv func(string) string) termenv.Profile {
+	ct := strings.ToLower(strings.TrimSpace(getenv("COLORTERM")))
 	t := strings.ToLower(strings.TrimSpace(getenv("TERM")))
 
-	if strings.Contains(colorTerm, "truecolor") ||
-		strings.Contains(colorTerm, "24bit") ||
+	if strings.Contains(ct, "truecolor") ||
+		strings.Contains(ct, "24bit") ||
 		strings.Contains(t, "-direct") {
-		return LevelTrueColor
+		return termenv.TrueColor
 	}
-
 	if strings.Contains(t, "256color") ||
 		strings.Contains(t, "ghostty") ||
 		strings.Contains(t, "kitty") ||
 		strings.Contains(t, "wezterm") ||
 		strings.Contains(t, "alacritty") ||
 		strings.Contains(t, "foot") {
-		return Level256
+		return termenv.ANSI256
 	}
-
-	return Level16
+	return termenv.ANSI
 }
 
-// Palette renders semantic terminal styles at the detected color Level.
-// When Level is LevelNone, every method returns the input string unchanged.
+// Palette renders semantic styles using Lipgloss bound to a detected termenv profile.
 type Palette struct {
-	Level Level
+	Profile  termenv.Profile
+	Renderer *lipgloss.Renderer
+
+	header     lipgloss.Style
+	accent     lipgloss.Style
+	accentBold lipgloss.Style
+	ok         lipgloss.Style
+	okBold     lipgloss.Style
+	warn       lipgloss.Style
+	err        lipgloss.Style
+	errBold    lipgloss.Style
+	key        lipgloss.Style
+	dim        lipgloss.Style
 }
 
-// NewPalette detects terminal color support for w and returns a matching Palette.
+// NewPalette detects terminal color support for w and builds a Lipgloss Palette.
 func NewPalette(w io.Writer, mode string) Palette {
-	return Palette{Level: DetectLevel(w, os.Getenv, mode)}
+	return NewPaletteWithProfile(w, DetectProfile(w, os.Getenv, mode))
 }
 
 // Plain returns a no-color Palette.
 func Plain() Palette {
-	return Palette{Level: LevelNone}
+	return NewPaletteWithProfile(io.Discard, termenv.Ascii)
 }
 
-func (p Palette) wrap(code, s string) string {
-	if p.Level == LevelNone || s == "" || code == "" {
-		return s
-	}
-	return "\x1b[" + code + "m" + s + "\x1b[0m"
-}
+// NewPaletteWithProfile creates a Lipgloss Palette pinned to the given termenv profile.
+func NewPaletteWithProfile(w io.Writer, profile termenv.Profile) Palette {
+	r := lipgloss.NewRenderer(w)
+	r.SetColorProfile(profile)
 
-func (p Palette) Bold(s string) string {
-	return p.wrap("1", s)
-}
-
-func (p Palette) Header(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("1;38;2;125;207;255", s)
-	case Level256:
-		return p.wrap("1;38;5;111", s)
-	case Level16:
-		return p.wrap("1;36", s)
-	default:
-		return s
-	}
-}
-
-func (p Palette) Accent(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("38;2;42;195;222", s)
-	case Level256:
-		return p.wrap("38;5;80", s)
-	case Level16:
-		return p.wrap("36", s)
-	default:
-		return s
-	}
-}
-
-func (p Palette) AccentBold(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("1;38;2;42;195;222", s)
-	case Level256:
-		return p.wrap("1;38;5;80", s)
-	case Level16:
-		return p.wrap("1;36", s)
-	default:
-		return s
+	return Palette{
+		Profile:  profile,
+		Renderer: r,
+		header: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
+			TrueColor: "#7dcfff", ANSI256: "111", ANSI: "6",
+		}),
+		accent: r.NewStyle().Foreground(lipgloss.CompleteColor{
+			TrueColor: "#2ac3de", ANSI256: "80", ANSI: "6",
+		}),
+		accentBold: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
+			TrueColor: "#2ac3de", ANSI256: "80", ANSI: "6",
+		}),
+		ok: r.NewStyle().Foreground(lipgloss.CompleteColor{
+			TrueColor: "#9ece6a", ANSI256: "114", ANSI: "2",
+		}),
+		okBold: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
+			TrueColor: "#9ece6a", ANSI256: "114", ANSI: "2",
+		}),
+		warn: r.NewStyle().Foreground(lipgloss.CompleteColor{
+			TrueColor: "#e0af68", ANSI256: "215", ANSI: "3",
+		}),
+		err: r.NewStyle().Foreground(lipgloss.CompleteColor{
+			TrueColor: "#f7768e", ANSI256: "203", ANSI: "1",
+		}),
+		errBold: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
+			TrueColor: "#f7768e", ANSI256: "203", ANSI: "1",
+		}),
+		key: r.NewStyle().Foreground(lipgloss.CompleteColor{
+			TrueColor: "#bb9af7", ANSI256: "147", ANSI: "4",
+		}),
+		dim: r.NewStyle().Foreground(lipgloss.CompleteColor{
+			TrueColor: "#737aa2", ANSI256: "244", ANSI: "8",
+		}),
 	}
 }
 
-func (p Palette) OK(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("38;2;158;206;106", s)
-	case Level256:
-		return p.wrap("38;5;114", s)
-	case Level16:
-		return p.wrap("32", s)
-	default:
-		return s
-	}
+func (p Palette) ProfileName() string {
+	return ProfileName(p.Profile)
 }
 
-func (p Palette) OKBold(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("1;38;2;158;206;106", s)
-	case Level256:
-		return p.wrap("1;38;5;114", s)
-	case Level16:
-		return p.wrap("1;32", s)
-	default:
+func (p Palette) render(st lipgloss.Style, s string) string {
+	if p.Profile == termenv.Ascii || s == "" {
 		return s
 	}
+	return st.Render(s)
 }
 
-func (p Palette) Warn(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("38;2;224;175;104", s)
-	case Level256:
-		return p.wrap("38;5;215", s)
-	case Level16:
-		return p.wrap("33", s)
-	default:
-		return s
-	}
-}
+func (p Palette) Header(s string) string     { return p.render(p.header, s) }
+func (p Palette) Accent(s string) string     { return p.render(p.accent, s) }
+func (p Palette) AccentBold(s string) string { return p.render(p.accentBold, s) }
+func (p Palette) OK(s string) string         { return p.render(p.ok, s) }
+func (p Palette) OKBold(s string) string     { return p.render(p.okBold, s) }
+func (p Palette) Warn(s string) string       { return p.render(p.warn, s) }
+func (p Palette) Err(s string) string        { return p.render(p.err, s) }
+func (p Palette) ErrBold(s string) string    { return p.render(p.errBold, s) }
+func (p Palette) Key(s string) string        { return p.render(p.key, s) }
+func (p Palette) Dim(s string) string        { return p.render(p.dim, s) }
 
-func (p Palette) Err(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("38;2;247;118;142", s)
-	case Level256:
-		return p.wrap("38;5;203", s)
-	case Level16:
-		return p.wrap("31", s)
-	default:
-		return s
-	}
-}
-
-func (p Palette) ErrBold(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("1;38;2;247;118;142", s)
-	case Level256:
-		return p.wrap("1;38;5;203", s)
-	case Level16:
-		return p.wrap("1;31", s)
-	default:
-		return s
-	}
-}
-
-func (p Palette) Key(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("38;2;187;154;247", s)
-	case Level256:
-		return p.wrap("38;5;147", s)
-	case Level16:
-		return p.wrap("34", s)
-	default:
-		return s
-	}
-}
-
-func (p Palette) Dim(s string) string {
-	switch p.Level {
-	case LevelTrueColor:
-		return p.wrap("38;2;115;122;162", s)
-	case Level256:
-		return p.wrap("38;5;244", s)
-	case Level16:
-		return p.wrap("90", s)
-	default:
-		return s
-	}
-}
-
-// Pad right-pads s to width bytes with spaces before applying style,
-// preventing ANSI escape sequences from breaking column alignment.
+// Pad right-pads s to width before applying style so ANSI sequences never break alignment.
 func Pad(s string, width int, style func(string) string) string {
 	padded := fmt.Sprintf("%-*s", width, s)
 	if style == nil {
