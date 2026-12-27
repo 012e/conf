@@ -1,6 +1,9 @@
 package config_test
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"conf/internal/config"
@@ -157,5 +160,42 @@ func TestLoadWithOptions(t *testing.T) {
 	}
 	if got := cfg.GetDefault("touchpad", ""); got != "ELAN" {
 		t.Fatalf("expected built-in touchpad default ELAN, got %q", got)
+	}
+}
+
+func TestLoadWithOptionsRequireFile(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.toml")
+	_, err := config.LoadWithOptions(missing, config.LoadOptions{
+		Domains:     config.KnownDomains(),
+		RequireFile: true,
+	})
+	if err == nil {
+		t.Fatalf("expected error for missing file when RequireFile is true")
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist, got: %v", err)
+	}
+
+	// RequireFile: false still returns defaults without error.
+	if _, err := config.LoadWithOptions(missing, config.LoadOptions{
+		Domains:     config.KnownDomains(),
+		RequireFile: false,
+	}); err != nil {
+		t.Fatalf("expected nil error when RequireFile is false, got: %v", err)
+	}
+
+	existing := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(existing, []byte("[backends]\naudio = \"pactl\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadWithOptions(existing, config.LoadOptions{
+		Domains:     config.KnownDomains(),
+		RequireFile: true,
+	})
+	if err != nil {
+		t.Fatalf("expected existing file to load with RequireFile=true, got: %v", err)
+	}
+	if got := cfg.BackendOverride("audio"); got != "pactl" {
+		t.Fatalf("expected audio=pactl, got %q", got)
 	}
 }

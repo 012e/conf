@@ -32,23 +32,6 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 		return nil
 	}
 
-	statusCmd := &cobra.Command{
-		Use:   "status",
-		Short: "Show active keyboard layout and options",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			b, err := detect()
-			if err != nil {
-				return err
-			}
-			st, err := b.GetKeyboard()
-			if err != nil {
-				return err
-			}
-			return printKB(st)
-		},
-	}
-
 	layoutCmd := &cobra.Command{
 		Use:   "layout",
 		Short: "Get or set keyboard layout (e.g. us, fr, de)",
@@ -127,7 +110,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 		},
 		&cobra.Command{
 			Use:   "set <opts>",
-			Short: "Set keyboard options (e.g. ctrl:nocaps)",
+			Short: "Replace active keyboard options (e.g. ctrl:nocaps; clears existing)",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error {
 				b, err := detect()
@@ -135,6 +118,22 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 					return err
 				}
 				st, err := b.SetKeyboardOptions(args[0])
+				if err != nil {
+					return err
+				}
+				return printKB(st)
+			},
+		},
+		&cobra.Command{
+			Use:   "clear",
+			Short: "Clear all active keyboard options",
+			Args:  cobra.NoArgs,
+			RunE: func(_ *cobra.Command, _ []string) error {
+				b, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.SetKeyboardOptions("")
 				if err != nil {
 					return err
 				}
@@ -149,7 +148,6 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(kbCmd, &override, "keyboard")
 	kbCmd.AddCommand(
-		statusCmd,
 		layoutCmd,
 		optionsCmd,
 	)

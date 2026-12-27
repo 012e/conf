@@ -22,21 +22,6 @@ func New(env *cli.Env) *cobra.Command {
 		return nil
 	}
 
-	statusRun := func(_ *cobra.Command, _ []string) error {
-		b, _, err := env.Notify.Detect(env.OverrideFor("notify", override))
-		if err != nil {
-			return err
-		}
-		st, err := b.Status()
-		if err != nil {
-			return err
-		}
-		if env.JSONOutput {
-			return env.EmitJSON(st)
-		}
-		return printState(st.Paused)
-	}
-
 	pauseCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
 		Use:     "pause",
 		Short:   "Pause, resume, or check notification pause state",
@@ -100,7 +85,6 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "notify")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show whether notifications are paused", Args: cobra.NoArgs, RunE: statusRun},
 		pauseCmd,
 		closeCmd,
 	)

@@ -83,7 +83,7 @@ func (c *Config) GetDefault(key, fallback string) string {
 }
 
 // knownDomains lists the canonical domain names registered by internal/app.
-var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "net", "bluetooth", "notify"}
+var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "bluetooth", "notify"}
 var knownDefaults = []string{"touchpad", "backlight"}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
@@ -93,10 +93,11 @@ func KnownDomains() []string {
 	return out
 }
 
-// LoadOptions configures environment variable bindings for LoadWithOptions.
+// LoadOptions configures environment variable bindings and file requirements for LoadWithOptions.
 type LoadOptions struct {
-	Domains  []string
-	Defaults []string
+	Domains     []string
+	Defaults    []string
+	RequireFile bool
 }
 
 func newViper(domains, defaults []string) *viper.Viper {
@@ -174,7 +175,7 @@ func LoadWithOptions(path string, opts LoadOptions) (*Config, error) {
 
 	if err := v.ReadInConfig(); err != nil {
 		var notFound viper.ConfigFileNotFoundError
-		if errors.Is(err, os.ErrNotExist) || errors.As(err, &notFound) {
+		if !opts.RequireFile && (errors.Is(err, os.ErrNotExist) || errors.As(err, &notFound)) {
 			return decodeViper(v)
 		}
 		return nil, fmt.Errorf("read config %s: %w", path, err)
@@ -210,7 +211,6 @@ func Template() string {
 # pointer = "xinput"          # xinput
 # keyboard = "setxkbmap"      # setxkbmap
 # power = "powerprofilesctl"
-# net = "nmcli"
 # bluetooth = "bluetoothctl"
 # notify = "dunstctl"
 

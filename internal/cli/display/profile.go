@@ -28,6 +28,7 @@ func newProfileCmd(env *cli.Env) *cobra.Command {
 
 	profileCmd.AddCommand(
 		newProfileListCmd(env, detect),
+		newProfileGetCmd(env, detect),
 		newProfileApplyCmd(env, detect),
 		newProfileAutoCmd(env, detect),
 		newProfileSaveCmd(env, detect),
@@ -58,7 +59,7 @@ func newProfileListCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 				return err
 			}
 			if env.JSONOutput {
-				return env.EmitJSON(profiles)
+				return env.EmitJSON(cli.NonNilSlice(profiles))
 			}
 			for _, prof := range profiles {
 				fmt.Fprintln(env.Stdout, prof)
@@ -69,6 +70,38 @@ func newProfileListCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 	c.Flags().BoolVar(&detectedOnly, "detected", false, "Only list profiles matching connected monitors")
 	c.Flags().BoolVar(&ignoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
 	return c
+}
+
+func newProfileGetCmd(env *cli.Env, detect func() (domain.Display, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   "get",
+		Short: "Get the active monitor profile",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			st, err := b.Status()
+			if err != nil {
+				return err
+			}
+			if env.JSONOutput {
+				return env.EmitJSON(struct {
+					Profile  string   `json:"profile"`
+					Warnings []string `json:"warnings,omitempty"`
+				}{
+					Profile:  st.ActiveProfile,
+					Warnings: st.Warnings,
+				})
+			}
+			env.PrintWarnings(st.Warnings)
+			if st.ActiveProfile != "" {
+				fmt.Fprintln(env.Stdout, st.ActiveProfile)
+			}
+			return nil
+		},
+	}
 }
 
 func newProfileApplyCmd(env *cli.Env, detect func() (domain.Display, error)) *cobra.Command {
@@ -93,6 +126,10 @@ func newProfileApplyCmd(env *cli.Env, detect func() (domain.Display, error)) *co
 				return env.EmitJSON(res)
 			}
 			if applyOpts.DryRun {
+				if len(res.Actions) == 0 {
+					fmt.Fprintln(env.Stdout, "no display changes needed")
+					return nil
+				}
 				for _, action := range res.Actions {
 					fmt.Fprintln(env.Stdout, action)
 				}

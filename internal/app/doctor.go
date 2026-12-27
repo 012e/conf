@@ -13,74 +13,85 @@ import (
 )
 
 func (a *App) newDoctorCmd() *cobra.Command {
-	var override string
+	var overrides []string
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check which system tools conf detected and is using",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			override = strings.TrimSpace(override)
 			regs := a.Registries()
+			domainOverrides := map[string]string{}
+			appliedBare := map[string]string{}
 
-			domainFilter := ""
-			backendFilter := override
-			if dom, name, ok := strings.Cut(override, "="); ok {
-				domainFilter = strings.TrimSpace(dom)
-				backendFilter = strings.TrimSpace(name)
+			allBackends := map[string]struct{}{}
+			regByDomain := make(map[string]cli.DomainRegistry, len(regs))
+			for _, r := range regs {
+				regByDomain[r.Domain()] = r
+				for _, name := range r.Names() {
+					allBackends[name] = struct{}{}
+				}
 			}
 
-			if override != "" {
-				if domainFilter != "" {
-					foundDomain := false
-					for _, r := range regs {
-						if r.Domain() == domainFilter {
-							foundDomain = true
-							if !r.Has(backendFilter) {
-								avail := r.Names()
-								if len(avail) == 0 {
-									return fmt.Errorf("unknown backend %q for domain %q", backendFilter, domainFilter)
-								}
-								return fmt.Errorf("unknown backend %q for domain %q (available: %s)", backendFilter, domainFilter, strings.Join(avail, ", "))
-							}
-						}
+			for _, raw := range overrides {
+				entry := strings.TrimSpace(raw)
+				if entry == "" {
+					return usageError{err: fmt.Errorf("invalid --backend value %q (must not be empty)", raw)}
+				}
+				if dom, name, ok := strings.Cut(entry, "="); ok {
+					domainFilter := strings.TrimSpace(dom)
+					backendFilter := strings.TrimSpace(name)
+					if domainFilter == "" || backendFilter == "" {
+						return usageError{err: fmt.Errorf("invalid --backend override %q (expected domain=name)", raw)}
 					}
-					if !foundDomain {
-						return fmt.Errorf("unknown domain %q", domainFilter)
+					r, found := regByDomain[domainFilter]
+					if !found {
+						return usageError{err: fmt.Errorf("unknown domain %q", domainFilter)}
 					}
-				} else {
-					matched := false
-					seen := map[string]struct{}{}
-					for _, r := range regs {
-						if r.Has(backendFilter) {
-							matched = true
-						}
-						for _, name := range r.Names() {
-							seen[name] = struct{}{}
-						}
-					}
-					if !matched {
-						avail := make([]string, 0, len(seen))
-						for name := range seen {
-							avail = append(avail, name)
-						}
-						sort.Strings(avail)
+					if !r.Has(backendFilter) {
+						avail := r.Names()
 						if len(avail) == 0 {
-							return fmt.Errorf("unknown backend %q", backendFilter)
+							return usageError{err: fmt.Errorf("unknown backend %q for domain %q", backendFilter, domainFilter)}
 						}
-						return fmt.Errorf("unknown backend %q (available: %s)", backendFilter, strings.Join(avail, ", "))
+						return usageError{err: fmt.Errorf("unknown backend %q for domain %q (available: %s)", backendFilter, domainFilter, strings.Join(avail, ", "))}
 					}
+					if prev, exists := domainOverrides[domainFilter]; exists && prev != backendFilter {
+						return usageError{err: fmt.Errorf("conflicting --backend overrides for domain %q: %q and %q", domainFilter, prev, backendFilter)}
+					}
+					domainOverrides[domainFilter] = backendFilter
+					continue
+				}
+
+				matched := false
+				for _, r := range regs {
+					if r.Has(entry) {
+						matched = true
+						if prev, exists := appliedBare[r.Domain()]; exists && prev != entry {
+							return usageError{err: fmt.Errorf("conflicting --backend overrides for domain %q: %q and %q", r.Domain(), prev, entry)}
+						}
+						appliedBare[r.Domain()] = entry
+					}
+				}
+				if !matched {
+					avail := make([]string, 0, len(allBackends))
+					for name := range allBackends {
+						avail = append(avail, name)
+					}
+					sort.Strings(avail)
+					if len(avail) == 0 {
+						return usageError{err: fmt.Errorf("unknown backend %q", entry)}
+					}
+					return usageError{err: fmt.Errorf("unknown backend %q (available: %s)", entry, strings.Join(avail, ", "))}
 				}
 			}
 
 			reports := make([]registry.DomainReport, 0, len(regs))
 			for _, r := range regs {
 				domOverride := a.Config.BackendOverride(r.Domain())
-				if domainFilter != "" {
-					if r.Domain() == domainFilter {
-						domOverride = backendFilter
-					}
-				} else if backendFilter != "" && r.Has(backendFilter) {
-					domOverride = backendFilter
+				if v, ok := appliedBare[r.Domain()]; ok {
+					domOverride = v
+				}
+				if v, ok := domainOverrides[r.Domain()]; ok {
+					domOverride = v
 				}
 				reports = append(reports, r.Inspect(domOverride))
 			}
@@ -133,6 +144,6 @@ func (a *App) newDoctorCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&override, "backend", "", "Force a tool override (name or domain=name)")
+	cmd.Flags().StringArrayVar(&overrides, "backend", nil, "Force a tool override (name or domain=name; repeatable)")
 	return cmd
 }

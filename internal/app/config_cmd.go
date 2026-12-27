@@ -25,12 +25,26 @@ func (a *App) newConfigCmd() *cobra.Command {
 		},
 	}
 	showCmd := &cobra.Command{
-		Use:   "show",
-		Short: "Show raw config file contents (or merged effective config with --json)",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		Use:         "show",
+		Short:       "Show raw config file contents (or merged effective config with --json)",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{skipConfigAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			if a.JSONOutput {
-				return a.EmitJSON(a.Config)
+				if !a.autoLoadConfig {
+					return a.EmitJSON(a.Config)
+				}
+				if len(a.RegisteredDomains()) == 0 {
+					a.registerBackends()
+				}
+				cfg, err := config.LoadWithOptions(a.ConfigPath, config.LoadOptions{
+					Domains:     a.RegisteredDomains(),
+					RequireFile: cmd.Root().PersistentFlags().Changed("config"),
+				})
+				if err != nil {
+					return err
+				}
+				return a.EmitJSON(cfg)
 			}
 			data, err := os.ReadFile(a.ConfigPath)
 			if err != nil {
@@ -63,9 +77,8 @@ func (a *App) newConfigCmd() *cobra.Command {
 		},
 	}
 	cmd := &cobra.Command{
-		Use:         "config",
-		Short:       "Inspect or initialize configuration",
-		Annotations: map[string]string{skipConfigAnnotation: "true"},
+		Use:   "config",
+		Short: "Inspect or initialize configuration",
 	}
 	cmd.AddCommand(pathCmd, showCmd, initCmd)
 	return cmd

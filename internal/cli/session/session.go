@@ -1,8 +1,6 @@
 package session
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
@@ -27,41 +25,8 @@ func New(env *cli.Env) *cobra.Command {
 	}
 
 	cmd.AddCommand(
-		newStatusCmd(env, detect),
 		newSleepCmd(env, detect),
 		newScreenSaverCmd(env, detect),
 	)
 	return cmd
-}
-
-func newStatusCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Command {
-	return &cobra.Command{
-		Use:   "status",
-		Short: "Show screen sleep and screensaver status",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			b, err := detect()
-			if err != nil {
-				return err
-			}
-			st, err := b.Status()
-			if err != nil {
-				return err
-			}
-			if env.JSONOutput {
-				return env.EmitJSON(st)
-			}
-			p := env.Palette(env.Stdout)
-			sleepStr := p.Warn("off")
-			if st.Enabled {
-				sleepStr = p.OK("on")
-			}
-			ssStr := p.Warn("off")
-			if st.ScreenSaver {
-				ssStr = p.OK("on")
-			}
-			fmt.Fprintf(env.Stdout, "screen sleep: %s (off=%ds)  screensaver: %s\n", sleepStr, st.OffSec, ssStr)
-			return nil
-		},
-	}
 }

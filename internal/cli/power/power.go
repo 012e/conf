@@ -1,6 +1,7 @@
 package power
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -25,24 +26,6 @@ func New(env *cli.Env) *cobra.Command {
 		}
 	}
 
-	statusRun := func(_ *cobra.Command, _ []string) error {
-		b, _, err := env.Power.Detect(env.OverrideFor("power", override))
-		if err != nil {
-			return err
-		}
-		st, err := b.Status()
-		if err != nil {
-			return err
-		}
-		if env.JSONOutput {
-			return env.EmitJSON(st)
-		}
-		env.PrintWarnings(st.Warnings)
-		p := env.Palette(env.Stdout)
-		fmt.Fprintf(env.Stdout, "%s  (available: %s)\n", formatProfile(p, st.Profile), strings.Join(st.Profiles, ", "))
-		return nil
-	}
-
 	profileCmd := &cobra.Command{
 		Use:   "profile",
 		Short: "List, get, or set the power profile",
@@ -61,8 +44,11 @@ func New(env *cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				if len(st.Profiles) == 0 && len(st.Warnings) > 0 {
+					return errors.New(strings.Join(st.Warnings, "; "))
+				}
 				if env.JSONOutput {
-					return env.EmitJSON(st.Profiles)
+					return env.EmitJSON(cli.NonNilSlice(st.Profiles))
 				}
 				env.PrintWarnings(st.Warnings)
 				p := env.Palette(env.Stdout)
@@ -125,7 +111,6 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "power")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show active and available power profiles", Args: cobra.NoArgs, RunE: statusRun},
 		profileCmd,
 	)
 	return cmd

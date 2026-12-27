@@ -25,6 +25,8 @@ func ProfileName(p termenv.Profile) string {
 }
 
 // ValidateColorMode reports whether mode is a recognized --color value.
+// Canonical values are auto, always, and never; on/true/1 alias always and
+// off/false/0 alias never.
 func ValidateColorMode(mode string) error {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "auto", "always", "never", "on", "off", "true", "false", "1", "0":
@@ -35,7 +37,8 @@ func ValidateColorMode(mode string) error {
 }
 
 // DetectProfile determines the termenv color profile from writer TTY status,
-// mode ("auto"|"always"|"never"), and environment variables (NO_COLOR, TERM, COLORTERM).
+// mode ("auto"|"always"|"never", or aliases on/true/1 and off/false/0), and
+// environment variables (NO_COLOR, TERM, COLORTERM).
 func DetectProfile(w io.Writer, getenv func(string) string, mode string) termenv.Profile {
 	if getenv == nil {
 		getenv = os.Getenv

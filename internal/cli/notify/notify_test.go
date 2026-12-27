@@ -37,10 +37,13 @@ func TestNotifyZeroArgCommandsRejectArgs(t *testing.T) {
 	cmd := notify.New(env)
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
-	for _, sub := range []string{"status", "close"} {
-		cmd.SetArgs([]string{sub, "extra"})
+	for _, args := range [][]string{
+		{"pause", "get", "extra"},
+		{"close", "extra"},
+	} {
+		cmd.SetArgs(args)
 		if err := cmd.Execute(); err == nil {
-			t.Fatalf("expected notify %s to reject positional args", sub)
+			t.Fatalf("expected notify %v to reject positional args", args)
 		}
 	}
 }

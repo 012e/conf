@@ -116,10 +116,15 @@ func TestXinputSetPropertyNormalizesSwitchModeOnly(t *testing.T) {
 		{"tapping", "off", "0"},
 		{"tapping", "disabled", "0"},
 		{"tapping", "false", "0"},
-		{"tapping", "toggle", "toggle"},
 		{"accel speed", "0.5", "0.5"},
 		{"accel speed", "-0.2", "-0.2"},
 		{"accel speed", "custom", "custom"},
+		{"accel speed", "on", "on"},
+		{"accel speed", "off", "off"},
+		{"accel speed", "enable", "enable"},
+		{"accel speed", "disable", "disable"},
+		{"accel speed", "true", "true"},
+		{"accel speed", "false", "false"},
 	}
 
 	for _, tc := range cases {
@@ -151,6 +156,46 @@ func TestXinputSetPropertyNormalizesSwitchModeOnly(t *testing.T) {
 			}
 			if gotVal != tc.wantVal || len(setArgs) != 4 || setArgs[3] != tc.wantVal {
 				t.Fatalf("SetProperty(%q, %q): gotVal=%q args=%v, want %q", tc.prop, tc.in, gotVal, setArgs, tc.wantVal)
+			}
+		})
+	}
+}
+
+func TestXinputSetPropertyRejectsEmptyAndToggle(t *testing.T) {
+	cases := []struct {
+		name    string
+		val     string
+		wantErr string
+	}{
+		{name: "empty", val: "", wantErr: "property value must not be empty"},
+		{name: "whitespace", val: "   ", wantErr: "property value must not be empty"},
+		{name: "toggle", val: "toggle", wantErr: `use toggle subcommand instead of passing "toggle" to set`},
+		{name: "toggle_case", val: " Toggle ", wantErr: `use toggle subcommand instead of passing "toggle" to set`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			r := &fakeRunner{
+				bins: map[string]bool{"xinput": true},
+				runFn: func(name string, args ...string) (string, error) {
+					called = true
+					return "", errors.New("unexpected command")
+				},
+			}
+			b, err := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+			if err != nil {
+				t.Fatalf("New(): %v", err)
+			}
+			_, _, _, err = b.SetProperty("touchpad", "tapping", tc.val)
+			if err == nil {
+				t.Fatalf("SetProperty(%q) expected error %q, got nil", tc.val, tc.wantErr)
+			}
+			if err.Error() != tc.wantErr {
+				t.Fatalf("SetProperty(%q) error = %q, want %q", tc.val, err.Error(), tc.wantErr)
+			}
+			if called {
+				t.Fatalf("SetProperty(%q) should fail before invoking xinput", tc.val)
 			}
 		})
 	}

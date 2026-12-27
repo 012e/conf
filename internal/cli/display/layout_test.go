@@ -2,10 +2,12 @@ package display
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
 	"conf/internal/config"
@@ -196,5 +198,111 @@ func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), `"name": "DP-1"`) {
 		t.Fatalf("expected JSON screens, got %q", stdout.String())
+	}
+
+	// --no-tui prints static layout explicitly.
+	stdout.Reset()
+	env.JSONOutput = false
+	cmd = New(env)
+	cmd.SetArgs([]string{"layout", "--no-tui"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("layout --no-tui error: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "eDP-1 *") {
+		t.Fatalf("expected static layout with --no-tui, got %q", stdout.String())
+	}
+
+	// Nil screens slice emits JSON [] instead of null.
+	arr.screens = nil
+	stdout.Reset()
+	env.JSONOutput = true
+	cmd = New(env)
+	cmd.SetArgs([]string{"layout"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("layout empty json error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "[]" {
+		t.Fatalf("expected empty JSON array [], got %q", got)
+	}
+}
+
+func TestMonitorListNilSliceJSON(t *testing.T) {
+	fd := &fakeDisplay{}
+	env, stdout, _ := newTestEnv(fd)
+	env.JSONOutput = true
+	cmd := New(env)
+	cmd.SetArgs([]string{"monitor", "list"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("monitor list json error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "[]" {
+		t.Fatalf("expected empty JSON array [], got %q", got)
+	}
+}
+
+type fakeBacklight struct {
+	lastSpec string
+	state    domain.BrightnessState
+}
+
+func (f *fakeBacklight) GetBrightness() (domain.BrightnessState, error) { return f.state, nil }
+func (f *fakeBacklight) SetBrightness(spec string) (domain.BrightnessState, error) {
+	f.lastSpec = spec
+	return f.state, nil
+}
+
+func TestBrightnessSetNegativeArgAndJSON(t *testing.T) {
+	fb := &fakeBacklight{
+		state: domain.BrightnessState{Backend: "fake", Device: "bl0", Percent: 40, Raw: 400, Max: 1000},
+	}
+	reg := registry.New[domain.Backlight]("backlight")
+	reg.Register(registry.Factory[domain.Backlight]{
+		Name:     "fake-backlight",
+		Priority: 10,
+		New:      func() (domain.Backlight, error) { return fb, nil },
+	})
+
+	newRoot := func() (*cobra.Command, *bytes.Buffer, *cli.Env) {
+		var stdout, stderr bytes.Buffer
+		env := &cli.Env{
+			Config:    config.Default(),
+			Stdout:    &stdout,
+			Stderr:    &stderr,
+			ColorMode: "never",
+			Backlight: reg,
+		}
+		root := &cobra.Command{Use: "conf", SilenceUsage: true, SilenceErrors: true}
+		root.PersistentFlags().BoolVar(&env.JSONOutput, "json", false, "JSON output")
+		root.AddCommand(New(env))
+		return root, &stdout, env
+	}
+
+	root, stdout, _ := newRoot()
+	root.SetArgs([]string{"display", "brightness", "set", "-10%"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("brightness set -10%% error: %v", err)
+	}
+	if fb.lastSpec != "-10%" {
+		t.Fatalf("SetBrightness spec = %q, want %q", fb.lastSpec, "-10%")
+	}
+	if !strings.Contains(stdout.String(), "40% (400/1000 bl0)") {
+		t.Fatalf("unexpected text output %q", stdout.String())
+	}
+
+	fb.lastSpec = ""
+	rootJSON, stdoutJSON, _ := newRoot()
+	rootJSON.SetArgs([]string{"display", "brightness", "set", "-10%", "--json"})
+	if err := rootJSON.Execute(); err != nil {
+		t.Fatalf("brightness set -10%% --json error: %v", err)
+	}
+	if fb.lastSpec != "-10%" {
+		t.Fatalf("SetBrightness spec = %q, want %q", fb.lastSpec, "-10%")
+	}
+	var got domain.BrightnessState
+	if err := json.Unmarshal(stdoutJSON.Bytes(), &got); err != nil {
+		t.Fatalf("invalid JSON %q: %v", stdoutJSON.String(), err)
+	}
+	if got.Percent != 40 || got.Device != "bl0" {
+		t.Fatalf("unexpected JSON brightness state: %+v", got)
 	}
 }

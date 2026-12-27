@@ -32,7 +32,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				return err
 			}
 			if env.JSONOutput {
-				return env.EmitJSON(devs)
+				return env.EmitJSON(cli.NonNilSlice(devs))
 			}
 			p := env.Palette(env.Stdout)
 			rows := make([][]string, 0, len(devs))
@@ -117,6 +117,25 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 		return nil
 	}
 
+	propSetCmd := &cobra.Command{
+		Use:   "set <query> <property> <value>",
+		Short: "Set a setting on a pointer device",
+		Args:  cobra.ExactArgs(3),
+		RunE: func(_ *cobra.Command, args []string) error {
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			q := env.ResolveAlias("input_devices", args[0])
+			dev, prop, val, err := b.SetProperty(q, args[1], args[2])
+			if err != nil {
+				return err
+			}
+			return printDeviceProp(dev, prop, val)
+		},
+	}
+	cli.AllowNegativeArgs(propSetCmd)
+
 	propCmd := &cobra.Command{
 		Use:   "prop",
 		Short: "Get, set, or toggle settings on pointer devices",
@@ -139,23 +158,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				return printDeviceProp(dev, prop, val)
 			},
 		},
-		&cobra.Command{
-			Use:   "set <query> <property> <value>",
-			Short: "Set a setting on a pointer device",
-			Args:  cobra.ExactArgs(3),
-			RunE: func(_ *cobra.Command, args []string) error {
-				b, err := detect()
-				if err != nil {
-					return err
-				}
-				q := env.ResolveAlias("input_devices", args[0])
-				dev, prop, val, err := b.SetProperty(q, args[1], args[2])
-				if err != nil {
-					return err
-				}
-				return printDeviceProp(dev, prop, val)
-			},
-		},
+		propSetCmd,
 		&cobra.Command{
 			Use:   "toggle <query> <property>",
 			Short: "Toggle an on/off setting on a pointer device",

@@ -14,9 +14,21 @@ func TestComputeBrightness(t *testing.T) {
 	if err != nil || raw != 600 {
 		t.Fatalf("expected 600, got %d err=%v", raw, err)
 	}
+	raw, err = backlight.ComputeBrightness("-10%", 500, 1000)
+	if err != nil || raw != 400 {
+		t.Fatalf("expected 400, got %d err=%v", raw, err)
+	}
 	raw, err = backlight.ComputeBrightness("50%", 500, 1000)
 	if err != nil || raw != 500 {
 		t.Fatalf("expected 500, got %d err=%v", raw, err)
+	}
+	raw, err = backlight.ComputeBrightness("0%", 500, 1000)
+	if err != nil || raw != 10 {
+		t.Fatalf("expected clamped 1%% (10), got %d err=%v", raw, err)
+	}
+	raw, err = backlight.ComputeBrightness("200%", 500, 1000)
+	if err != nil || raw != 1000 {
+		t.Fatalf("expected clamped 100%% (1000), got %d err=%v", raw, err)
 	}
 }
 

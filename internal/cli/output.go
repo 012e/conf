@@ -35,3 +35,11 @@ func TableOpts(w io.Writer, extra ...term.TableOption) []term.TableOption {
 	}
 	return opts
 }
+
+// NonNilSlice returns an empty non-nil slice when s is nil so JSON encodes [] instead of null.
+func NonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}

@@ -21,7 +21,6 @@ func TestCanonicalCommandTree(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"audio", "status"}, "status"},
 		{[]string{"audio", "volume", "get"}, "get"},
 		{[]string{"audio", "volume", "set"}, "set"},
 		{[]string{"audio", "mute", "toggle"}, "toggle"},
@@ -31,17 +30,16 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"audio", "input", "list"}, "list"},
 		{[]string{"audio", "input", "get"}, "get"},
 		{[]string{"audio", "input", "set"}, "set"},
-		{[]string{"display", "status"}, "status"},
 		{[]string{"display", "monitor", "list"}, "list"},
 		{[]string{"display", "layout"}, "layout"},
 		{[]string{"display", "profile", "list"}, "list"},
+		{[]string{"display", "profile", "get"}, "get"},
 		{[]string{"display", "profile", "apply"}, "apply"},
 		{[]string{"display", "profile", "auto"}, "auto"},
 		{[]string{"display", "profile", "save"}, "save"},
 		{[]string{"display", "profile", "remove"}, "remove"},
 		{[]string{"display", "brightness", "get"}, "get"},
 		{[]string{"display", "brightness", "set"}, "set"},
-		{[]string{"session", "status"}, "status"},
 		{[]string{"session", "sleep", "get"}, "get"},
 		{[]string{"session", "sleep", "on"}, "on"},
 		{[]string{"session", "sleep", "off"}, "off"},
@@ -52,19 +50,14 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"input", "pointer", "prop", "get"}, "get"},
 		{[]string{"input", "pointer", "prop", "set"}, "set"},
 		{[]string{"input", "pointer", "prop", "toggle"}, "toggle"},
-		{[]string{"input", "keyboard", "status"}, "status"},
 		{[]string{"input", "keyboard", "layout", "get"}, "get"},
 		{[]string{"input", "keyboard", "layout", "set"}, "set"},
 		{[]string{"input", "keyboard", "options", "get"}, "get"},
 		{[]string{"input", "keyboard", "options", "set"}, "set"},
-		{[]string{"power", "status"}, "status"},
 		{[]string{"power", "profile", "list"}, "list"},
 		{[]string{"power", "profile", "get"}, "get"},
 		{[]string{"power", "profile", "set"}, "set"},
-		{[]string{"net", "status"}, "status"},
-		{[]string{"bluetooth", "status"}, "status"},
 		{[]string{"bluetooth", "power", "toggle"}, "toggle"},
-		{[]string{"notify", "status"}, "status"},
 		{[]string{"notify", "pause", "toggle"}, "toggle"},
 		{[]string{"notify", "close"}, "close"},
 	}
@@ -94,7 +87,9 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"audio", "set-sink"},
 		{"audio", "set-input"},
 		{"audio", "set-source"},
+		{"audio", "status"},
 		{"audio", "mute", "status"},
+		{"display", "status"},
 		{"display", "output"},
 		{"display", "monitors"},
 		{"display", "outputs"},
@@ -103,15 +98,20 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"display", "sleep"},
 		{"display", "dpms"},
 		{"display", "screensaver"},
+		{"session", "status"},
 		{"input", "list"},
 		{"input", "touchpad"},
 		{"input", "device"},
 		{"input", "keyboard", "get"},
+		{"input", "keyboard", "status"},
+		{"power", "status"},
 		{"power", "profile", "status"},
 		{"network"},
-		{"net", "active"},
+		{"net"},
 		{"bt"},
+		{"bluetooth", "status"},
 		{"notifications"},
+		{"notify", "status"},
 		{"notify", "paused"},
 		{"notify", "dnd"},
 		{"notify", "pause", "status"},
@@ -155,7 +155,6 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"input", "keyboard", "options", "--help"},
 		{"power", "--help"},
 		{"power", "profile", "--help"},
-		{"net", "--help"},
 		{"notify", "--help"},
 		{"notify", "pause", "--help"},
 		{"bluetooth", "--help"},
@@ -254,15 +253,21 @@ audio = "custom"
 	a.Audio = customAudio
 
 	root := a.NewRootCmd()
-	root.SetArgs([]string{"audio", "status"})
+	root.SetArgs([]string{"audio", "volume", "get"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("Execute(audio status) failed: %v", err)
+		t.Fatalf("Execute(audio volume get) failed: %v", err)
 	}
-	if !strings.Contains(out.String(), "42%") || !strings.Contains(out.String(), "Stub Speakers") {
-		t.Errorf("unexpected stdout: %q", out.String())
+	if !strings.Contains(out.String(), "42%") {
+		t.Errorf("unexpected volume stdout: %q", out.String())
 	}
-	if !strings.Contains(errBuf.String(), "test warning") {
-		t.Errorf("expected warning on stderr, got: %q", errBuf.String())
+	out.Reset()
+	root = a.NewRootCmd()
+	root.SetArgs([]string{"audio", "output", "get"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("Execute(audio output get) failed: %v", err)
+	}
+	if !strings.Contains(out.String(), "Stub Speakers") {
+		t.Errorf("unexpected output stdout: %q", out.String())
 	}
 	if a.Config.BackendOverride("audio") != "custom" {
 		t.Errorf("injected config was overwritten: got %q", a.Config.BackendOverride("audio"))
@@ -324,8 +329,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 10 {
-			t.Fatalf("expected 10 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 9 {
+			t.Fatalf("expected 9 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -362,6 +367,58 @@ func TestDoctorBackendOverride(t *testing.T) {
 	err = root.Execute()
 	if err == nil || !strings.Contains(err.Error(), `unknown domain "bad"`) {
 		t.Fatalf("expected unknown domain error, got: %v", err)
+	}
+
+	// Repeatable --backend overrides work across domains and reject malformed/conflicting entries.
+	displayReg := registry.New[domain.Display]("display")
+	displayReg.Register(registry.Factory[domain.Display]{
+		Name:     "xrandr",
+		Priority: 90,
+		Probe:    func() registry.ProbeResult { return registry.OK("ready") },
+		New:      func() (domain.Display, error) { return nil, nil },
+	})
+	a.Display = displayReg
+	audioReg.Register(registry.Factory[domain.Audio]{
+		Name:     "pactl",
+		Priority: 80,
+		Probe:    func() registry.ProbeResult { return registry.OK("ready") },
+		New:      func() (domain.Audio, error) { return stubAudioNoSwitch{}, nil },
+	})
+
+	out.Reset()
+	root = a.NewRootCmd()
+	root.SetArgs([]string{"--json", "doctor", "--backend", "audio=pactl", "--backend", "display=xrandr"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("repeatable doctor --backend failed: %v", err)
+	}
+	var payload struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
+	}
+	for _, dr := range payload.Domains {
+		if dr.Domain == "audio" && dr.Selected != "pactl" {
+			t.Errorf("audio selected = %q, want pactl", dr.Selected)
+		}
+		if dr.Domain == "display" && dr.Selected != "xrandr" {
+			t.Errorf("display selected = %q, want xrandr", dr.Selected)
+		}
+	}
+
+	for _, badArgs := range [][]string{
+		{"doctor", "--backend", ""},
+		{"doctor", "--backend", "   "},
+		{"doctor", "--backend", "=wpctl"},
+		{"doctor", "--backend", "audio="},
+		{"doctor", "--backend", "audio=wpctl", "--backend", "audio=pactl"},
+		{"doctor", "--backend", "wpctl", "--backend", "pactl"},
+	} {
+		root = a.NewRootCmd()
+		root.SetArgs(badArgs)
+		if err := root.Execute(); err == nil {
+			t.Errorf("expected error for %v, got nil", badArgs)
+		}
 	}
 }
 
@@ -403,12 +460,12 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 
 	out.Reset()
 	root = a.NewRootCmd()
-	root.SetArgs([]string{"session", "status", "--backend", "xset"})
+	root.SetArgs([]string{"session", "sleep", "get", "--backend", "xset"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("session status failed without Display backend: %v", err)
+		t.Fatalf("session sleep get failed without Display backend: %v", err)
 	}
-	if !strings.Contains(out.String(), "screen sleep:") || !strings.Contains(out.String(), "screensaver:") {
-		t.Errorf("unexpected session status output: %q", out.String())
+	if !strings.Contains(out.String(), "screen sleep:") {
+		t.Errorf("unexpected session sleep get output: %q", out.String())
 	}
 }
 
@@ -429,11 +486,11 @@ func TestInputKeyboardDecoupledFromPointer(t *testing.T) {
 	})
 
 	root := a.NewRootCmd()
-	root.SetArgs([]string{"input", "keyboard", "status"})
+	root.SetArgs([]string{"input", "keyboard", "layout", "get"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("input keyboard status failed without Pointer backend: %v", err)
+		t.Fatalf("input keyboard layout get failed without Pointer backend: %v", err)
 	}
-	want := "layout=us variant=intl options=ctrl:nocaps"
+	want := "layout=us variant=intl"
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("stdout = %q, want substring %q", out.String(), want)
 	}
@@ -463,7 +520,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"input", "keyboard", "options"},
 		{"power"},
 		{"power", "profile"},
-		{"net"},
 		{"bluetooth"},
 		{"bluetooth", "power"},
 		{"notify"},
@@ -480,7 +536,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Pointer = registry.New[domain.Pointer]("pointer")
 		a.Keyboard = registry.New[domain.Keyboard]("keyboard")
 		a.Power = registry.New[domain.Power]("power")
-		a.Net = registry.New[domain.Net]("net")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
 		a.Notify = registry.New[domain.Notify]("notify")
 
@@ -654,15 +709,75 @@ func TestHelpAndCompletionSkipBrokenConfig(t *testing.T) {
 		}
 	}
 
-	// config show must still load config so --json reports merged effective config (or parse errors).
+	// config show (raw) skips parsing so malformed files can still be inspected,
+	// while config show --json still parses and reports errors on broken config.
+	var out, errBuf bytes.Buffer
+	if code := Run([]string{"--config", badCfg, "config", "show"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config show on broken config exited %d, stderr: %s", code, errBuf.String())
+	}
+	if out.String() != "[invalid toml" {
+		t.Errorf("config show stdout = %q, want raw broken config", out.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", badCfg, "config", "show", "--json"}, &out, &errBuf); code != 1 {
+		t.Fatalf("config show --json on broken config exited %d, want 1", code)
+	}
+}
+
+func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "does-not-exist.toml")
 	for _, args := range [][]string{
-		{"--config", badCfg, "config", "show"},
-		{"--config", badCfg, "config", "show", "--json"},
+		{"--config", missing, "doctor"},
+		{"--config", missing, "config", "show", "--json"},
+		{"--config", missing, "config", "show"},
 	} {
 		var out, errBuf bytes.Buffer
 		code := Run(args, &out, &errBuf)
-		if code == 0 {
-			t.Fatalf("Run(%v) unexpectedly succeeded with broken config", args)
+		if code != 1 {
+			t.Errorf("Run(%v) exited %d, want 1 (stderr: %s)", args, code, errBuf.String())
+		}
+	}
+
+	// Default missing config still returns merged defaults + env overrides for --json,
+	// while non-JSON config show hints to run `conf config init`.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("CONF_BACKENDS_AUDIO", "pactl")
+	var out, errBuf bytes.Buffer
+	if code := Run([]string{"--json", "config", "show"}, &out, &errBuf); code != 0 {
+		t.Fatalf("default missing config show --json exited %d, stderr: %s", code, errBuf.String())
+	}
+	var cfg config.Config
+	if err := json.Unmarshal(out.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode default config show json: %v\n%s", err, out.String())
+	}
+	if got := cfg.BackendOverride("audio"); got != "pactl" {
+		t.Errorf("audio override = %q, want pactl", got)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"config", "show"}, &out, &errBuf); code != 1 {
+		t.Fatalf("default missing config show exited %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "conf config init") {
+		t.Errorf("expected init hint in stderr, got: %s", errBuf.String())
+	}
+
+	// CLI usage errors exit with code 2.
+	for _, args := range [][]string{
+		{"no-such-cmd"},
+		{"audio", "no-such-sub"},
+		{"--no-such-flag"},
+		{"--color", "purple", "version"},
+		{"version", "extra"},
+		{"doctor", "--backend", "   "},
+		{"doctor", "--backend", "=wpctl"},
+		{"doctor", "--backend", "audio="},
+	} {
+		out.Reset()
+		errBuf.Reset()
+		if code := Run(args, &out, &errBuf); code != 2 {
+			t.Errorf("Run(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
 		}
 	}
 }

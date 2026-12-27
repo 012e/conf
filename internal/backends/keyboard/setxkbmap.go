@@ -91,7 +91,11 @@ func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.Key
 }
 
 func (b *setxkbmapBackend) SetKeyboardOptions(options string) (domain.KeyboardState, error) {
-	if _, err := b.r.Run("setxkbmap", "-option", "", "-option", options); err != nil {
+	args := []string{"-option", ""}
+	if options != "" {
+		args = append(args, "-option", options)
+	}
+	if _, err := b.r.Run("setxkbmap", args...); err != nil {
 		return domain.KeyboardState{}, err
 	}
 	return b.GetKeyboard()

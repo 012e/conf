@@ -121,6 +121,7 @@ func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
 }
 
 // ComputeBrightness computes the target raw brightness from a spec like "60%", "+10%", or "-10%".
+// The target percentage is clamped to 1-100% (and the raw value to [1, max]) to avoid turning off the backlight.
 func ComputeBrightness(spec string, cur, max int) (int, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" || max <= 0 {

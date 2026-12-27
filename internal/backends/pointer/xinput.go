@@ -198,17 +198,27 @@ func (b *xinputBackend) GetProperty(deviceQuery, propName string) (domain.InputD
 }
 
 func (b *xinputBackend) SetProperty(deviceQuery, propName, value string) (domain.InputDevice, string, string, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return domain.InputDevice{}, "", "", fmt.Errorf("property value must not be empty")
+	}
+	if strings.EqualFold(trimmed, "toggle") {
+		return domain.InputDevice{}, "", "", fmt.Errorf("use toggle subcommand instead of passing \"toggle\" to set")
+	}
 	dev, prop, err := b.resolve(deviceQuery, propName)
 	if err != nil {
 		return dev, "", "", err
 	}
 	normVal := value
-	if mode, err := domain.ParseSwitchMode(value, "property"); err == nil {
-		switch mode {
-		case domain.SwitchOn:
-			normVal = "1"
-		case domain.SwitchOff:
-			normVal = "0"
+	curVal := strings.TrimSpace(prop.Value)
+	if curVal == "0" || curVal == "1" {
+		if mode, err := domain.ParseSwitchMode(value, "property"); err == nil {
+			switch mode {
+			case domain.SwitchOn:
+				normVal = "1"
+			case domain.SwitchOff:
+				normVal = "0"
+			}
 		}
 	}
 	if _, err := b.r.Run("xinput", "set-prop", dev.ID, prop.Name, normVal); err != nil {

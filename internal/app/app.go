@@ -1,8 +1,10 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -11,7 +13,6 @@ import (
 	"conf/internal/backends/bluetooth"
 	"conf/internal/backends/display"
 	"conf/internal/backends/keyboard"
-	"conf/internal/backends/net"
 	"conf/internal/backends/notify"
 	"conf/internal/backends/pointer"
 	"conf/internal/backends/power"
@@ -21,7 +22,6 @@ import (
 	clibluetooth "conf/internal/cli/bluetooth"
 	clidisplay "conf/internal/cli/display"
 	cliinput "conf/internal/cli/input"
-	clinet "conf/internal/cli/net"
 	clinotify "conf/internal/cli/notify"
 	clipower "conf/internal/cli/power"
 	clisession "conf/internal/cli/session"
@@ -36,6 +36,39 @@ import (
 const Version = "0.2.0"
 
 const skipConfigAnnotation = "conf/skip-config"
+
+type usageError struct{ err error }
+
+func (e usageError) Error() string { return e.err.Error() }
+func (e usageError) Unwrap() error { return e.err }
+
+func isUsageError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var ue usageError
+	if errors.As(err, &ue) {
+		return true
+	}
+	msg := err.Error()
+	for _, prefix := range []string{
+		"unknown command ",
+		"unknown flag: ",
+		"unknown shorthand flag: ",
+		"flag needs an argument: ",
+		"invalid argument ",
+		"invalid --color mode ",
+		"accepts ",
+		"requires at least ",
+		"requires at most ",
+		"requires exactly ",
+	} {
+		if strings.HasPrefix(msg, prefix) {
+			return true
+		}
+	}
+	return false
+}
 
 // App wires domain registries, Viper config, Lipgloss palette, IO streams, and CLI groups.
 type App struct {
@@ -91,9 +124,6 @@ func (a *App) registerBackends() {
 	powerReg := registry.New[domain.Power]("power")
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
 
-	netReg := registry.New[domain.Net]("net")
-	netReg.Register(net.NmcliFactory(a.Runner))
-
 	btReg := registry.New[domain.Bluetooth]("bluetooth")
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
@@ -107,7 +137,6 @@ func (a *App) registerBackends() {
 	a.Pointer = pointerReg
 	a.Keyboard = keyboardReg
 	a.Power = powerReg
-	a.Net = netReg
 	a.Bluetooth = btReg
 	a.Notify = notifyReg
 }
@@ -150,6 +179,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if err := root.Execute(); err != nil {
 		errPal := a.Palette(stderr)
 		fmt.Fprintf(stderr, "%s %v\n", errPal.ErrBold("conf:"), err)
+		if isUsageError(err) {
+			return 2
+		}
 		return 1
 	}
 	return 0
@@ -167,12 +199,12 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, input, power, network, Bluetooth, and notifications with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, and notifications with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if err := term.ValidateColorMode(a.EffectiveColorMode()); err != nil {
-				return err
+				return usageError{err: err}
 			}
 			if a.ConfigPath == "" {
 				a.ConfigPath = config.DefaultPath()
@@ -183,7 +215,10 @@ func (a *App) NewRootCmd() *cobra.Command {
 			if len(a.RegisteredDomains()) == 0 {
 				a.registerBackends()
 			}
-			cfg, err := config.LoadWithDomains(a.ConfigPath, a.RegisteredDomains())
+			cfg, err := config.LoadWithOptions(a.ConfigPath, config.LoadOptions{
+				Domains:     a.RegisteredDomains(),
+				RequireFile: cmd.Root().PersistentFlags().Changed("config"),
+			})
 			if err != nil {
 				return err
 			}
@@ -191,6 +226,10 @@ func (a *App) NewRootCmd() *cobra.Command {
 			return nil
 		},
 	}
+
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return usageError{err: err}
+	})
 
 	pf := root.PersistentFlags()
 	pf.BoolVar(&a.JSONOutput, "json", a.JSONOutput, "Output JSON (useful for scripts)")
@@ -207,7 +246,6 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clisession.New(a.Env),
 		cliinput.New(a.Env),
 		clipower.New(a.Env),
-		clinet.New(a.Env),
 		clibluetooth.New(a.Env),
 		clinotify.New(a.Env),
 	)
@@ -217,7 +255,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 
 func helpOrUnknownCmd(cmd *cobra.Command, args []string) error {
 	if len(args) > 0 {
-		return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+		return usageError{err: fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())}
 	}
 	return cmd.Help()
 }
@@ -225,6 +263,10 @@ func helpOrUnknownCmd(cmd *cobra.Command, args []string) error {
 func ensureHelpOrUnknownCmd(cmd *cobra.Command) {
 	if cmd.HasSubCommands() && cmd.Run == nil && cmd.RunE == nil {
 		cmd.RunE = helpOrUnknownCmd
+		if cmd.Annotations == nil {
+			cmd.Annotations = map[string]string{}
+		}
+		cmd.Annotations[skipConfigAnnotation] = "true"
 	}
 	for _, sub := range cmd.Commands() {
 		ensureHelpOrUnknownCmd(sub)

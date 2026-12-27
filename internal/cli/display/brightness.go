@@ -25,6 +25,24 @@ func newBrightnessCmd(env *cli.Env) *cobra.Command {
 		return nil
 	}
 
+	brightnessSetCmd := &cobra.Command{
+		Use:   "set <value|+N%|-N%>",
+		Short: "Set or adjust screen brightness (clamped to 1-100%)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			b, _, err := env.Backlight.Detect(env.OverrideFor("backlight", brightnessOverride))
+			if err != nil {
+				return err
+			}
+			br, err := b.SetBrightness(args[0])
+			if err != nil {
+				return err
+			}
+			return printBrightness(br)
+		},
+	}
+	cli.AllowNegativeArgs(brightnessSetCmd)
+
 	brightnessCmd.AddCommand(
 		&cobra.Command{
 			Use:   "get",
@@ -42,22 +60,7 @@ func newBrightnessCmd(env *cli.Env) *cobra.Command {
 				return printBrightness(br)
 			},
 		},
-		&cobra.Command{
-			Use:   "set <value|+N%|-N%>",
-			Short: "Set or adjust screen brightness",
-			Args:  cobra.ExactArgs(1),
-			RunE: func(_ *cobra.Command, args []string) error {
-				b, _, err := env.Backlight.Detect(env.OverrideFor("backlight", brightnessOverride))
-				if err != nil {
-					return err
-				}
-				br, err := b.SetBrightness(args[0])
-				if err != nil {
-					return err
-				}
-				return printBrightness(br)
-			},
-		},
+		brightnessSetCmd,
 	)
 
 	return brightnessCmd

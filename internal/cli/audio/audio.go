@@ -32,41 +32,32 @@ func New(env *cli.Env) *cobra.Command {
 		return sw, nil
 	}
 
-	statusCmd := &cobra.Command{
-		Use:   "status",
-		Short: "Show volume, mute, and current output device",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			b, err := detect()
-			if err != nil {
-				return err
-			}
-			st, err := b.Status()
-			if err != nil {
-				return err
-			}
-			if env.JSONOutput {
-				return env.EmitJSON(st)
-			}
-			env.PrintWarnings(st.Warnings)
-			p := env.Palette(env.Stdout)
-			muted := ""
-			if st.Muted {
-				muted = " " + p.ErrBold("[MUTED]")
-			}
-			outName := "unknown"
-			if st.Sink != nil {
-				outName = st.Sink.Description
-			}
-			fmt.Fprintf(env.Stdout, "%d%%%s  %s  (using %s)\n", st.Volume, muted, outName, st.Backend)
-			return nil
-		},
-	}
-
 	volCmd := &cobra.Command{
 		Use:   "volume",
 		Short: "Get or set the volume",
 	}
+	volSetCmd := &cobra.Command{
+		Use:   "set <value|+N%|-N%>",
+		Short: "Set or adjust the volume",
+		Long:  "Set or adjust the volume (e.g. 50, 50%, 0.5 for 0.0-1.5 ratio, +5%, -10%, +5, or -5).",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			vol, err := b.SetVolume(args[0])
+			if err != nil {
+				return err
+			}
+			if env.JSONOutput {
+				return env.EmitJSON(map[string]int{"volume": vol})
+			}
+			fmt.Fprintf(env.Stdout, "%d%%\n", vol)
+			return nil
+		},
+	}
+	cli.AllowNegativeArgs(volSetCmd)
 	volCmd.AddCommand(
 		&cobra.Command{
 			Use:   "get",
@@ -88,26 +79,7 @@ func New(env *cli.Env) *cobra.Command {
 				return nil
 			},
 		},
-		&cobra.Command{
-			Use:   "set <value|+N%|-N%>",
-			Short: "Set or adjust the volume",
-			Args:  cobra.ExactArgs(1),
-			RunE: func(_ *cobra.Command, args []string) error {
-				b, err := detect()
-				if err != nil {
-					return err
-				}
-				vol, err := b.SetVolume(args[0])
-				if err != nil {
-					return err
-				}
-				if env.JSONOutput {
-					return env.EmitJSON(map[string]int{"volume": vol})
-				}
-				fmt.Fprintf(env.Stdout, "%d%%\n", vol)
-				return nil
-			},
-		},
+		volSetCmd,
 	)
 
 	printMute := func(muted bool) error {
@@ -173,7 +145,7 @@ func New(env *cli.Env) *cobra.Command {
 					return err
 				}
 				if env.JSONOutput {
-					return env.EmitJSON(devs)
+					return env.EmitJSON(cli.NonNilSlice(devs))
 				}
 				printAudioDevices(env, env.Palette(env.Stdout), devs)
 				return nil
@@ -244,7 +216,7 @@ func New(env *cli.Env) *cobra.Command {
 					return err
 				}
 				if env.JSONOutput {
-					return env.EmitJSON(devs)
+					return env.EmitJSON(cli.NonNilSlice(devs))
 				}
 				printAudioDevices(env, env.Palette(env.Stdout), devs)
 				return nil
@@ -304,7 +276,6 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "audio")
 	cmd.AddCommand(
-		statusCmd,
 		volCmd,
 		muteCmd,
 		outputCmd,

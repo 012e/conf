@@ -20,7 +20,7 @@ func (fakeBT) SetPower(string) (domain.BluetoothStatus, error) {
 	return domain.BluetoothStatus{Backend: "fake", Powered: true}, nil
 }
 
-func TestBluetoothStatusRejectsArgs(t *testing.T) {
+func TestBluetoothPowerGetRejectsArgs(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	reg := registry.New[domain.Bluetooth]("bluetooth")
 	reg.Register(registry.Factory[domain.Bluetooth]{
@@ -38,8 +38,8 @@ func TestBluetoothStatusRejectsArgs(t *testing.T) {
 	cmd := bluetooth.New(env)
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
-	cmd.SetArgs([]string{"status", "extra"})
+	cmd.SetArgs([]string{"power", "get", "extra"})
 	if err := cmd.Execute(); err == nil {
-		t.Fatal("expected bluetooth status to reject positional args")
+		t.Fatal("expected bluetooth power get to reject positional args")
 	}
 }

@@ -14,7 +14,10 @@ type VolumeSpec struct {
 	Relative bool
 }
 
-// ParseVolumeSpec parses specs like "50", "50%", "+5%", "-10%", "+5", or "0.5".
+// ParseVolumeSpec parses specs like "50", "50%", "+5%", "-10%", "+5", "-5", or "0.5".
+// Integers are interpreted as percent; absolute decimals without "%" in 0.0-1.5 are
+// interpreted as ratios (e.g. "0.5" -> 50%, "1.5" -> 150%). Ambiguous decimals without "%"
+// above 1.5 or with a relative sign return an error.
 func ParseVolumeSpec(spec string) (VolumeSpec, error) {
 	s := strings.TrimSpace(spec)
 	if s == "" {
@@ -47,7 +50,17 @@ func ParseVolumeSpec(spec string) (VolumeSpec, error) {
 	}
 
 	var pct int
-	if !isPercent && !relative && strings.Contains(s, ".") && val <= 1.5 {
+	if !isPercent && strings.Contains(s, ".") {
+		if relative {
+			prefix := "+"
+			if sign < 0 {
+				prefix = "-"
+			}
+			return VolumeSpec{}, fmt.Errorf("ambiguous relative decimal volume %q (use %s%s%% for percent)", spec, prefix, s)
+		}
+		if val > 1.5 {
+			return VolumeSpec{}, fmt.Errorf("ambiguous decimal volume %q (use %s%% for percent or 0.0-1.5 for ratio)", spec, s)
+		}
 		pct = int(val*100 + 0.5)
 	} else {
 		pct = int(val + 0.5)

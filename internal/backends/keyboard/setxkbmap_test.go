@@ -114,7 +114,11 @@ func TestSetxkbmapOperations(t *testing.T) {
 	if st.Backend != "setxkbmap" || st.Options != "ctrl:nocaps" {
 		t.Fatalf("unexpected options: %+v", st)
 	}
-	if len(calls) != 4 || calls[0] != "setxkbmap -layout us -variant intl" || calls[2] != "setxkbmap -option  -option ctrl:nocaps" {
+	_, err = kb.SetKeyboardOptions("")
+	if err != nil {
+		t.Fatalf("SetKeyboardOptions(\"\"): %v", err)
+	}
+	if len(calls) != 6 || calls[0] != "setxkbmap -layout us -variant intl" || calls[2] != "setxkbmap -option  -option ctrl:nocaps" || calls[4] != "setxkbmap -option " {
 		t.Fatalf("unexpected calls: %v", calls)
 	}
 }

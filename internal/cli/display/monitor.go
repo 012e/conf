@@ -30,7 +30,7 @@ func newMonitorCmd(env *cli.Env) *cobra.Command {
 				return err
 			}
 			if env.JSONOutput {
-				return env.EmitJSON(outs)
+				return env.EmitJSON(cli.NonNilSlice(outs))
 			}
 			p := env.Palette(env.Stdout)
 			rows := make([][]string, 0, len(outs))

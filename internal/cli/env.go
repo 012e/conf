@@ -38,7 +38,6 @@ type Env struct {
 	Pointer   *registry.Registry[domain.Pointer]
 	Keyboard  *registry.Registry[domain.Keyboard]
 	Power     *registry.Registry[domain.Power]
-	Net       *registry.Registry[domain.Net]
 	Bluetooth *registry.Registry[domain.Bluetooth]
 	Notify    *registry.Registry[domain.Notify]
 }
@@ -95,9 +94,6 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.Power != nil {
 		regs = append(regs, e.Power)
-	}
-	if e.Net != nil {
-		regs = append(regs, e.Net)
 	}
 	if e.Bluetooth != nil {
 		regs = append(regs, e.Bluetooth)

@@ -26,18 +26,6 @@ func New(env *cli.Env) *cobra.Command {
 		return nil
 	}
 
-	statusRun := func(_ *cobra.Command, _ []string) error {
-		b, _, err := env.Bluetooth.Detect(env.OverrideFor("bluetooth", override))
-		if err != nil {
-			return err
-		}
-		st, err := b.Status()
-		if err != nil {
-			return err
-		}
-		return printBT(st)
-	}
-
 	powerCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
 		Use:     "power",
 		Short:   "Turn Bluetooth on, off, or check its power state",
@@ -75,7 +63,6 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "bluetooth")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show whether Bluetooth is on or off", Args: cobra.NoArgs, RunE: statusRun},
 		powerCmd,
 	)
 	return cmd

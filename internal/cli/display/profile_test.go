@@ -99,11 +99,12 @@ func TestProfileSkipOptionsNormalized(t *testing.T) {
 	}
 }
 
-func TestDisplayStatusWarningsUnderJSON(t *testing.T) {
+func TestDisplayProfileGetWarningsAndOutput(t *testing.T) {
 	fd := &fakeDisplay{
 		status: domain.DisplayStatus{
-			Backend:  "fake-display",
-			Warnings: []string{"lid state unavailable"},
+			Backend:       "fake-display",
+			ActiveProfile: "desk",
+			Warnings:      []string{"lid state unavailable"},
 		},
 	}
 
@@ -112,30 +113,83 @@ func TestDisplayStatusWarningsUnderJSON(t *testing.T) {
 	cmd := New(env)
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
-	cmd.SetArgs([]string{"status"})
+	cmd.SetArgs([]string{"profile", "get"})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("status JSON error: %v", err)
+		t.Fatalf("profile get JSON error: %v", err)
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("expected no stderr warnings in JSON mode, got %q", stderr.String())
 	}
-	var got domain.DisplayStatus
+	var got struct {
+		Profile  string   `json:"profile"`
+		Warnings []string `json:"warnings"`
+	}
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 		t.Fatalf("invalid JSON %q: %v", stdout.String(), err)
 	}
-	if len(got.Warnings) != 1 || got.Warnings[0] != "lid state unavailable" {
+	if got.Profile != "desk" {
+		t.Fatalf("JSON profile = %#v, want desk", got)
+	}
+	if !reflect.DeepEqual(got.Warnings, []string{"lid state unavailable"}) {
 		t.Fatalf("JSON warnings = %#v, want [lid state unavailable]", got.Warnings)
 	}
 
-	envText, _, stderrText := newTestEnv(fd)
+	// Without warnings, the warnings key is omitted from JSON.
+	fdNoWarn := &fakeDisplay{
+		status: domain.DisplayStatus{Backend: "fake-display", ActiveProfile: "desk"},
+	}
+	envNoWarn, stdoutNoWarn, _ := newTestEnv(fdNoWarn)
+	envNoWarn.JSONOutput = true
+	cmdNoWarn := New(envNoWarn)
+	cmdNoWarn.SilenceUsage = true
+	cmdNoWarn.SilenceErrors = true
+	cmdNoWarn.SetArgs([]string{"profile", "get"})
+	if err := cmdNoWarn.Execute(); err != nil {
+		t.Fatalf("profile get JSON (no warnings) error: %v", err)
+	}
+	if strings.Contains(stdoutNoWarn.String(), "warnings") {
+		t.Fatalf("expected warnings key omitted when empty, got %q", stdoutNoWarn.String())
+	}
+
+	envText, stdoutText, stderrText := newTestEnv(fd)
 	cmdText := New(envText)
 	cmdText.SilenceUsage = true
 	cmdText.SilenceErrors = true
-	cmdText.SetArgs([]string{"status"})
+	cmdText.SetArgs([]string{"profile", "get"})
 	if err := cmdText.Execute(); err != nil {
-		t.Fatalf("status text error: %v", err)
+		t.Fatalf("profile get text error: %v", err)
+	}
+	if strings.TrimSpace(stdoutText.String()) != "desk" {
+		t.Fatalf("stdout = %q, want desk", stdoutText.String())
 	}
 	if !strings.Contains(stderrText.String(), "warning: lid state unavailable") {
 		t.Fatalf("expected warning on stderr in text mode, got %q", stderrText.String())
+	}
+}
+
+func TestProfileListNilSliceJSON(t *testing.T) {
+	fd := &fakeDisplay{}
+	env, stdout, _ := newTestEnv(fd)
+	env.JSONOutput = true
+	cmd := New(env)
+	cmd.SetArgs([]string{"profile", "list"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("profile list json error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "[]" {
+		t.Fatalf("expected empty JSON array [], got %q", got)
+	}
+}
+
+func TestProfileApplyDryRunZeroActions(t *testing.T) {
+	fd := &fakeDisplay{}
+	env, stdout, _ := newTestEnv(fd)
+	cmd := New(env)
+	cmd.SetArgs([]string{"profile", "apply", "desk", "--dry-run"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("profile apply --dry-run error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "no display changes needed" {
+		t.Fatalf("stdout = %q, want %q", got, "no display changes needed")
 	}
 }

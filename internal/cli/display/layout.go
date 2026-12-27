@@ -15,6 +15,7 @@ import (
 func newLayoutCmd(env *cli.Env) *cobra.Command {
 	var override string
 	var ignoreLid bool
+	var noTUI bool
 
 	cmd := &cobra.Command{
 		Use:   "layout",
@@ -34,10 +35,10 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 				return err
 			}
 			if env.JSONOutput {
-				return env.EmitJSON(screens)
+				return env.EmitJSON(cli.NonNilSlice(screens))
 			}
 			p := env.Palette(env.Stdout)
-			if !isInteractiveFile(env.Stdout) {
+			if noTUI || !isInteractiveFile(env.Stdout) || !isInteractiveFile(os.Stdin) {
 				fmt.Fprint(env.Stdout, renderStaticLayout(screens, term.TerminalWidth(env.Stdout), p))
 				return nil
 			}
@@ -60,6 +61,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 	}
 	cli.AddLocalBackendFlag(cmd, &override, "display")
 	cmd.Flags().BoolVar(&ignoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
+	cmd.Flags().BoolVar(&noTUI, "no-tui", false, "Disable interactive TUI and print static layout")
 	return cmd
 }
 

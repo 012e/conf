@@ -5,9 +5,9 @@ Centralized desktop configuration CLI in Go with extensible **Factory + Registry
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `net`, `bluetooth`, `notify`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `net.go`, `bluetooth.go`, `notify.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `net`, `bluetooth`, `notify`).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `bluetooth.go`, `notify.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -20,9 +20,9 @@ Centralized desktop configuration CLI in Go with extensible **Factory + Registry
 ```sh
 conf doctor                          # check which system tools conf detected
 conf doctor --backend audio=pactl    # inspect with a specific domain backend override
+conf doctor --backend audio=pactl --backend display=xrandr  # repeatable overrides
 conf config init                     # create ~/.config/conf/config.toml template
 
-conf audio status                    # current volume, mute, output device
 conf audio volume get                # read volume
 conf audio volume set +5%            # adjust volume
 conf audio mute toggle               # get/on/off/toggle mute
@@ -33,9 +33,10 @@ conf audio input list                # list microphones
 conf audio input get                 # show default microphone input
 conf audio input set mic             # switch microphone input
 
-conf display status                  # connected monitors and active profile
 conf display monitor list            # list monitors
+conf display layout                  # interactive monitor layout TUI (use --no-tui for static output)
 conf display profile list            # list saved monitor profiles
+conf display profile get             # show active monitor profile
 conf display profile apply desk      # apply a saved monitor profile
 conf display profile auto            # apply the matching monitor profile
 conf display profile save desk       # save the current monitor layout
@@ -43,7 +44,6 @@ conf display profile remove desk     # remove a saved monitor profile
 conf display brightness get          # read screen brightness
 conf display brightness set +10%     # adjust screen brightness
 
-conf session status                  # screen sleep and screensaver state
 conf session sleep toggle            # get/on/off/toggle screen sleep
 conf session screensaver toggle      # get/on/off/toggle screensaver
 
@@ -52,20 +52,17 @@ conf input pointer touchpad toggle   # get/on/off/toggle touchpad
 conf input pointer prop get touchpad "Tapping Enabled"
 conf input pointer prop set touchpad "Tapping Enabled" on
 conf input pointer prop toggle touchpad "Tapping Enabled"
-conf input keyboard status           # active layout, variant, and options
 conf input keyboard layout set us    # set keyboard layout (or `get` to read)
 conf input keyboard options set ctrl:nocaps
 
-conf power status                    # active and available power profiles
 conf power profile list              # list available power profiles
 conf power profile get               # active power profile (or `set <name>`)
-conf net status                      # active network connections
 conf bluetooth power toggle          # get/on/off/toggle Bluetooth
 conf notify pause toggle             # get/on/off/toggle notification pause
 conf notify close                    # close all active notifications
 ```
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl status`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`).
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`). Note that `display` and `input` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`) rather than directly on `display`/`input`.
 
 ## Color output
 
@@ -74,7 +71,7 @@ Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name
 - `truecolor` — `COLORTERM=truecolor|24bit` or `TERM=*-direct`
 - `ansi256` — `TERM=*256color*`, `xterm-ghostty`, `xterm-kitty`, `wezterm`, `alacritty`, `foot`
 - `ansi16` — other interactive terminals (`xterm`, `linux`, `screen`, `tmux`, ...)
-- Override manually with `--color=auto|always|never` or `--no-color`.
+- Override manually with `--color=auto|always|never` (also accepts aliases `on`/`true`/`1` and `off`/`false`/`0`) or `--no-color`.
 
 ## Adding a new backend
 
