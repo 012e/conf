@@ -32,16 +32,22 @@ func SetxkbmapFactoryWithEnv(r execx.Runner, getenv func(string) string) registr
 			return registry.OK("X11 session with setxkbmap")
 		},
 		New: func() (domain.Keyboard, error) {
-			return &setxkbmapBackend{r: r}, nil
+			return &setxkbmapBackend{r: r, getenv: getenv, rulesDir: defaultXKBRulesDir}, nil
 		},
 	}
 }
 
 type setxkbmapBackend struct {
-	r execx.Runner
+	r        execx.Runner
+	getenv   func(string) string
+	rulesDir string
 }
 
-var _ domain.Keyboard = (*setxkbmapBackend)(nil)
+var (
+	_ domain.Keyboard              = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardOptionCatalog = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardRepeat        = (*setxkbmapBackend)(nil)
+)
 
 // ParseSetxkbmap parses `setxkbmap -query` output.
 func ParseSetxkbmap(out string) domain.KeyboardState {
@@ -63,13 +69,13 @@ func ParseSetxkbmap(out string) domain.KeyboardState {
 		case "variant":
 			st.Variant = v
 		case "options":
-			st.Options = v
+			st.Options = JoinOptions([]string{v})
 		}
 	}
 	return st
 }
 
-func (b *setxkbmapBackend) GetKeyboard() (domain.KeyboardState, error) {
+func (b *setxkbmapBackend) queryRaw() (domain.KeyboardState, error) {
 	out, err := b.r.Run("setxkbmap", "-query")
 	if err != nil {
 		return domain.KeyboardState{}, err
@@ -79,10 +85,52 @@ func (b *setxkbmapBackend) GetKeyboard() (domain.KeyboardState, error) {
 	return st, nil
 }
 
+// reconcileLiveOptions cross-checks the compiled keymap via xkbcomp so options
+// applied directly (or out of sync with _XKB_RULES_NAMES) are still reported
+// and preserved across updates.
+func (b *setxkbmapBackend) reconcileLiveOptions(st domain.KeyboardState) domain.KeyboardState {
+	if b.getenv == nil {
+		return st
+	}
+	display := b.getenv("DISPLAY")
+	if display == "" {
+		return st
+	}
+	out, err := b.r.Run("xkbcomp", "-xkb", display, "-")
+	if err != nil || out == "" {
+		return st
+	}
+	catalog, _ := LoadOptionCatalog(b.rulesDir, st.Rules)
+	symMap, err := LoadSymbolMap(b.rulesDir, st.Rules, catalog)
+	if err != nil || len(symMap) == 0 {
+		return st
+	}
+	live := ParseActiveSymbols(out, symMap)
+	st.Options = JoinOptions(live)
+	return st
+}
+
+func (b *setxkbmapBackend) GetKeyboard() (domain.KeyboardState, error) {
+	st, err := b.queryRaw()
+	if err != nil {
+		return domain.KeyboardState{}, err
+	}
+	return b.reconcileLiveOptions(st), nil
+}
+
 func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.KeyboardState, error) {
+	// Read the live state first so layout changes preserve active options even
+	// when _XKB_RULES_NAMES is stale.
+	cur, _ := b.GetKeyboard()
 	args := []string{"-layout", layout}
 	if variant != "" {
 		args = append(args, "-variant", variant)
+	}
+	if opts := SplitOptions(cur.Options); len(opts) > 0 {
+		args = append(args, "-option", "")
+		for _, opt := range opts {
+			args = append(args, "-option", opt)
+		}
 	}
 	if _, err := b.r.Run("setxkbmap", args...); err != nil {
 		return domain.KeyboardState{}, err
@@ -92,11 +140,30 @@ func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.Key
 
 func (b *setxkbmapBackend) SetKeyboardOptions(options string) (domain.KeyboardState, error) {
 	args := []string{"-option", ""}
-	if options != "" {
-		args = append(args, "-option", options)
+	for _, opt := range SplitOptions(options) {
+		args = append(args, "-option", opt)
 	}
 	if _, err := b.r.Run("setxkbmap", args...); err != nil {
 		return domain.KeyboardState{}, err
 	}
 	return b.GetKeyboard()
+}
+
+func (b *setxkbmapBackend) ListKeyboardOptions() ([]domain.KeyboardOption, error) {
+	st, err := b.GetKeyboard()
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := LoadOptionCatalog(b.rulesDir, st.Rules)
+	if err != nil {
+		return nil, err
+	}
+	active := make(map[string]bool)
+	for _, opt := range SplitOptions(st.Options) {
+		active[opt] = true
+	}
+	for i := range catalog {
+		catalog[i].Active = active[catalog[i].Name]
+	}
+	return catalog, nil
 }

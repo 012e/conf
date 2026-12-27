@@ -26,9 +26,40 @@ type Pointer interface {
 	ToggleProperty(deviceQuery, propName string) (InputDevice, string, string, error)
 }
 
+// KeyboardOption describes an available or active keyboard option.
+type KeyboardOption struct {
+	Name        string `json:"name"`
+	Category    string `json:"category,omitempty"`
+	Group       string `json:"group,omitempty"`
+	Description string `json:"description,omitempty"`
+	Exclusive   bool   `json:"exclusive,omitempty"`
+	Active      bool   `json:"active,omitempty"`
+}
+
 // Keyboard controls keyboard layout and options.
 type Keyboard interface {
 	GetKeyboard() (KeyboardState, error)
 	SetKeyboardLayout(layout, variant string) (KeyboardState, error)
 	SetKeyboardOptions(options string) (KeyboardState, error)
+}
+
+// KeyboardRepeatState describes keyboard auto-repeat settings.
+type KeyboardRepeatState struct {
+	Backend string `json:"backend,omitempty"`
+	Enabled bool   `json:"enabled"`
+	DelayMs int    `json:"delay_ms"`
+	RateHz  int    `json:"rate_hz"`
+}
+
+// KeyboardOptionCatalog is an optional capability for backends that can list
+// available keyboard options with human-readable descriptions.
+type KeyboardOptionCatalog interface {
+	ListKeyboardOptions() ([]KeyboardOption, error)
+}
+
+// KeyboardRepeat is an optional capability for backends that can read and
+// configure keyboard auto-repeat delay and rate.
+type KeyboardRepeat interface {
+	GetKeyboardRepeat() (KeyboardRepeatState, error)
+	SetKeyboardRepeat(delayMs, rateHz int) (KeyboardRepeatState, error)
 }

@@ -74,6 +74,23 @@ func TestTableColoredAndWrapped(t *testing.T) {
 	}
 }
 
+func TestTableKeepsRightBorderWhenSlightlyNarrowerThanNatural(t *testing.T) {
+	p := term.Plain()
+	rows := [][]string{
+		{"altwin:swap_lalt_lwin", "Alt and Win behavior", "Left Alt is swapped with Left Win"},
+		{"caps:swapescape", "Caps Lock behavior", "Swap Esc and Caps Lock"},
+	}
+	for _, w := range []int{79, 80, 81, 82, 83, 84} {
+		out := p.Table([]string{"OPTION", "CATEGORY", "EFFECT"}, rows, term.WithWidth(w))
+		for i, line := range strings.Split(out, "\n") {
+			plain := ansi.Strip(line)
+			if !strings.HasSuffix(plain, "╮") && !strings.HasSuffix(plain, "│") && !strings.HasSuffix(plain, "┤") && !strings.HasSuffix(plain, "╯") {
+				t.Errorf("width=%d line %d lost its right border: %q", w, i, plain)
+			}
+		}
+	}
+}
+
 func TestTerminalWidthFromColumns(t *testing.T) {
 	var buf bytes.Buffer
 	t.Setenv("COLUMNS", "112")

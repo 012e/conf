@@ -54,6 +54,8 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"input", "keyboard", "layout", "set"}, "set"},
 		{[]string{"input", "keyboard", "options", "get"}, "get"},
 		{[]string{"input", "keyboard", "options", "set"}, "set"},
+		{[]string{"input", "keyboard", "repeat", "get"}, "get"},
+		{[]string{"input", "keyboard", "repeat", "set"}, "set"},
 		{[]string{"power", "profile", "list"}, "list"},
 		{[]string{"power", "profile", "get"}, "get"},
 		{[]string{"power", "profile", "set"}, "set"},

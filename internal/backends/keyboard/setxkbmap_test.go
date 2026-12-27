@@ -2,10 +2,14 @@ package keyboard_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"conf/internal/backends/keyboard"
+	"conf/internal/domain"
 )
 
 type fakeRunner struct {
@@ -35,10 +39,10 @@ func TestParseSetxkbmap(t *testing.T) {
 	sample := `rules:      evdev
 model:      pc105
 layout:     us
-options:    caps:swapescape
+options:    caps:swapescape, altwin:swap_lalt_lwin, caps:swapescape
 `
 	st := keyboard.ParseSetxkbmap(sample)
-	if st.Layout != "us" || st.Options != "caps:swapescape" {
+	if st.Layout != "us" || st.Options != "caps:swapescape,altwin:swap_lalt_lwin" {
 		t.Fatalf("unexpected keyboard state: %+v", st)
 	}
 }
@@ -89,6 +93,9 @@ func TestSetxkbmapOperations(t *testing.T) {
 		// Leave bins empty to verify methods do not perform redundant LookPath checks.
 		runFn: func(name string, args ...string) (string, error) {
 			calls = append(calls, name+" "+strings.Join(args, " "))
+			if name == "xkbcomp" {
+				return "", errors.New("xkbcomp unavailable")
+			}
 			if len(args) == 1 && args[0] == "-query" {
 				return "rules: evdev\nmodel: pc105\nlayout: us\nvariant: intl\noptions: ctrl:nocaps\n", nil
 			}
@@ -107,7 +114,7 @@ func TestSetxkbmapOperations(t *testing.T) {
 	if st.Backend != "setxkbmap" || st.Layout != "us" || st.Variant != "intl" || st.Rules != "evdev" || st.Model != "pc105" {
 		t.Fatalf("unexpected state: %+v", st)
 	}
-	st, err = kb.SetKeyboardOptions("ctrl:nocaps")
+	st, err = kb.SetKeyboardOptions("ctrl:nocaps,compose:ralt")
 	if err != nil {
 		t.Fatalf("SetKeyboardOptions(): %v", err)
 	}
@@ -118,7 +125,244 @@ func TestSetxkbmapOperations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetKeyboardOptions(\"\"): %v", err)
 	}
-	if len(calls) != 6 || calls[0] != "setxkbmap -layout us -variant intl" || calls[2] != "setxkbmap -option  -option ctrl:nocaps" || calls[4] != "setxkbmap -option " {
-		t.Fatalf("unexpected calls: %v", calls)
+
+	var setCalls []string
+	for _, c := range calls {
+		if strings.HasPrefix(c, "setxkbmap ") && c != "setxkbmap -query" {
+			setCalls = append(setCalls, c)
+		}
+	}
+	want := []string{
+		"setxkbmap -layout us -variant intl -option  -option ctrl:nocaps",
+		"setxkbmap -option  -option ctrl:nocaps -option compose:ralt",
+		"setxkbmap -option ",
+	}
+	if !reflect.DeepEqual(setCalls, want) {
+		t.Fatalf("set calls = %#v, want %#v", setCalls, want)
+	}
+}
+
+func TestParseOptionCatalogXML(t *testing.T) {
+	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<xkbConfigRegistry version="1.1">
+  <optionList>
+    <group allowMultipleSelection="false">
+      <configItem>
+        <name>caps</name>
+        <description>Caps Lock behavior</description>
+      </configItem>
+      <option>
+        <configItem>
+          <name>caps:swapescape</name>
+          <description>Swap Esc and Caps Lock</description>
+        </configItem>
+      </option>
+    </group>
+    <group allowMultipleSelection="true">
+      <configItem>
+        <name>Compose key</name>
+        <description>Position of Compose key</description>
+      </configItem>
+      <option>
+        <configItem>
+          <name>compose:ralt</name>
+          <description>Right Alt</description>
+        </configItem>
+      </option>
+    </group>
+  </optionList>
+</xkbConfigRegistry>`)
+
+	opts, err := keyboard.ParseOptionCatalogXML(xmlData)
+	if err != nil {
+		t.Fatalf("ParseOptionCatalogXML: %v", err)
+	}
+	if len(opts) != 2 {
+		t.Fatalf("got %d options, want 2: %+v", len(opts), opts)
+	}
+	if opts[0].Name != "caps:swapescape" || opts[0].Group != "caps" || opts[0].Category != "Caps Lock behavior" || !opts[0].Exclusive {
+		t.Fatalf("unexpected opts[0]: %+v", opts[0])
+	}
+	if opts[1].Name != "compose:ralt" || opts[1].Group != "Compose key" || opts[1].Category != "Position of Compose key" || opts[1].Exclusive {
+		t.Fatalf("unexpected opts[1]: %+v", opts[1])
+	}
+}
+
+func TestParseOptionCatalogLST(t *testing.T) {
+	lst := `! layout
+  us  English (US)
+
+! option
+  caps                 Caps Lock behavior
+  caps:swapescape      Swap Esc and Caps Lock
+  ctrl                 Ctrl position
+  ctrl:nocaps          Caps Lock as Ctrl
+
+! variant
+  intl us: English (US, intl.)
+`
+	opts := keyboard.ParseOptionCatalogLST(lst)
+	if len(opts) != 2 {
+		t.Fatalf("got %d options, want 2: %+v", len(opts), opts)
+	}
+	if opts[0].Name != "caps:swapescape" || opts[0].Category != "Caps Lock behavior" || opts[0].Description != "Swap Esc and Caps Lock" {
+		t.Fatalf("unexpected opts[0]: %+v", opts[0])
+	}
+	if opts[1].Name != "ctrl:nocaps" || opts[1].Category != "Ctrl position" {
+		t.Fatalf("unexpected opts[1]: %+v", opts[1])
+	}
+}
+
+func TestParseOptionRulesAndActiveSymbols(t *testing.T) {
+	rules := `! option                         = symbols
+  // deprecated alias appears first
+  grp:shift_caps_switch          = +group(caps_select)
+  grp:caps_select                = +group(caps_select)
+  ctrl:swapcaps_and_switch_layout = +ctrl(swapcaps)+group(lctrl_toggle)
+  altwin:swap_lalt_lwin          = +altwin(swap_lalt_lwin)
+  caps:swapescape                = +capslock(swapescape)
+! option                         = compat
+  caps:shiftlock                 = +caps(shiftlock)
+! model
+  pc105 = evdev
+`
+	preferred := map[string]bool{
+		"grp:caps_select":                true,
+		"ctrl:swapcaps_and_switch_layout": true,
+		"altwin:swap_lalt_lwin":          true,
+		"caps:swapescape":                true,
+	}
+	symMap := keyboard.ParseOptionRules(rules, preferred)
+	if got := symMap["group(caps_select)"]; got != "grp:caps_select" {
+		t.Fatalf("group(caps_select) = %q, want grp:caps_select", got)
+	}
+
+	xkbOut := `xkb_keymap {
+	xkb_symbols "pc+us+inet(evdev)+altwin(swap_lalt_lwin)+capslock(swapescape)+ctrl(swapcaps)+group(lctrl_toggle)+group(caps_select)" {
+	};
+};`
+	active := keyboard.ParseActiveSymbols(xkbOut, symMap)
+	want := []string{
+		"altwin:swap_lalt_lwin",
+		"caps:swapescape",
+		"ctrl:swapcaps_and_switch_layout",
+		"grp:caps_select",
+	}
+	if !reflect.DeepEqual(active, want) {
+		t.Fatalf("ParseActiveSymbols = %#v, want %#v", active, want)
+	}
+}
+
+func TestLoadOptionCatalogAndSymbolMapFallback(t *testing.T) {
+	dir := t.TempDir()
+	lst := `! option
+  caps                 Caps Lock behavior
+  caps:swapescape      Swap Esc and Caps Lock
+`
+	rules := `! option
+  caps:swapescape = +capslock(swapescape)
+`
+	if err := os.WriteFile(filepath.Join(dir, "evdev.lst"), []byte(lst), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "evdev"), []byte(rules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := keyboard.LoadOptionCatalog(dir, "missing")
+	if err != nil {
+		t.Fatalf("LoadOptionCatalog: %v", err)
+	}
+	if len(catalog) != 1 || catalog[0].Name != "caps:swapescape" {
+		t.Fatalf("unexpected catalog: %+v", catalog)
+	}
+	symMap, err := keyboard.LoadSymbolMap(dir, "missing", catalog)
+	if err != nil {
+		t.Fatalf("LoadSymbolMap: %v", err)
+	}
+	if symMap["capslock(swapescape)"] != "caps:swapescape" {
+		t.Fatalf("unexpected symMap: %+v", symMap)
+	}
+}
+
+func TestParseXsetRepeat(t *testing.T) {
+	sample := `Keyboard Control:
+  auto repeat:  on    key click percent:  0    LED mask:  00000002
+  XKB indicators:
+    00: Caps Lock:   off    01: Num Lock:    on     02: Scroll Lock: off
+  auto repeat delay:  150    repeat rate:  40
+`
+	st, err := keyboard.ParseXsetRepeat(sample)
+	if err != nil {
+		t.Fatalf("ParseXsetRepeat: %v", err)
+	}
+	if !st.Enabled || st.DelayMs != 150 || st.RateHz != 40 {
+		t.Fatalf("unexpected repeat state: %+v", st)
+	}
+
+	offSample := `Keyboard Control:
+  auto repeat:  off    key click percent:  0    LED mask:  00000000
+  auto repeat delay:  660    repeat rate:  25
+`
+	st, err = keyboard.ParseXsetRepeat(offSample)
+	if err != nil {
+		t.Fatalf("ParseXsetRepeat(off): %v", err)
+	}
+	if st.Enabled || st.DelayMs != 660 || st.RateHz != 25 {
+		t.Fatalf("unexpected off repeat state: %+v", st)
+	}
+
+	if _, err := keyboard.ParseXsetRepeat("Keyboard Control:\n  no repeat info here\n"); err == nil {
+		t.Fatal("expected error when auto repeat delay/rate line is missing")
+	}
+}
+
+func TestSetxkbmapRepeatOperations(t *testing.T) {
+	delay, rate := "150", "40"
+	var calls []string
+	r := &fakeRunner{
+		runFn: func(name string, args ...string) (string, error) {
+			calls = append(calls, name+" "+strings.Join(args, " "))
+			if name == "xset" && len(args) == 4 && args[0] == "r" && args[1] == "rate" {
+				delay, rate = args[2], args[3]
+				return "", nil
+			}
+			if name == "xset" && len(args) == 1 && args[0] == "q" {
+				return "  auto repeat:  on    key click percent:  0    LED mask:  00000002\n  auto repeat delay:  " + delay + "    repeat rate:  " + rate + "\n", nil
+			}
+			return "", errors.New("unexpected command")
+		},
+	}
+	f := keyboard.SetxkbmapFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"}))
+	kb, err := f.New()
+	if err != nil {
+		t.Fatalf("New(): %v", err)
+	}
+	rep, ok := kb.(domain.KeyboardRepeat)
+	if !ok {
+		t.Fatalf("setxkbmap backend does not implement domain.KeyboardRepeat")
+	}
+	st, err := rep.GetKeyboardRepeat()
+	if err != nil {
+		t.Fatalf("GetKeyboardRepeat(): %v", err)
+	}
+	if st.Backend != "xset" || !st.Enabled || st.DelayMs != 150 || st.RateHz != 40 {
+		t.Fatalf("unexpected initial repeat state: %+v", st)
+	}
+	st, err = rep.SetKeyboardRepeat(200, 30)
+	if err != nil {
+		t.Fatalf("SetKeyboardRepeat(): %v", err)
+	}
+	if st.Backend != "xset" || !st.Enabled || st.DelayMs != 200 || st.RateHz != 30 {
+		t.Fatalf("unexpected updated repeat state: %+v", st)
+	}
+	if _, err := rep.SetKeyboardRepeat(0, 30); err == nil {
+		t.Fatal("expected error for non-positive delay")
+	}
+	if _, err := rep.SetKeyboardRepeat(200, -5); err == nil {
+		t.Fatal("expected error for non-positive rate")
+	}
+	wantCalls := []string{"xset q", "xset r rate 200 30", "xset q"}
+	if !reflect.DeepEqual(calls, wantCalls) {
+		t.Fatalf("calls = %#v, want %#v", calls, wantCalls)
 	}
 }

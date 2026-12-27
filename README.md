@@ -53,7 +53,14 @@ conf input pointer prop get touchpad "Tapping Enabled"
 conf input pointer prop set touchpad "Tapping Enabled" on
 conf input pointer prop toggle touchpad "Tapping Enabled"
 conf input keyboard layout set us    # set keyboard layout (or `get` to read)
-conf input keyboard options set ctrl:nocaps
+conf input keyboard options get      # show enabled options with readable descriptions
+conf input keyboard options list     # browse or search available options (e.g. `list swap`)
+conf input keyboard options add caps:swapescape
+conf input keyboard options remove caps:swapescape
+conf input keyboard options toggle compose:ralt
+conf input keyboard options set caps:swapescape altwin:swap_lalt_lwin
+conf input keyboard repeat get       # show keyboard auto-repeat delay and rate
+conf input keyboard repeat set 200 30 # set auto-repeat delay (ms) and rate (Hz)
 
 conf power profile list              # list available power profiles
 conf power profile get               # active power profile (or `set <name>`)

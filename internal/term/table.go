@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/lipgloss/table"
+	"github.com/charmbracelet/x/ansi"
 	xterm "github.com/charmbracelet/x/term"
 )
 
@@ -108,6 +109,16 @@ func (p Palette) Table(headers []string, rows [][]string, opts ...TableOption) s
 	firstLine, _, _ := strings.Cut(natural, "\n")
 	if lipgloss.Width(firstLine) <= cfg.width {
 		return natural
+	}
+	// lipgloss/table v1.1.1 can drop the right border when target width is only
+	// a few columns narrower than natural width (by up to border column count).
+	maxShrink := len(headers) + 1
+	for w := cfg.width; w > 0; w-- {
+		rendered := t.Width(w).Wrap(true).Render()
+		top, _, _ := strings.Cut(rendered, "\n")
+		if strings.HasSuffix(ansi.Strip(top), "╮") || cfg.width-w >= maxShrink {
+			return rendered
+		}
 	}
 	return t.Width(cfg.width).Wrap(true).Render()
 }
