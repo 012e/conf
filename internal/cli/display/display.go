@@ -17,6 +17,7 @@ func New(env *cli.Env) *cobra.Command {
 	cmd.AddCommand(
 		newStatusCmd(env),
 		newMonitorCmd(env),
+		newLayoutCmd(env),
 		newProfileCmd(env),
 		newBrightnessCmd(env),
 	)

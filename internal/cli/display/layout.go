@@ -1,0 +1,76 @@
+package display
+
+import (
+	"fmt"
+	"os"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/spf13/cobra"
+
+	"conf/internal/cli"
+	"conf/internal/domain"
+	"conf/internal/term"
+)
+
+func newLayoutCmd(env *cli.Env) *cobra.Command {
+	var override string
+	var ignoreLid bool
+
+	cmd := &cobra.Command{
+		Use:   "layout",
+		Short: "Visually arrange connected monitors",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			b, _, err := env.Display.Detect(env.OverrideFor("display", override))
+			if err != nil {
+				return err
+			}
+			arr, ok := b.(domain.DisplayArranger)
+			if !ok {
+				return fmt.Errorf("display backend does not support arranging monitors")
+			}
+			screens, err := arr.GetLayout(ignoreLid)
+			if err != nil {
+				return err
+			}
+			if env.JSONOutput {
+				return env.EmitJSON(screens)
+			}
+			p := env.Palette(env.Stdout)
+			if !isInteractiveFile(env.Stdout) {
+				fmt.Fprint(env.Stdout, renderStaticLayout(screens, term.TerminalWidth(env.Stdout), p))
+				return nil
+			}
+			if len(screens) == 0 {
+				fmt.Fprintln(env.Stdout, "no connected monitors")
+				return nil
+			}
+
+			m := newLayoutModel(arr, screens, ignoreLid, p)
+			prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(env.Stdout))
+			finalModel, err := prog.Run()
+			if err != nil {
+				return err
+			}
+			if fm, ok := finalModel.(layoutModel); ok && fm.applied {
+				fmt.Fprintln(env.Stdout, "applied display layout")
+			}
+			return nil
+		},
+	}
+	cli.AddLocalBackendFlag(cmd, &override, "display")
+	cmd.Flags().BoolVar(&ignoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
+	return cmd
+}
+
+func isInteractiveFile(w any) bool {
+	f, ok := w.(*os.File)
+	if !ok || f == nil {
+		return false
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return (fi.Mode() & os.ModeCharDevice) != 0
+}

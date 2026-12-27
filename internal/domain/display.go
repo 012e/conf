@@ -36,6 +36,27 @@ type DisplayStatus struct {
 	Warnings      []string        `json:"warnings,omitempty"`
 }
 
+// DisplayScreen describes the geometry and rotation of a connected monitor for layout editing.
+type DisplayScreen struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	Primary bool   `json:"primary"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+	Refresh string `json:"refresh,omitempty"`
+	Rotate  string `json:"rotate,omitempty"`
+}
+
+// EffectiveSize returns the screen dimensions after applying rotation.
+func (s DisplayScreen) EffectiveSize() (int, int) {
+	if s.Rotate == "left" || s.Rotate == "right" {
+		return s.Height, s.Width
+	}
+	return s.Width, s.Height
+}
+
 // Display controls monitor outputs and saved layout profiles.
 type Display interface {
 	Status() (DisplayStatus, error)
@@ -46,4 +67,11 @@ type Display interface {
 	AutoProfile(opts DisplayApplyOptions) (DisplayApplyResult, error)
 	SaveProfile(profile string, force, ignoreLid bool) error
 	RemoveProfile(profile string) error
+}
+
+// DisplayArranger is an optional extension implemented by display backends that
+// support reading and applying live multi-monitor arrangements.
+type DisplayArranger interface {
+	GetLayout(ignoreLid bool) ([]DisplayScreen, error)
+	ApplyLayout(screens []DisplayScreen, ignoreLid bool) error
 }
