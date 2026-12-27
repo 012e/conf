@@ -75,7 +75,7 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "bluetooth")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show whether Bluetooth is on or off", RunE: statusRun},
+		&cobra.Command{Use: "status", Short: "Show whether Bluetooth is on or off", Args: cobra.NoArgs, RunE: statusRun},
 		powerCmd,
 	)
 	return cmd

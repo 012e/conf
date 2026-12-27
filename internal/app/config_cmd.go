@@ -12,8 +12,10 @@ import (
 
 func (a *App) newConfigCmd() *cobra.Command {
 	pathCmd := &cobra.Command{
-		Use:   "path",
-		Short: "Print active config file path",
+		Use:         "path",
+		Short:       "Print active config file path",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{skipConfigAnnotation: "true"},
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]string{"path": a.ConfigPath})
@@ -24,7 +26,8 @@ func (a *App) newConfigCmd() *cobra.Command {
 	}
 	showCmd := &cobra.Command{
 		Use:   "show",
-		Short: "Show config file contents (or merged effective config with --json)",
+		Short: "Show raw config file contents (or merged effective config with --json)",
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if a.JSONOutput {
 				return a.EmitJSON(a.Config)
@@ -38,8 +41,10 @@ func (a *App) newConfigCmd() *cobra.Command {
 		},
 	}
 	initCmd := &cobra.Command{
-		Use:   "init",
-		Short: "Create a starter config.toml template",
+		Use:         "init",
+		Short:       "Create a starter config.toml template",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{skipConfigAnnotation: "true"},
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if err := os.MkdirAll(filepath.Dir(a.ConfigPath), 0o755); err != nil {
 				return err
@@ -58,8 +63,9 @@ func (a *App) newConfigCmd() *cobra.Command {
 		},
 	}
 	cmd := &cobra.Command{
-		Use:   "config",
-		Short: "Inspect or initialize configuration",
+		Use:         "config",
+		Short:       "Inspect or initialize configuration",
+		Annotations: map[string]string{skipConfigAnnotation: "true"},
 	}
 	cmd.AddCommand(pathCmd, showCmd, initCmd)
 	return cmd

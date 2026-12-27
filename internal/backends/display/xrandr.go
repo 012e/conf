@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -48,8 +49,9 @@ func XrandrFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.F
 		New: func() (domain.Display, error) {
 			return &xrandrBackend{
 				r:          r,
-				profileDir: ProfileDir(),
+				profileDir: ProfileDirWithEnv(getenv),
 				retryDelay: time.Second,
+				lidClosed:  isClosedLid,
 			}, nil
 		},
 	}
@@ -59,6 +61,7 @@ type xrandrBackend struct {
 	r          execx.Runner
 	profileDir string
 	retryDelay time.Duration
+	lidClosed  func(string) bool
 }
 
 // ParseXrandrOutputs parses `xrandr --query` output into DisplayOutput entries.
@@ -110,12 +113,67 @@ func (b *xrandrBackend) dir() string {
 	return ProfileDir()
 }
 
+func (b *xrandrBackend) lidCheck() func(string) bool {
+	if b.lidClosed != nil {
+		return b.lidClosed
+	}
+	return isClosedLid
+}
+
 func (b *xrandrBackend) queryVerbose(ignoreLid bool) (map[string]*XrandrOutput, error) {
+	cur, _, err := b.queryVerboseOrdered(ignoreLid)
+	return cur, err
+}
+
+func (b *xrandrBackend) queryVerboseOrdered(ignoreLid bool) (map[string]*XrandrOutput, []string, error) {
 	out, err := b.r.Run("xrandr", "-q", "--verbose")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return ParseXrandrVerbose(out, ignoreLid)
+	return parseXrandrVerboseOrdered(out, ignoreLid, b.lidCheck())
+}
+
+func toDisplayOutputs(parsed map[string]*XrandrOutput, order []string) []domain.DisplayOutput {
+	names := order
+	if len(names) == 0 && len(parsed) > 0 {
+		names = make([]string, 0, len(parsed))
+		for name := range parsed {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+	}
+	outputs := make([]domain.DisplayOutput, 0, len(names))
+	for _, name := range names {
+		o, ok := parsed[name]
+		if !ok || o == nil {
+			continue
+		}
+		_, primary := o.Options["primary"]
+		entry := domain.DisplayOutput{
+			Name:      o.Name,
+			Connected: o.Connected,
+			Primary:   primary,
+		}
+		if mode := o.Options["mode"]; mode != "" {
+			entry.Resolution = mode
+		}
+		if pos := o.Options["pos"]; pos != "" {
+			entry.Position = formatXrandrPosition(pos)
+		}
+		if rate := o.Options["rate"]; rate != "" {
+			entry.Refresh = rate + "Hz"
+		}
+		outputs = append(outputs, entry)
+	}
+	return outputs
+}
+
+func formatXrandrPosition(pos string) string {
+	x, y, ok := parseXY(pos)
+	if !ok {
+		return pos
+	}
+	return fmt.Sprintf("%+d%+d", x, y)
 }
 
 func (b *xrandrBackend) ListProfiles() ([]string, error) {
@@ -147,11 +205,7 @@ func (b *xrandrBackend) DetectedProfiles(ignoreLid bool) ([]string, error) {
 	return names, nil
 }
 
-func (b *xrandrBackend) currentProfile() (string, []string) {
-	cur, err := b.queryVerbose(false)
-	if err != nil {
-		return "", []string{fmt.Sprintf("query active profile: %v", err)}
-	}
+func (b *xrandrBackend) matchActiveProfile(cur map[string]*XrandrOutput) (string, []string) {
 	profiles, err := LoadProfiles(b.dir())
 	if err != nil {
 		return "", []string{fmt.Sprintf("load display profiles: %v", err)}
@@ -281,14 +335,22 @@ func (b *xrandrBackend) RemoveProfile(profile string) error {
 }
 
 func (b *xrandrBackend) Status() (domain.DisplayStatus, error) {
-	outputs, err := b.ListOutputs()
+	cur, order, err := b.queryVerboseOrdered(false)
 	if err != nil {
-		return domain.DisplayStatus{}, err
+		outputs, qErr := b.ListOutputs()
+		if qErr != nil {
+			return domain.DisplayStatus{}, fmt.Errorf("query display status: %w (fallback --query failed: %v)", err, qErr)
+		}
+		return domain.DisplayStatus{
+			Backend:  "xrandr",
+			Outputs:  outputs,
+			Warnings: []string{fmt.Sprintf("query active profile: %v", err)},
+		}, nil
 	}
-	activeProfile, warnings := b.currentProfile()
+	activeProfile, warnings := b.matchActiveProfile(cur)
 	return domain.DisplayStatus{
 		Backend:       "xrandr",
-		Outputs:       outputs,
+		Outputs:       toDisplayOutputs(cur, order),
 		ActiveProfile: activeProfile,
 		Warnings:      warnings,
 	}, nil

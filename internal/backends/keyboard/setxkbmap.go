@@ -1,7 +1,6 @@
 package keyboard
 
 import (
-	"fmt"
 	"os"
 	"strings"
 
@@ -71,20 +70,16 @@ func ParseSetxkbmap(out string) domain.KeyboardState {
 }
 
 func (b *setxkbmapBackend) GetKeyboard() (domain.KeyboardState, error) {
-	if ok, _ := execx.HasCommand(b.r, "setxkbmap"); !ok {
-		return domain.KeyboardState{}, fmt.Errorf("setxkbmap not found in PATH")
-	}
 	out, err := b.r.Run("setxkbmap", "-query")
 	if err != nil {
 		return domain.KeyboardState{}, err
 	}
-	return ParseSetxkbmap(out), nil
+	st := ParseSetxkbmap(out)
+	st.Backend = "setxkbmap"
+	return st, nil
 }
 
 func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.KeyboardState, error) {
-	if ok, _ := execx.HasCommand(b.r, "setxkbmap"); !ok {
-		return domain.KeyboardState{}, fmt.Errorf("setxkbmap not found in PATH")
-	}
 	args := []string{"-layout", layout}
 	if variant != "" {
 		args = append(args, "-variant", variant)
@@ -96,9 +91,6 @@ func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.Key
 }
 
 func (b *setxkbmapBackend) SetKeyboardOptions(options string) (domain.KeyboardState, error) {
-	if ok, _ := execx.HasCommand(b.r, "setxkbmap"); !ok {
-		return domain.KeyboardState{}, fmt.Errorf("setxkbmap not found in PATH")
-	}
 	if _, err := b.r.Run("setxkbmap", "-option", "", "-option", options); err != nil {
 		return domain.KeyboardState{}, err
 	}

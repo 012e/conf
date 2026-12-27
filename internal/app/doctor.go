@@ -17,6 +17,7 @@ func (a *App) newDoctorCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check which system tools conf detected and is using",
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			override = strings.TrimSpace(override)
 			regs := a.Registries()

@@ -439,7 +439,10 @@ func TestRunXrandrWithRetryCancelDuringWait(t *testing.T) {
 
 type statusRunner struct {
 	queryOut   string
+	queryErr   error
+	verboseOut string
 	verboseErr error
+	calls      [][]string
 }
 
 func (s *statusRunner) LookPath(name string) (string, error) {
@@ -447,13 +450,133 @@ func (s *statusRunner) LookPath(name string) (string, error) {
 }
 
 func (s *statusRunner) Run(name string, args ...string) (string, error) {
+	s.calls = append(s.calls, append([]string{name}, args...))
 	if name == "xrandr" && len(args) == 1 && args[0] == "--query" {
-		return s.queryOut, nil
+		return s.queryOut, s.queryErr
 	}
 	if name == "xrandr" && len(args) == 2 && args[0] == "-q" && args[1] == "--verbose" {
-		return "", s.verboseErr
+		return s.verboseOut, s.verboseErr
 	}
 	return "", nil
+}
+
+func TestXrandrStatusSingleVerboseCall(t *testing.T) {
+	dir := t.TempDir()
+	desk, err := parseXrandrVerboseWithLid(sampleXrandrVerboseDesk, true, nil)
+	if err != nil {
+		t.Fatalf("parse desk: %v", err)
+	}
+	if err := SaveProfile(dir, "desk", desk, false); err != nil {
+		t.Fatalf("SaveProfile desk: %v", err)
+	}
+
+	r := &fakeRunner{verboseOut: sampleXrandrVerboseDesk}
+	b := &xrandrBackend{
+		r:          r,
+		profileDir: dir,
+		lidClosed:  func(string) bool { return false },
+	}
+	st, err := b.Status()
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("expected exactly 1 xrandr call, got %d: %v", len(r.calls), r.calls)
+	}
+	if got := strings.Join(r.calls[0], " "); got != "xrandr -q --verbose" {
+		t.Fatalf("expected 'xrandr -q --verbose', got %q", got)
+	}
+	if st.ActiveProfile != "desk" {
+		t.Fatalf("expected active profile desk, got %q (warnings=%v)", st.ActiveProfile, st.Warnings)
+	}
+	if len(st.Warnings) != 0 {
+		t.Fatalf("expected no warnings, got %+v", st.Warnings)
+	}
+	if len(st.Outputs) != 2 {
+		t.Fatalf("expected 2 outputs, got %d: %+v", len(st.Outputs), st.Outputs)
+	}
+
+	want := []domain.DisplayOutput{
+		{
+			Name:       "eDP-1",
+			Connected:  true,
+			Primary:    true,
+			Resolution: "1920x1080",
+			Position:   "+1920+0",
+			Refresh:    "60.00Hz",
+		},
+		{
+			Name:       "HDMI-1",
+			Connected:  true,
+			Primary:    false,
+			Resolution: "1920x1080",
+			Position:   "+0+0",
+			Refresh:    "60.00Hz",
+		},
+	}
+	for i, w := range want {
+		if st.Outputs[i] != w {
+			t.Fatalf("output[%d] = %+v, want %+v", i, st.Outputs[i], w)
+		}
+	}
+}
+
+func TestXrandrStatusSingleVerboseCallDisconnectedAndLidClosed(t *testing.T) {
+	r := &fakeRunner{verboseOut: sampleXrandrVerboseMobile}
+	b := &xrandrBackend{
+		r:          r,
+		profileDir: t.TempDir(),
+		lidClosed:  func(string) bool { return false },
+	}
+	st, err := b.Status()
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("expected 1 xrandr call, got %d: %v", len(r.calls), r.calls)
+	}
+	if len(st.Outputs) != 2 {
+		t.Fatalf("expected 2 outputs, got %d", len(st.Outputs))
+	}
+	if st.Outputs[1] != (domain.DisplayOutput{Name: "HDMI-1", Connected: false}) {
+		t.Fatalf("unexpected disconnected output: %+v", st.Outputs[1])
+	}
+
+	// Verify injected lidClosed is honored in Status().
+	r2 := &fakeRunner{verboseOut: sampleXrandrVerboseDesk}
+	b2 := &xrandrBackend{
+		r:          r2,
+		profileDir: t.TempDir(),
+		lidClosed:  func(name string) bool { return name == "eDP-1" },
+	}
+	st2, err := b2.Status()
+	if err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if len(r2.calls) != 1 {
+		t.Fatalf("expected 1 xrandr call, got %d: %v", len(r2.calls), r2.calls)
+	}
+	if st2.Outputs[0].Connected {
+		t.Fatalf("expected eDP-1 disconnected when lidClosed returns true: %+v", st2.Outputs[0])
+	}
+	if !st2.Outputs[1].Connected {
+		t.Fatalf("expected HDMI-1 still connected: %+v", st2.Outputs[1])
+	}
+}
+
+func TestFormatXrandrPosition(t *testing.T) {
+	cases := map[string]string{
+		"0x0":       "+0+0",
+		"1920x0":    "+1920+0",
+		"-1920x0":   "-1920+0",
+		"1920x-100": "+1920-100",
+		"invalid":   "invalid",
+	}
+	for in, want := range cases {
+		if got := formatXrandrPosition(in); got != want {
+			t.Errorf("formatXrandrPosition(%q) = %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestXrandrStatusRecordsWarnings(t *testing.T) {
@@ -472,21 +595,102 @@ eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis)
 	if len(st.Warnings) != 1 || !strings.Contains(st.Warnings[0], "verbose failed") {
 		t.Fatalf("expected verbose failure warning, got %+v", st.Warnings)
 	}
+	if len(st.Outputs) != 1 || st.Outputs[0].Name != "eDP-1" || st.Outputs[0].Refresh != "60.00Hz" {
+		t.Fatalf("unexpected fallback outputs: %+v", st.Outputs)
+	}
+
+	// Unparseable verbose output also falls back to --query with a warning.
+	bParse := &xrandrBackend{
+		r:          &statusRunner{queryOut: query, verboseOut: "not valid xrandr output"},
+		profileDir: t.TempDir(),
+	}
+	stParse, err := bParse.Status()
+	if err != nil {
+		t.Fatalf("Status fallback on parse error failed: %v", err)
+	}
+	if len(stParse.Warnings) != 1 || !strings.Contains(stParse.Warnings[0], "no outputs found") {
+		t.Fatalf("expected verbose parse warning, got %+v", stParse.Warnings)
+	}
+
+	// When both verbose and fallback --query fail, return an error.
+	bBoth := &xrandrBackend{
+		r:          &statusRunner{verboseErr: errors.New("verbose down"), queryErr: errors.New("query down")},
+		profileDir: t.TempDir(),
+	}
+	if _, err := bBoth.Status(); err == nil || !strings.Contains(err.Error(), "verbose down") || !strings.Contains(err.Error(), "query down") {
+		t.Fatalf("expected combined error when both commands fail, got %v", err)
+	}
+}
+
+func TestProfileDirWithEnv(t *testing.T) {
+	t.Setenv("AUTORANDR_PROFILE_FOLDER", "/process/autorandr")
+	t.Setenv("XDG_CONFIG_HOME", "/process/xdg")
+
+	gotCustom := ProfileDirWithEnv(func(k string) string {
+		if k == "AUTORANDR_PROFILE_FOLDER" {
+			return "  /injected/profiles  "
+		}
+		return "/injected/xdg"
+	})
+	if gotCustom != "/injected/profiles" {
+		t.Fatalf("expected /injected/profiles, got %q", gotCustom)
+	}
+
+	gotXDG := ProfileDirWithEnv(func(k string) string {
+		if k == "XDG_CONFIG_HOME" {
+			return "/injected/xdg"
+		}
+		return ""
+	})
+	if gotXDG != filepath.Join("/injected/xdg", "autorandr") {
+		t.Fatalf("expected /injected/xdg/autorandr, got %q", gotXDG)
+	}
 }
 
 func TestXrandrFactoryWithEnv(t *testing.T) {
+	t.Setenv("AUTORANDR_PROFILE_FOLDER", "/process/should-not-use")
+	t.Setenv("XDG_CONFIG_HOME", "/process/xdg-should-not-use")
+
 	r := &fakeRunner{}
 	noDisplay := XrandrFactoryWithEnv(r, func(string) string { return "" })
 	if res := noDisplay.Probe(); res.OK {
 		t.Fatalf("expected probe failure without DISPLAY, got %+v", res)
 	}
 	withDisplay := XrandrFactoryWithEnv(r, func(k string) string {
-		if k == "DISPLAY" {
+		switch k {
+		case "DISPLAY":
 			return ":0"
+		case "AUTORANDR_PROFILE_FOLDER":
+			return "/custom/autorandr"
 		}
 		return ""
 	})
 	if res := withDisplay.Probe(); !res.OK {
 		t.Fatalf("expected probe OK with DISPLAY, got %+v", res)
+	}
+	inst, err := withDisplay.New()
+	if err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
+	if b := inst.(*xrandrBackend); b.profileDir != "/custom/autorandr" {
+		t.Fatalf("expected injected profileDir /custom/autorandr, got %q", b.profileDir)
+	}
+
+	withXDG := XrandrFactoryWithEnv(r, func(k string) string {
+		switch k {
+		case "DISPLAY":
+			return ":0"
+		case "XDG_CONFIG_HOME":
+			return "/custom/xdg"
+		}
+		return ""
+	})
+	instXDG, err := withXDG.New()
+	if err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
+	wantXDG := filepath.Join("/custom/xdg", "autorandr")
+	if b := instXDG.(*xrandrBackend); b.profileDir != wantXDG {
+		t.Fatalf("expected injected profileDir %q, got %q", wantXDG, b.profileDir)
 	}
 }

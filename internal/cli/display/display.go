@@ -38,10 +38,10 @@ func newStatusCmd(env *cli.Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			env.PrintWarnings(st.Warnings)
 			if env.JSONOutput {
 				return env.EmitJSON(st)
 			}
+			env.PrintWarnings(st.Warnings)
 			p := env.Palette(env.Stdout)
 			var rows [][]string
 			for _, o := range st.Outputs {

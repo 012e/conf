@@ -84,9 +84,7 @@ func newProfileApplyCmd(env *cli.Env, detect func() (domain.Display, error)) *co
 				return err
 			}
 			applyOpts := opts
-			if skip != "" {
-				applyOpts.Skip = strings.Split(skip, ",")
-			}
+			applyOpts.Skip = parseSkipOptions(skip)
 			res, err := b.ApplyProfile(args[0], applyOpts)
 			if err != nil {
 				return err
@@ -123,9 +121,7 @@ func newProfileAutoCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 				return err
 			}
 			autoOpts := opts
-			if skip != "" {
-				autoOpts.Skip = strings.Split(skip, ",")
-			}
+			autoOpts.Skip = parseSkipOptions(skip)
 			res, err := b.AutoProfile(autoOpts)
 			if err != nil {
 				return err
@@ -160,6 +156,19 @@ func newProfileAutoCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 	c.Flags().BoolVar(&opts.IgnoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
 	c.Flags().StringVar(&skip, "skip-options", "", "Comma-separated display attributes to skip when applying")
 	return c
+}
+
+func parseSkipOptions(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func newProfileSaveCmd(env *cli.Env, detect func() (domain.Display, error)) *cobra.Command {

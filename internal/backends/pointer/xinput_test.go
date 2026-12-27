@@ -98,3 +98,60 @@ func TestXinputFactoryWithEnvProbe(t *testing.T) {
 		})
 	}
 }
+
+func TestXinputSetPropertyNormalizesSwitchModeOnly(t *testing.T) {
+	listOut := `⎜   ↳ ELAN Touchpad          	id=9	[slave  pointer  (2)]`
+	propsOut := `Device 'ELAN Touchpad':
+	libinput Tapping Enabled (342):	0
+	libinput Accel Speed (350):	0.000000
+`
+	cases := []struct {
+		prop    string
+		in      string
+		wantVal string
+	}{
+		{"tapping", "on", "1"},
+		{"tapping", "enable", "1"},
+		{"tapping", "true", "1"},
+		{"tapping", "off", "0"},
+		{"tapping", "disabled", "0"},
+		{"tapping", "false", "0"},
+		{"tapping", "toggle", "toggle"},
+		{"accel speed", "0.5", "0.5"},
+		{"accel speed", "-0.2", "-0.2"},
+		{"accel speed", "custom", "custom"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.prop+"_"+tc.in, func(t *testing.T) {
+			var setArgs []string
+			r := &fakeRunner{
+				bins: map[string]bool{"xinput": true},
+				runFn: func(name string, args ...string) (string, error) {
+					if name == "xinput" && len(args) == 1 && args[0] == "list" {
+						return listOut, nil
+					}
+					if name == "xinput" && len(args) == 2 && args[0] == "list-props" {
+						return propsOut, nil
+					}
+					if name == "xinput" && len(args) == 4 && args[0] == "set-prop" {
+						setArgs = append([]string(nil), args...)
+						return "", nil
+					}
+					return "", errors.New("unexpected command")
+				},
+			}
+			b, err := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+			if err != nil {
+				t.Fatalf("New(): %v", err)
+			}
+			_, _, gotVal, err := b.SetProperty("touchpad", tc.prop, tc.in)
+			if err != nil {
+				t.Fatalf("SetProperty(%q, %q): %v", tc.prop, tc.in, err)
+			}
+			if gotVal != tc.wantVal || len(setArgs) != 4 || setArgs[3] != tc.wantVal {
+				t.Fatalf("SetProperty(%q, %q): gotVal=%q args=%v, want %q", tc.prop, tc.in, gotVal, setArgs, tc.wantVal)
+			}
+		})
+	}
+}

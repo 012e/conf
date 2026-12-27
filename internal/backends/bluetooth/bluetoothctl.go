@@ -1,7 +1,6 @@
 package bluetooth
 
 import (
-	"fmt"
 	"strings"
 
 	"conf/internal/domain"
@@ -58,24 +57,27 @@ func (b *btBackend) Status() (domain.BluetoothStatus, error) {
 }
 
 func (b *btBackend) SetPower(mode string) (domain.BluetoothStatus, error) {
-	cur, err := b.Status()
+	parsed, err := domain.ParseSwitchMode(mode, "bluetooth power")
 	if err != nil {
-		return cur, err
+		return domain.BluetoothStatus{}, err
 	}
 	var arg string
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "on", "enable", "enabled":
+	var cur domain.BluetoothStatus
+	switch parsed {
+	case domain.SwitchOn:
 		arg = "on"
-	case "off", "disable", "disabled":
+	case domain.SwitchOff:
 		arg = "off"
-	case "", "toggle":
+	case domain.SwitchToggle:
+		cur, err = b.Status()
+		if err != nil {
+			return cur, err
+		}
 		if cur.Powered {
 			arg = "off"
 		} else {
 			arg = "on"
 		}
-	default:
-		return cur, fmt.Errorf("invalid bluetooth power mode %q (expected on, off, or toggle)", mode)
 	}
 	if _, err := b.r.Run("bluetoothctl", "power", arg); err != nil {
 		return cur, err

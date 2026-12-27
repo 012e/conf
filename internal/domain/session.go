@@ -2,6 +2,7 @@ package domain
 
 // SessionState reports screen sleep and screensaver state.
 type SessionState struct {
+	Backend     string `json:"backend,omitempty"`
 	Enabled     bool   `json:"enabled"`
 	Monitor     string `json:"monitor,omitempty"`
 	StandbySec  int    `json:"standby_sec"`

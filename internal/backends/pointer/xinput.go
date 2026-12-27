@@ -203,11 +203,13 @@ func (b *xinputBackend) SetProperty(deviceQuery, propName, value string) (domain
 		return dev, "", "", err
 	}
 	normVal := value
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "on", "enable", "enabled", "true":
-		normVal = "1"
-	case "off", "disable", "disabled", "false":
-		normVal = "0"
+	if mode, err := domain.ParseSwitchMode(value, "property"); err == nil {
+		switch mode {
+		case domain.SwitchOn:
+			normVal = "1"
+		case domain.SwitchOff:
+			normVal = "0"
+		}
 	}
 	if _, err := b.r.Run("xinput", "set-prop", dev.ID, prop.Name, normVal); err != nil {
 		return dev, prop.Name, "", err

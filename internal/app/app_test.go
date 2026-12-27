@@ -586,3 +586,146 @@ func TestAudioSwitcherRequiredErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestNewRootCmdPreservesPresetFlagsAndAllowsOverride(t *testing.T) {
+	presetPath := filepath.Join(t.TempDir(), "preset.toml")
+	overridePath := filepath.Join(t.TempDir(), "override.toml")
+
+	var out, errBuf bytes.Buffer
+	a := New(config.Default(), presetPath, nil, &out, &errBuf)
+	a.JSONOutput = true
+	a.NoColor = true
+	a.ColorMode = "always"
+
+	root := a.NewRootCmd()
+	if a.ConfigPath != presetPath {
+		t.Fatalf("ConfigPath clobbered by NewRootCmd: got %q, want %q", a.ConfigPath, presetPath)
+	}
+	if !a.JSONOutput {
+		t.Fatal("JSONOutput clobbered by NewRootCmd")
+	}
+	if !a.NoColor {
+		t.Fatal("NoColor clobbered by NewRootCmd")
+	}
+	if a.ColorMode != "always" {
+		t.Fatalf("ColorMode clobbered by NewRootCmd: got %q, want %q", a.ColorMode, "always")
+	}
+
+	root.SetArgs([]string{"--config", overridePath, "--color", "never", "--json=false", "--no-color=false", "config", "path"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("Execute failed: %v", err)
+	}
+	if a.ConfigPath != overridePath {
+		t.Fatalf("ConfigPath override failed: got %q, want %q", a.ConfigPath, overridePath)
+	}
+	if a.ColorMode != "never" {
+		t.Fatalf("ColorMode override failed: got %q, want %q", a.ColorMode, "never")
+	}
+	if a.JSONOutput || a.NoColor {
+		t.Fatalf("bool flag overrides failed: JSONOutput=%v NoColor=%v", a.JSONOutput, a.NoColor)
+	}
+	if strings.TrimSpace(out.String()) != overridePath {
+		t.Fatalf("config path stdout = %q, want %q", out.String(), overridePath)
+	}
+}
+
+func TestHelpAndCompletionSkipBrokenConfig(t *testing.T) {
+	badCfg := filepath.Join(t.TempDir(), "broken.toml")
+	if err := os.WriteFile(badCfg, []byte("[invalid toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{
+		{"--config", badCfg, "help"},
+		{"--config", badCfg, "help", "audio"},
+		{"--config", badCfg, "completion", "bash"},
+		{"--config", badCfg, "completion", "zsh"},
+		{"--config", badCfg, "completion", "fish"},
+	} {
+		var out, errBuf bytes.Buffer
+		code := Run(args, &out, &errBuf)
+		if code != 0 {
+			t.Fatalf("Run(%v) exited %d, stderr: %s", args, code, errBuf.String())
+		}
+		if out.Len() == 0 {
+			t.Errorf("Run(%v) produced empty stdout", args)
+		}
+	}
+
+	// config show must still load config so --json reports merged effective config (or parse errors).
+	for _, args := range [][]string{
+		{"--config", badCfg, "config", "show"},
+		{"--config", badCfg, "config", "show", "--json"},
+	} {
+		var out, errBuf bytes.Buffer
+		code := Run(args, &out, &errBuf)
+		if code == 0 {
+			t.Fatalf("Run(%v) unexpectedly succeeded with broken config", args)
+		}
+	}
+}
+
+func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	rawTOML := "# user comment\n[backends]\naudio = \"pactl\"\n"
+	if err := os.WriteFile(cfgPath, []byte(rawTOML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CONF_DEFAULTS_BACKLIGHT", "amdgpu_bl0")
+
+	var out, errBuf bytes.Buffer
+	if code := Run([]string{"--config", cfgPath, "config", "show"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config show failed: %s", errBuf.String())
+	}
+	if out.String() != rawTOML {
+		t.Fatalf("config show stdout = %q, want raw %q", out.String(), rawTOML)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", cfgPath, "--json", "config", "show"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config show --json failed: %s", errBuf.String())
+	}
+	var cfg config.Config
+	if err := json.Unmarshal(out.Bytes(), &cfg); err != nil {
+		t.Fatalf("decode config show json: %v\n%s", err, out.String())
+	}
+	if cfg.BackendOverride("audio") != "pactl" {
+		t.Errorf("audio override = %q, want pactl", cfg.BackendOverride("audio"))
+	}
+	if cfg.GetDefault("backlight", "") != "amdgpu_bl0" {
+		t.Errorf("backlight default = %q, want amdgpu_bl0", cfg.GetDefault("backlight", ""))
+	}
+
+	for _, args := range [][]string{
+		{"doctor", "extra"},
+		{"version", "extra"},
+		{"config", "path", "extra"},
+		{"config", "show", "extra"},
+		{"config", "init", "extra"},
+	} {
+		out.Reset()
+		errBuf.Reset()
+		a := New(config.Default(), cfgPath, nil, &out, &errBuf)
+		root := a.NewRootCmd()
+		root.SetArgs(args)
+		if err := root.Execute(); err == nil {
+			t.Errorf("expected error for extra arg in %v", args)
+		}
+	}
+}
+
+func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
+	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
+	got := a.RegisteredDomains()
+	want := config.KnownDomains()
+	if len(got) != len(want) {
+		t.Fatalf("RegisteredDomains=%v, KnownDomains=%v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("domain mismatch at %d: RegisteredDomains=%v, KnownDomains=%v", i, got, want)
+		}
+	}
+}

@@ -85,35 +85,80 @@ func TestXsetFactoryWithEnv(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 
+	countQueries := func() int {
+		n := 0
+		for _, c := range r.calls {
+			if len(c) == 2 && c[0] == "xset" && c[1] == "q" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Toggle requires pre- and post-Status (2 xset q calls).
+	r.calls = nil
 	st, err := b.SetSleep("toggle")
 	if err != nil {
 		t.Fatalf("SetSleep toggle: %v", err)
 	}
-	if st.Enabled {
-		t.Fatalf("expected sleep/DPMS disabled after toggle, got %+v", st)
+	if st.Backend != "xset" || st.Enabled {
+		t.Fatalf("expected backend xset and sleep/DPMS disabled after toggle, got %+v", st)
+	}
+	if q := countQueries(); q != 2 {
+		t.Fatalf("SetSleep(toggle): expected 2 xset q calls, got %d (%v)", q, r.calls)
 	}
 
+	// Explicit on/off only needs post-Status (1 xset q call).
+	r.calls = nil
 	st, err = b.SetSleep("on")
 	if err != nil {
 		t.Fatalf("SetSleep on: %v", err)
 	}
-	if !st.Enabled {
-		t.Fatalf("expected sleep/DPMS enabled after on, got %+v", st)
+	if st.Backend != "xset" || !st.Enabled {
+		t.Fatalf("expected backend xset and sleep/DPMS enabled after on, got %+v", st)
+	}
+	if q := countQueries(); q != 1 {
+		t.Fatalf("SetSleep(on): expected 1 xset q call, got %d (%v)", q, r.calls)
 	}
 
+	// Invalid mode fails fast without running xset.
+	r.calls = nil
+	if _, err := b.SetSleep("invalid"); err == nil {
+		t.Fatalf("expected error for invalid SetSleep mode")
+	}
+	if len(r.calls) != 0 {
+		t.Fatalf("expected 0 calls for invalid SetSleep mode, got %v", r.calls)
+	}
+
+	r.calls = nil
 	st, err = b.SetScreenSaver("off")
 	if err != nil {
 		t.Fatalf("SetScreenSaver off: %v", err)
 	}
-	if st.ScreenSaver {
-		t.Fatalf("expected screensaver disabled after off, got %+v", st)
+	if st.Backend != "xset" || st.ScreenSaver {
+		t.Fatalf("expected backend xset and screensaver disabled after off, got %+v", st)
+	}
+	if q := countQueries(); q != 1 {
+		t.Fatalf("SetScreenSaver(off): expected 1 xset q call, got %d (%v)", q, r.calls)
 	}
 
+	r.calls = nil
 	st, err = b.SetScreenSaver("toggle")
 	if err != nil {
 		t.Fatalf("SetScreenSaver toggle: %v", err)
 	}
-	if !st.ScreenSaver {
-		t.Fatalf("expected screensaver enabled after toggle, got %+v", st)
+	if st.Backend != "xset" || !st.ScreenSaver {
+		t.Fatalf("expected backend xset and screensaver enabled after toggle, got %+v", st)
+	}
+	if q := countQueries(); q != 2 {
+		t.Fatalf("SetScreenSaver(toggle): expected 2 xset q calls, got %d (%v)", q, r.calls)
+	}
+
+	r.calls = nil
+	if _, err := b.SetScreenSaver("invalid"); err == nil {
+		t.Fatalf("expected error for invalid SetScreenSaver mode")
+	}
+	if len(r.calls) != 0 {
+		t.Fatalf("expected 0 calls for invalid SetScreenSaver mode, got %v", r.calls)
 	}
 }

@@ -39,7 +39,7 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "net")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show active connections", RunE: statusRun},
+		&cobra.Command{Use: "status", Short: "Show active connections", Args: cobra.NoArgs, RunE: statusRun},
 	)
 	return cmd
 }

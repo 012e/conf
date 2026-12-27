@@ -277,3 +277,39 @@ func TestPactlStatusRecordsWarningOnListSourcesFailure(t *testing.T) {
 		t.Fatalf("expected warning mentioning sources failed, got %v", st.Warnings)
 	}
 }
+
+func TestNormalizeMuteMode(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{"", "toggle", false},
+		{"toggle", "toggle", false},
+		{"on", "1", false},
+		{"mute", "1", false},
+		{"MUTED", "1", false},
+		{"1", "1", false},
+		{"true", "1", false},
+		{"enable", "1", false},
+		{"off", "0", false},
+		{"unmute", "0", false},
+		{"unmuted", "0", false},
+		{"0", "0", false},
+		{"false", "0", false},
+		{"disable", "0", false},
+		{"nope", "", true},
+	}
+	for _, tc := range cases {
+		got, err := audio.NormalizeMuteMode(tc.in)
+		if tc.wantErr {
+			if err == nil || !strings.Contains(err.Error(), "invalid mute mode") {
+				t.Errorf("NormalizeMuteMode(%q) expected invalid mute mode error, got %v", tc.in, err)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Errorf("NormalizeMuteMode(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+}

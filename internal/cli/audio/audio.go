@@ -27,7 +27,7 @@ func New(env *cli.Env) *cobra.Command {
 		}
 		sw, ok := b.(domain.AudioSwitcher)
 		if !ok {
-			return nil, fmt.Errorf("audio backend %q does not support switching devices or listing inputs; use wpctl or pactl", name)
+			return nil, fmt.Errorf("audio backend %q does not support switching devices or listing inputs", name)
 		}
 		return sw, nil
 	}

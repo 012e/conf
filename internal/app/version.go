@@ -8,8 +8,10 @@ import (
 
 func (a *App) newVersionCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "version",
-		Short: "Print conf version",
+		Use:         "version",
+		Short:       "Print conf version",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{skipConfigAnnotation: "true"},
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]string{"version": Version})

@@ -21,17 +21,36 @@ func SysfsFactory(defaultDevice string) registry.Factory[domain.Backlight] {
 	return SysfsFactoryWithBase(defaultBacklightBase, defaultDevice)
 }
 
+// SysfsFactoryFunc returns the registry factory for Linux sysfs backlight control,
+// resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
+func SysfsFactoryFunc(defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
+	return SysfsFactoryWithBaseFunc(defaultBacklightBase, defaultDeviceFn)
+}
+
 // SysfsFactoryWithBase returns the sysfs backlight factory reading from baseDir.
 // It has no dependency on DISPLAY or xrandr so it works under X11, Wayland, and TTY sessions.
 func SysfsFactoryWithBase(baseDir, defaultDevice string) registry.Factory[domain.Backlight] {
+	return SysfsFactoryWithBaseFunc(baseDir, func() string { return defaultDevice })
+}
+
+// SysfsFactoryWithBaseFunc returns the sysfs backlight factory reading from baseDir,
+// resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
+// It has no dependency on DISPLAY or xrandr so it works under X11, Wayland, and TTY sessions.
+func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
 	if baseDir == "" {
 		baseDir = defaultBacklightBase
+	}
+	resolveDevice := func() string {
+		if defaultDeviceFn == nil {
+			return ""
+		}
+		return defaultDeviceFn()
 	}
 	return registry.Factory[domain.Backlight]{
 		Name:     "sysfs",
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
-			_, name, err := resolveBacklightDir(baseDir, defaultDevice)
+			_, name, err := resolveBacklightDir(baseDir, resolveDevice())
 			if err != nil {
 				return registry.Fail(err.Error())
 			}
@@ -40,7 +59,7 @@ func SysfsFactoryWithBase(baseDir, defaultDevice string) registry.Factory[domain
 		New: func() (domain.Backlight, error) {
 			return &sysfsBackend{
 				baseDir:       baseDir,
-				defaultDevice: defaultDevice,
+				defaultDevice: resolveDevice(),
 			}, nil
 		},
 	}
@@ -98,7 +117,7 @@ func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
 	if max > 0 {
 		pct = int(math.Round(float64(cur) * 100 / float64(max)))
 	}
-	return domain.BrightnessState{Device: name, Percent: pct, Raw: cur, Max: max}, nil
+	return domain.BrightnessState{Backend: "sysfs", Device: name, Percent: pct, Raw: cur, Max: max}, nil
 }
 
 // ComputeBrightness computes the target raw brightness from a spec like "60%", "+10%", or "-10%".
@@ -155,7 +174,7 @@ func (b *sysfsBackend) SetBrightness(spec string) (domain.BrightnessState, error
 	dir := filepath.Join(b.baseDir, st.Device)
 	path := filepath.Join(dir, "brightness")
 	if err := os.WriteFile(path, []byte(strconv.Itoa(target)), 0o644); err != nil {
-		return st, fmt.Errorf("cannot write %s (%w); install brightnessctl or add a udev rule for backlight write access", path, err)
+		return st, fmt.Errorf("cannot write %s (%w); add a udev rule or grant write permissions for backlight control, or use another backlight tool", path, err)
 	}
 	return b.GetBrightness()
 }

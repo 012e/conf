@@ -86,7 +86,7 @@ func TestSetxkbmapFactoryWithEnvProbe(t *testing.T) {
 func TestSetxkbmapOperations(t *testing.T) {
 	var calls []string
 	r := &fakeRunner{
-		bins: map[string]bool{"setxkbmap": true},
+		// Leave bins empty to verify methods do not perform redundant LookPath checks.
 		runFn: func(name string, args ...string) (string, error) {
 			calls = append(calls, name+" "+strings.Join(args, " "))
 			if len(args) == 1 && args[0] == "-query" {
@@ -104,14 +104,14 @@ func TestSetxkbmapOperations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetKeyboardLayout(): %v", err)
 	}
-	if st.Layout != "us" || st.Variant != "intl" || st.Rules != "evdev" || st.Model != "pc105" {
+	if st.Backend != "setxkbmap" || st.Layout != "us" || st.Variant != "intl" || st.Rules != "evdev" || st.Model != "pc105" {
 		t.Fatalf("unexpected state: %+v", st)
 	}
 	st, err = kb.SetKeyboardOptions("ctrl:nocaps")
 	if err != nil {
 		t.Fatalf("SetKeyboardOptions(): %v", err)
 	}
-	if st.Options != "ctrl:nocaps" {
+	if st.Backend != "setxkbmap" || st.Options != "ctrl:nocaps" {
 		t.Fatalf("unexpected options: %+v", st)
 	}
 	if len(calls) != 4 || calls[0] != "setxkbmap -layout us -variant intl" || calls[2] != "setxkbmap -option  -option ctrl:nocaps" {

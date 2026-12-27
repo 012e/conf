@@ -127,3 +127,35 @@ func TestMixedCaseKeyLookup(t *testing.T) {
 		t.Fatalf("expected fallback for missing default, got %q", got)
 	}
 }
+
+func TestLoadWithOptions(t *testing.T) {
+	t.Setenv("CONF_BACKENDS_CUSTOM", "custom-backend")
+	t.Setenv("CONF_DEFAULTS_BRIGHTNESS", "amdgpu_bl0")
+	t.Setenv("CONF_DEFAULTS_TOUCHPAD", "ELAN")
+
+	// Explicit Defaults binds custom defaults; Domains binds custom domains.
+	cfg, err := config.LoadWithOptions(t.TempDir()+"/missing.toml", config.LoadOptions{
+		Domains:  []string{"custom"},
+		Defaults: []string{"brightness"},
+	})
+	if err != nil {
+		t.Fatalf("LoadWithOptions failed: %v", err)
+	}
+	if got := cfg.BackendOverride("custom"); got != "custom-backend" {
+		t.Fatalf("expected custom backend override, got %q", got)
+	}
+	if got := cfg.GetDefault("brightness", ""); got != "amdgpu_bl0" {
+		t.Fatalf("expected brightness default amdgpu_bl0, got %q", got)
+	}
+
+	// Nil Defaults falls back to built-in defaults.
+	cfg, err = config.LoadWithOptions(t.TempDir()+"/missing.toml", config.LoadOptions{
+		Domains: []string{"custom"},
+	})
+	if err != nil {
+		t.Fatalf("LoadWithOptions(nil defaults) failed: %v", err)
+	}
+	if got := cfg.GetDefault("touchpad", ""); got != "ELAN" {
+		t.Fatalf("expected built-in touchpad default ELAN, got %q", got)
+	}
+}

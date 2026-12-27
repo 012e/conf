@@ -104,10 +104,16 @@ func ParseXrandrVerbose(out string, ignoreLid bool) (map[string]*XrandrOutput, e
 }
 
 func parseXrandrVerboseWithLid(out string, ignoreLid bool, lidClosed func(string) bool) (map[string]*XrandrOutput, error) {
+	outputs, _, err := parseXrandrVerboseOrdered(out, ignoreLid, lidClosed)
+	return outputs, err
+}
+
+func parseXrandrVerboseOrdered(out string, ignoreLid bool, lidClosed func(string) bool) (map[string]*XrandrOutput, []string, error) {
 	out = strings.ReplaceAll(out, "\r\n", "\n")
 	lines := strings.Split(out, "\n")
 
 	outputs := make(map[string]*XrandrOutput)
+	var order []string
 	var cur *parsedOutput
 	inEDID := false
 	inTransform := false
@@ -115,6 +121,9 @@ func parseXrandrVerboseWithLid(out string, ignoreLid bool, lidClosed func(string
 
 	flush := func() {
 		if cur != nil {
+			if _, seen := outputs[cur.name]; !seen {
+				order = append(order, cur.name)
+			}
 			outputs[cur.name] = cur.finalize()
 			cur = nil
 		}
@@ -243,7 +252,7 @@ func parseXrandrVerboseWithLid(out string, ignoreLid bool, lidClosed func(string
 	flush()
 
 	if len(outputs) == 0 {
-		return nil, errors.New("no outputs found in xrandr --verbose output")
+		return nil, nil, errors.New("no outputs found in xrandr --verbose output")
 	}
 
 	// Treat a closed laptop lid as disconnected only when at least one other output is connected.
@@ -265,7 +274,7 @@ func parseXrandrVerboseWithLid(out string, ignoreLid bool, lidClosed func(string
 		}
 	}
 
-	return outputs, nil
+	return outputs, order, nil
 }
 
 func parseOutputHeaderRest(cur *parsedOutput, rest string) {

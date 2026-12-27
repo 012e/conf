@@ -125,7 +125,7 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "power")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show active and available power profiles", RunE: statusRun},
+		&cobra.Command{Use: "status", Short: "Show active and available power profiles", Args: cobra.NoArgs, RunE: statusRun},
 		profileCmd,
 	)
 	return cmd

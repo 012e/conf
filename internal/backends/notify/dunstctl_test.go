@@ -108,7 +108,11 @@ func TestDunstctlSetPaused(t *testing.T) {
 		wantErr    bool
 	}{
 		{name: "on", initial: false, mode: "on", wantArg: "true", wantPaused: true},
+		{name: "pause", initial: false, mode: "pause", wantArg: "true", wantPaused: true},
+		{name: "paused", initial: false, mode: "paused", wantArg: "true", wantPaused: true},
 		{name: "off", initial: true, mode: "off", wantArg: "false", wantPaused: false},
+		{name: "resume", initial: true, mode: "resume", wantArg: "false", wantPaused: false},
+		{name: "unpause", initial: true, mode: "unpause", wantArg: "false", wantPaused: false},
 		{name: "toggle from false", initial: false, mode: "toggle", wantArg: "toggle", wantPaused: true},
 		{name: "toggle from true", initial: true, mode: "toggle", wantArg: "toggle", wantPaused: false},
 		{name: "invalid", initial: false, mode: "invalid", wantErr: true},

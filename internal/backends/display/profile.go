@@ -329,10 +329,19 @@ func ParseSerialFromEDID(edidHex string) string {
 // ProfileDir returns the directory storing saved monitor profiles.
 // It honors AUTORANDR_PROFILE_FOLDER and XDG_CONFIG_HOME for drop-in compatibility.
 func ProfileDir() string {
-	if d := strings.TrimSpace(os.Getenv("AUTORANDR_PROFILE_FOLDER")); d != "" {
+	return ProfileDirWithEnv(os.Getenv)
+}
+
+// ProfileDirWithEnv returns the directory storing saved monitor profiles using getenv.
+// It honors AUTORANDR_PROFILE_FOLDER and XDG_CONFIG_HOME for drop-in compatibility.
+func ProfileDirWithEnv(getenv func(string) string) string {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if d := strings.TrimSpace(getenv("AUTORANDR_PROFILE_FOLDER")); d != "" {
 		return d
 	}
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+	if xdg := strings.TrimSpace(getenv("XDG_CONFIG_HOME")); xdg != "" {
 		return filepath.Join(xdg, "autorandr")
 	}
 	home, err := os.UserHomeDir()

@@ -77,6 +77,7 @@ func New(env *cli.Env) *cobra.Command {
 	closeCmd := &cobra.Command{
 		Use:   "close",
 		Short: "Close all active notifications",
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			b, _, err := env.Notify.Detect(env.OverrideFor("notify", override))
 			if err != nil {
@@ -99,7 +100,7 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	cli.AddBackendFlag(cmd, &override, "notify")
 	cmd.AddCommand(
-		&cobra.Command{Use: "status", Short: "Show whether notifications are paused", RunE: statusRun},
+		&cobra.Command{Use: "status", Short: "Show whether notifications are paused", Args: cobra.NoArgs, RunE: statusRun},
 		pauseCmd,
 		closeCmd,
 	)

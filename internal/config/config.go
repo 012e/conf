@@ -82,10 +82,24 @@ func (c *Config) GetDefault(key, fallback string) string {
 	return fallback
 }
 
+// knownDomains lists the canonical domain names registered by internal/app.
 var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "net", "bluetooth", "notify"}
 var knownDefaults = []string{"touchpad", "backlight"}
 
-func newViper(domains []string) *viper.Viper {
+// KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
+func KnownDomains() []string {
+	out := make([]string, len(knownDomains))
+	copy(out, knownDomains)
+	return out
+}
+
+// LoadOptions configures environment variable bindings for LoadWithOptions.
+type LoadOptions struct {
+	Domains  []string
+	Defaults []string
+}
+
+func newViper(domains, defaults []string) *viper.Viper {
 	v := viper.New()
 	v.SetEnvPrefix("CONF")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
@@ -97,7 +111,11 @@ func newViper(domains []string) *viper.Viper {
 		}
 		_ = v.BindEnv("backends." + d)
 	}
-	for _, k := range knownDefaults {
+	for _, k := range defaults {
+		k = strings.ToLower(strings.TrimSpace(k))
+		if k == "" {
+			continue
+		}
 		_ = v.BindEnv("defaults." + k)
 	}
 	return v
@@ -128,14 +146,27 @@ func Load(path string) (*Config, error) {
 }
 
 // LoadWithDomains reads config from path via Viper and binds CONF_BACKENDS_<DOMAIN>
-// environment variables for the provided domains (lowercased).
+// environment variables for the provided domains (lowercased), plus built-in defaults.
 // A missing file returns defaults (with env overrides applied) without error.
 // Explicit config extensions (.toml, .yaml, .yml, .json) are inferred automatically by Viper.
 func LoadWithDomains(path string, domains []string) (*Config, error) {
+	return LoadWithOptions(path, LoadOptions{
+		Domains:  domains,
+		Defaults: knownDefaults,
+	})
+}
+
+// LoadWithOptions reads config from path via Viper using explicit domain and default
+// environment variable bindings. If opts.Defaults is nil, the built-in defaults are bound.
+func LoadWithOptions(path string, opts LoadOptions) (*Config, error) {
 	if path == "" {
 		path = DefaultPath()
 	}
-	v := newViper(domains)
+	defaults := opts.Defaults
+	if defaults == nil {
+		defaults = knownDefaults
+	}
+	v := newViper(opts.Domains, defaults)
 	v.SetConfigFile(path)
 	if filepath.Ext(path) == "" {
 		v.SetConfigType("toml")
@@ -153,7 +184,7 @@ func LoadWithDomains(path string, domains []string) (*Config, error) {
 
 // Parse reads TOML config content from r via Viper.
 func Parse(r io.Reader) (*Config, error) {
-	v := newViper(knownDomains)
+	v := newViper(knownDomains, knownDefaults)
 	v.SetConfigType("toml")
 	if err := v.ReadConfig(r); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)

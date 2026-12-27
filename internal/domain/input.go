@@ -10,6 +10,7 @@ type InputDevice struct {
 
 // KeyboardState describes active keyboard layout settings.
 type KeyboardState struct {
+	Backend string `json:"backend,omitempty"`
 	Rules   string `json:"rules,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Layout  string `json:"layout,omitempty"`

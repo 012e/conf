@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"fmt"
 	"strings"
 
 	"conf/internal/domain"
@@ -47,16 +46,18 @@ func (b *dunstBackend) Status() (domain.NotifyStatus, error) {
 }
 
 func (b *dunstBackend) SetPaused(mode string) (bool, error) {
+	parsed, err := domain.ParseSwitchModeWith(mode, "pause", []string{"pause", "paused"}, []string{"resume", "unpause"})
+	if err != nil {
+		return false, err
+	}
 	var cmd string
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "on", "true", "pause", "paused":
+	switch parsed {
+	case domain.SwitchOn:
 		cmd = "true"
-	case "off", "false", "resume", "unpause":
+	case domain.SwitchOff:
 		cmd = "false"
-	case "", "toggle":
-		cmd = "toggle"
 	default:
-		return false, fmt.Errorf("invalid pause mode %q (expected on, off, or toggle)", mode)
+		cmd = "toggle"
 	}
 	if _, err := b.r.Run("dunstctl", "set-paused", cmd); err != nil {
 		return false, err

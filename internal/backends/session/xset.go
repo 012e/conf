@@ -1,7 +1,6 @@
 package session
 
 import (
-	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -90,36 +89,38 @@ func ParseDPMS(out string) domain.SessionState {
 }
 
 func (b *xsetBackend) Status() (domain.SessionState, error) {
-	if ok, _ := execx.HasCommand(b.r, "xset"); !ok {
-		return domain.SessionState{}, fmt.Errorf("xset not found in PATH")
-	}
 	out, err := b.r.Run("xset", "q")
 	if err != nil {
 		return domain.SessionState{}, err
 	}
-	return ParseDPMS(out), nil
+	st := ParseDPMS(out)
+	st.Backend = "xset"
+	return st, nil
 }
 
 // SetSleep enables or disables DPMS directly (`xset +dpms` / `xset -dpms`).
 func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
-	cur, err := b.Status()
+	parsed, err := domain.ParseSwitchMode(mode, "dpms")
 	if err != nil {
-		return cur, err
+		return domain.SessionState{}, err
 	}
 	var arg string
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "on", "enable", "enabled":
+	var cur domain.SessionState
+	switch parsed {
+	case domain.SwitchOn:
 		arg = "+dpms"
-	case "off", "disable", "disabled":
+	case domain.SwitchOff:
 		arg = "-dpms"
-	case "", "toggle":
+	case domain.SwitchToggle:
+		cur, err = b.Status()
+		if err != nil {
+			return cur, err
+		}
 		if cur.Enabled {
 			arg = "-dpms"
 		} else {
 			arg = "+dpms"
 		}
-	default:
-		return cur, fmt.Errorf("invalid dpms mode %q (expected on, off, or toggle)", mode)
 	}
 	if _, err := b.r.Run("xset", arg); err != nil {
 		return cur, err
@@ -129,24 +130,27 @@ func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
 
 // SetScreenSaver enables or disables the X11 screen saver (`xset s on` / `xset s off`).
 func (b *xsetBackend) SetScreenSaver(mode string) (domain.SessionState, error) {
-	cur, err := b.Status()
+	parsed, err := domain.ParseSwitchMode(mode, "screensaver")
 	if err != nil {
-		return cur, err
+		return domain.SessionState{}, err
 	}
 	var arg string
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "on", "enable", "enabled":
+	var cur domain.SessionState
+	switch parsed {
+	case domain.SwitchOn:
 		arg = "on"
-	case "off", "disable", "disabled":
+	case domain.SwitchOff:
 		arg = "off"
-	case "", "toggle":
+	case domain.SwitchToggle:
+		cur, err = b.Status()
+		if err != nil {
+			return cur, err
+		}
 		if cur.ScreenSaver {
 			arg = "off"
 		} else {
 			arg = "on"
 		}
-	default:
-		return cur, fmt.Errorf("invalid screensaver mode %q (expected on, off, or toggle)", mode)
 	}
 	if _, err := b.r.Run("xset", "s", arg); err != nil {
 		return cur, err

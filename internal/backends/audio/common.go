@@ -109,14 +109,16 @@ func MatchDevice(devices []domain.AudioDevice, query string) (domain.AudioDevice
 
 // NormalizeMuteMode normalizes mute mode input to "0", "1", or "toggle".
 func NormalizeMuteMode(mode string) (string, error) {
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "", "toggle":
-		return "toggle", nil
-	case "on", "mute", "muted", "1", "true":
+	parsed, err := domain.ParseSwitchModeWith(mode, "mute", []string{"mute", "muted"}, []string{"unmute", "unmuted"})
+	if err != nil {
+		return "", err
+	}
+	switch parsed {
+	case domain.SwitchOn:
 		return "1", nil
-	case "off", "unmute", "unmuted", "0", "false":
+	case domain.SwitchOff:
 		return "0", nil
 	default:
-		return "", fmt.Errorf("invalid mute mode %q (expected on, off, or toggle)", mode)
+		return "toggle", nil
 	}
 }

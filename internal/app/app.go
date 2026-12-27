@@ -35,6 +35,8 @@ import (
 // Version is the CLI version string.
 const Version = "0.2.0"
 
+const skipConfigAnnotation = "conf/skip-config"
+
 // App wires domain registries, Viper config, Lipgloss palette, IO streams, and CLI groups.
 type App struct {
 	*cli.Env
@@ -73,7 +75,9 @@ func (a *App) registerBackends() {
 	displayReg.Register(display.XrandrFactory(a.Runner))
 
 	backlightReg := registry.New[domain.Backlight]("backlight")
-	backlightReg.Register(backlight.SysfsFactory(a.Config.GetDefault("backlight", "")))
+	backlightReg.Register(backlight.SysfsFactoryFunc(func() string {
+		return a.Config.GetDefault("backlight", "")
+	}))
 
 	sessionReg := registry.New[domain.Session]("session")
 	sessionReg.Register(session.XsetFactory(a.Runner))
@@ -109,12 +113,19 @@ func (a *App) registerBackends() {
 }
 
 func skipConfigLoad(cmd *cobra.Command) bool {
-	switch cmd.CommandPath() {
-	case "conf version", "conf config", "conf config path", "conf config init":
-		return true
-	default:
+	if cmd == nil {
 		return false
 	}
+	if cmd.Annotations[skipConfigAnnotation] == "true" {
+		return true
+	}
+	root := cmd.Root()
+	for c := cmd; c != nil && c != root; c = c.Parent() {
+		if c.Parent() == root && (c.Name() == "help" || c.Name() == "completion") {
+			return true
+		}
+	}
+	return false
 }
 
 // Run builds the Cobra command tree and executes it.
@@ -146,6 +157,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 // NewRootCmd constructs the root Cobra command for conf.
 func (a *App) NewRootCmd() *cobra.Command {
+	if a.ConfigPath == "" {
+		a.ConfigPath = config.DefaultPath()
+	}
+	if a.ColorMode == "" {
+		a.ColorMode = "auto"
+	}
+
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
@@ -170,16 +188,15 @@ func (a *App) NewRootCmd() *cobra.Command {
 				return err
 			}
 			a.Config = cfg
-			a.registerBackends()
 			return nil
 		},
 	}
 
 	pf := root.PersistentFlags()
-	pf.BoolVar(&a.JSONOutput, "json", false, "Output JSON (useful for scripts)")
-	pf.StringVar(&a.ColorMode, "color", "auto", "Color output mode (auto|always|never)")
-	pf.BoolVar(&a.NoColor, "no-color", false, "Disable colors")
-	pf.StringVar(&a.ConfigPath, "config", config.DefaultPath(), "Config file path (TOML/YAML/JSON)")
+	pf.BoolVar(&a.JSONOutput, "json", a.JSONOutput, "Output JSON (useful for scripts)")
+	pf.StringVar(&a.ColorMode, "color", a.ColorMode, "Color output mode (auto|always|never)")
+	pf.BoolVar(&a.NoColor, "no-color", a.NoColor, "Disable colors")
+	pf.StringVar(&a.ConfigPath, "config", a.ConfigPath, "Config file path (TOML/YAML/JSON)")
 
 	root.AddCommand(
 		a.newDoctorCmd(),
