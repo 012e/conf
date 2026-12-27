@@ -1,4 +1,4 @@
-package display
+package session
 
 import (
 	"fmt"
@@ -17,19 +17,19 @@ var (
 	reSSTimeout = regexp.MustCompile(`timeout:\s*(\d+)`)
 )
 
-var _ domain.DPMS = (*xsetDPMSBackend)(nil)
+var _ domain.Session = (*xsetBackend)(nil)
 
-// XsetDPMSFactory returns the registry factory for X11 DPMS and screensaver control via xset.
-func XsetDPMSFactory(r execx.Runner) registry.Factory[domain.DPMS] {
-	return XsetDPMSFactoryWithEnv(r, os.Getenv)
+// XsetFactory returns the registry factory for X11 screen sleep (DPMS) and screensaver control via xset.
+func XsetFactory(r execx.Runner) registry.Factory[domain.Session] {
+	return XsetFactoryWithEnv(r, os.Getenv)
 }
 
-// XsetDPMSFactoryWithEnv returns the xset DPMS factory using the provided environment lookup.
-func XsetDPMSFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.DPMS] {
+// XsetFactoryWithEnv returns the xset session factory using the provided environment lookup.
+func XsetFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Session] {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	return registry.Factory[domain.DPMS]{
+	return registry.Factory[domain.Session]{
 		Name:     "xset",
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
@@ -44,19 +44,19 @@ func XsetDPMSFactoryWithEnv(r execx.Runner, getenv func(string) string) registry
 			}
 			return registry.OK("X11 session with xset")
 		},
-		New: func() (domain.DPMS, error) {
-			return &xsetDPMSBackend{r: r}, nil
+		New: func() (domain.Session, error) {
+			return &xsetBackend{r: r}, nil
 		},
 	}
 }
 
-type xsetDPMSBackend struct {
+type xsetBackend struct {
 	r execx.Runner
 }
 
 // ParseDPMS extracts DPMS and screensaver state from `xset q`.
-func ParseDPMS(out string) domain.DPMSState {
-	var st domain.DPMSState
+func ParseDPMS(out string) domain.SessionState {
+	var st domain.SessionState
 	inSS := false
 	inDPMS := false
 
@@ -89,20 +89,20 @@ func ParseDPMS(out string) domain.DPMSState {
 	return st
 }
 
-func (b *xsetDPMSBackend) GetDPMS() (domain.DPMSState, error) {
+func (b *xsetBackend) Status() (domain.SessionState, error) {
 	if ok, _ := execx.HasCommand(b.r, "xset"); !ok {
-		return domain.DPMSState{}, fmt.Errorf("xset not found in PATH")
+		return domain.SessionState{}, fmt.Errorf("xset not found in PATH")
 	}
 	out, err := b.r.Run("xset", "q")
 	if err != nil {
-		return domain.DPMSState{}, err
+		return domain.SessionState{}, err
 	}
 	return ParseDPMS(out), nil
 }
 
-// SetDPMS enables or disables DPMS directly (`xset +dpms` / `xset -dpms`).
-func (b *xsetDPMSBackend) SetDPMS(mode string) (domain.DPMSState, error) {
-	cur, err := b.GetDPMS()
+// SetSleep enables or disables DPMS directly (`xset +dpms` / `xset -dpms`).
+func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
+	cur, err := b.Status()
 	if err != nil {
 		return cur, err
 	}
@@ -124,12 +124,12 @@ func (b *xsetDPMSBackend) SetDPMS(mode string) (domain.DPMSState, error) {
 	if _, err := b.r.Run("xset", arg); err != nil {
 		return cur, err
 	}
-	return b.GetDPMS()
+	return b.Status()
 }
 
 // SetScreenSaver enables or disables the X11 screen saver (`xset s on` / `xset s off`).
-func (b *xsetDPMSBackend) SetScreenSaver(mode string) (domain.DPMSState, error) {
-	cur, err := b.GetDPMS()
+func (b *xsetBackend) SetScreenSaver(mode string) (domain.SessionState, error) {
+	cur, err := b.Status()
 	if err != nil {
 		return cur, err
 	}
@@ -151,5 +151,5 @@ func (b *xsetDPMSBackend) SetScreenSaver(mode string) (domain.DPMSState, error) 
 	if _, err := b.r.Run("xset", "s", arg); err != nil {
 		return cur, err
 	}
-	return b.GetDPMS()
+	return b.Status()
 }

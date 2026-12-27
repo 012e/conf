@@ -469,9 +469,6 @@ eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis)
 	if err != nil {
 		t.Fatalf("Status failed: %v", err)
 	}
-	if st.DPMS != nil || st.Brightness != nil {
-		t.Fatalf("expected nil DPMS and Brightness from xrandrBackend.Status, got dpms=%+v brightness=%+v", st.DPMS, st.Brightness)
-	}
 	if len(st.Warnings) != 1 || !strings.Contains(st.Warnings[0], "verbose failed") {
 		t.Fatalf("expected verbose failure warning, got %+v", st.Warnings)
 	}

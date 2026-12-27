@@ -1,4 +1,4 @@
-package bt
+package bluetooth
 
 import (
 	"fmt"

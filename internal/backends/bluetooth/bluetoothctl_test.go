@@ -1,11 +1,11 @@
-package bt_test
+package bluetooth_test
 
 import (
 	"errors"
 	"strings"
 	"testing"
 
-	"conf/internal/backends/bt"
+	"conf/internal/backends/bluetooth"
 )
 
 type fakeRunner struct {
@@ -33,13 +33,13 @@ func showOutput(powered string) string {
 
 func TestBluetoothctlProbe(t *testing.T) {
 	t.Run("missing binary", func(t *testing.T) {
-		if res := bt.BluetoothctlFactory(&fakeRunner{}).Probe(); res.OK {
+		if res := bluetooth.BluetoothctlFactory(&fakeRunner{}).Probe(); res.OK {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
 
 	t.Run("controller unavailable", func(t *testing.T) {
-		f := bt.BluetoothctlFactory(&fakeRunner{
+		f := bluetooth.BluetoothctlFactory(&fakeRunner{
 			bins: map[string]bool{"bluetoothctl": true},
 			runFn: func(name string, args ...string) (string, error) {
 				return "", errors.New("no default controller")
@@ -51,7 +51,7 @@ func TestBluetoothctlProbe(t *testing.T) {
 	})
 
 	t.Run("available", func(t *testing.T) {
-		f := bt.BluetoothctlFactory(&fakeRunner{
+		f := bluetooth.BluetoothctlFactory(&fakeRunner{
 			bins: map[string]bool{"bluetoothctl": true},
 			runFn: func(name string, args ...string) (string, error) {
 				return showOutput("yes"), nil
@@ -70,7 +70,7 @@ func TestBluetoothctlStatus(t *testing.T) {
 			return showOutput("yes"), nil
 		},
 	}
-	b, err := bt.BluetoothctlFactory(r).New()
+	b, err := bluetooth.BluetoothctlFactory(r).New()
 	if err != nil {
 		t.Fatalf("New(): %v", err)
 	}
@@ -88,7 +88,7 @@ func TestBluetoothctlStatus(t *testing.T) {
 			return "", errors.New("show failed")
 		},
 	}
-	bErr, _ := bt.BluetoothctlFactory(rErr).New()
+	bErr, _ := bluetooth.BluetoothctlFactory(rErr).New()
 	if _, err := bErr.Status(); err == nil {
 		t.Fatalf("expected error from Status()")
 	}
@@ -130,7 +130,7 @@ func TestBluetoothctlSetPower(t *testing.T) {
 					return "", errors.New("unexpected")
 				},
 			}
-			b, err := bt.BluetoothctlFactory(r).New()
+			b, err := bluetooth.BluetoothctlFactory(r).New()
 			if err != nil {
 				t.Fatalf("New(): %v", err)
 			}

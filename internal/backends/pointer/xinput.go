@@ -1,4 +1,4 @@
-package input
+package pointer
 
 import (
 	"fmt"
@@ -16,17 +16,17 @@ var (
 	reXinputProp = regexp.MustCompile(`^(.+?)\s+\((\d+)\):\s*(.*)$`)
 )
 
-// XinputFactory returns the registry factory for X11 input device control (xinput).
-func XinputFactory(r execx.Runner) registry.Factory[domain.Input] {
+// XinputFactory returns the registry factory for X11 pointer device control (xinput).
+func XinputFactory(r execx.Runner) registry.Factory[domain.Pointer] {
 	return XinputFactoryWithEnv(r, os.Getenv)
 }
 
-// XinputFactoryWithEnv returns the registry factory for X11 input device control using the given env lookup.
-func XinputFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Input] {
+// XinputFactoryWithEnv returns the registry factory for X11 pointer device control using the given env lookup.
+func XinputFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Pointer] {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	return registry.Factory[domain.Input]{
+	return registry.Factory[domain.Pointer]{
 		Name:     "xinput",
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
@@ -38,7 +38,7 @@ func XinputFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.F
 			}
 			return registry.OK("X11 session with xinput")
 		},
-		New: func() (domain.Input, error) {
+		New: func() (domain.Pointer, error) {
 			return &xinputBackend{r: r}, nil
 		},
 	}
@@ -48,7 +48,7 @@ type xinputBackend struct {
 	r execx.Runner
 }
 
-var _ domain.Input = (*xinputBackend)(nil)
+var _ domain.Pointer = (*xinputBackend)(nil)
 
 // ParseXinputList parses `xinput list` output into InputDevice entries with stable names.
 func ParseXinputList(out string) []domain.InputDevice {

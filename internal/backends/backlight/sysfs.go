@@ -1,4 +1,4 @@
-package display
+package backlight
 
 import (
 	"fmt"
@@ -14,16 +14,16 @@ import (
 
 const defaultBacklightBase = "/sys/class/backlight"
 
-var _ domain.Backlight = (*sysfsBacklightBackend)(nil)
+var _ domain.Backlight = (*sysfsBackend)(nil)
 
-// SysfsBacklightFactory returns the registry factory for Linux sysfs backlight control.
-func SysfsBacklightFactory(defaultDevice string) registry.Factory[domain.Backlight] {
-	return SysfsBacklightFactoryWithBase(defaultBacklightBase, defaultDevice)
+// SysfsFactory returns the registry factory for Linux sysfs backlight control.
+func SysfsFactory(defaultDevice string) registry.Factory[domain.Backlight] {
+	return SysfsFactoryWithBase(defaultBacklightBase, defaultDevice)
 }
 
-// SysfsBacklightFactoryWithBase returns the sysfs backlight factory reading from baseDir.
+// SysfsFactoryWithBase returns the sysfs backlight factory reading from baseDir.
 // It has no dependency on DISPLAY or xrandr so it works under X11, Wayland, and TTY sessions.
-func SysfsBacklightFactoryWithBase(baseDir, defaultDevice string) registry.Factory[domain.Backlight] {
+func SysfsFactoryWithBase(baseDir, defaultDevice string) registry.Factory[domain.Backlight] {
 	if baseDir == "" {
 		baseDir = defaultBacklightBase
 	}
@@ -38,7 +38,7 @@ func SysfsBacklightFactoryWithBase(baseDir, defaultDevice string) registry.Facto
 			return registry.OK(fmt.Sprintf("sysfs backlight device %s", name))
 		},
 		New: func() (domain.Backlight, error) {
-			return &sysfsBacklightBackend{
+			return &sysfsBackend{
 				baseDir:       baseDir,
 				defaultDevice: defaultDevice,
 			}, nil
@@ -46,7 +46,7 @@ func SysfsBacklightFactoryWithBase(baseDir, defaultDevice string) registry.Facto
 	}
 }
 
-type sysfsBacklightBackend struct {
+type sysfsBackend struct {
 	baseDir       string
 	defaultDevice string
 }
@@ -81,7 +81,7 @@ func readSysfsInt(path string) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(string(data)))
 }
 
-func (b *sysfsBacklightBackend) GetBrightness() (domain.BrightnessState, error) {
+func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
 	dir, name, err := resolveBacklightDir(b.baseDir, b.defaultDevice)
 	if err != nil {
 		return domain.BrightnessState{}, err
@@ -143,7 +143,7 @@ func ComputeBrightness(spec string, cur, max int) (int, error) {
 	return raw, nil
 }
 
-func (b *sysfsBacklightBackend) SetBrightness(spec string) (domain.BrightnessState, error) {
+func (b *sysfsBackend) SetBrightness(spec string) (domain.BrightnessState, error) {
 	st, err := b.GetBrightness()
 	if err != nil {
 		return st, err

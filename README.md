@@ -4,58 +4,68 @@ Centralized desktop configuration CLI in Go with extensible **Factory + Registry
 
 ## Architecture
 
+- **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `net`, `bluetooth`, `notify`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `net.go`, `bluetooth.go`, `notify.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `net`, `bluetooth`, `notify`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
-- Resolution order: `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
-- Built with standard Go CLI libraries:
+- Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
+- Built with:
   - [`spf13/cobra`](https://github.com/spf13/cobra) — command tree, flags, help, and shell completion (`conf completion bash|zsh|fish`).
   - [`spf13/viper`](https://github.com/spf13/viper) — TOML/YAML/JSON config loading and `CONF_*` environment variable overrides.
   - [`charmbracelet/lipgloss`](https://github.com/charmbracelet/lipgloss) + [`muesli/termenv`](https://github.com/muesli/termenv) — TTY-aware color profiles (`truecolor`, `ansi256`, `ansi16`, plain text).
-- Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
 
 ## Usage
 
 ```sh
 conf doctor                          # check which system tools conf detected
+conf doctor --backend audio=pactl    # inspect with a specific domain backend override
 conf config init                     # create ~/.config/conf/config.toml template
 
 conf audio status                    # current volume, mute, output device
-conf audio volume get                # read volume (alias: vol)
+conf audio volume get                # read volume
 conf audio volume set +5%            # adjust volume
 conf audio mute toggle               # get/on/off/toggle mute
-conf audio output list               # list speakers and headphones (alias: sink)
+conf audio output list               # list speakers and headphones
 conf audio output get                # show default speaker/headphone output
 conf audio output set headset        # switch speaker/headphone output
-conf audio input list                # list microphones (alias: source)
+conf audio input list                # list microphones
 conf audio input get                 # show default microphone input
 conf audio input set mic             # switch microphone input
 
-conf display status                  # monitors, profile, screen sleep, brightness
-conf display monitor list            # list monitors (alias: output)
+conf display status                  # connected monitors and active profile
+conf display monitor list            # list monitors
 conf display profile list            # list saved monitor profiles
 conf display profile apply desk      # apply a saved monitor profile
-conf display sleep toggle            # get/on/off/toggle screen sleep (alias: dpms)
-conf display screensaver toggle      # get/on/off/toggle screensaver
+conf display profile auto            # apply the matching monitor profile
+conf display profile save desk       # save the current monitor layout
+conf display profile remove desk     # remove a saved monitor profile
 conf display brightness get          # read screen brightness
 conf display brightness set +10%     # adjust screen brightness
 
-conf input device list               # list input devices
-conf input device get touchpad "Tapping Enabled"
-conf input device set touchpad "Tapping Enabled" on
-conf input device toggle touchpad "Tapping Enabled"
-conf input touchpad toggle           # get/on/off/toggle touchpad
-conf input keyboard status           # active layout, variant, and options (alias: get)
+conf session status                  # screen sleep and screensaver state
+conf session sleep toggle            # get/on/off/toggle screen sleep
+conf session screensaver toggle      # get/on/off/toggle screensaver
+
+conf input pointer list              # list pointer devices
+conf input pointer touchpad toggle   # get/on/off/toggle touchpad
+conf input pointer prop get touchpad "Tapping Enabled"
+conf input pointer prop set touchpad "Tapping Enabled" on
+conf input pointer prop toggle touchpad "Tapping Enabled"
+conf input keyboard status           # active layout, variant, and options
 conf input keyboard layout set us    # set keyboard layout (or `get` to read)
 conf input keyboard options set ctrl:nocaps
 
 conf power status                    # active and available power profiles
 conf power profile list              # list available power profiles
 conf power profile get               # active power profile (or `set <name>`)
-conf net status                      # active network connections (alias: network)
-conf bluetooth power toggle          # get/on/off/toggle Bluetooth (alias: bt)
-conf notify pause toggle             # get/on/off/toggle pause (aliases: paused, dnd)
+conf net status                      # active network connections
+conf bluetooth power toggle          # get/on/off/toggle Bluetooth
+conf notify pause toggle             # get/on/off/toggle notification pause
+conf notify close                    # close all active notifications
 ```
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` to force a specific backend (e.g. `conf --backend pactl audio status`).
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl status`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`).
 
 ## Color output
 
