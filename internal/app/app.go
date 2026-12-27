@@ -32,8 +32,8 @@ import (
 	"conf/internal/term"
 )
 
-// Version is the CLI version string.
-const Version = "0.2.0"
+// Version is the CLI version string (overridden via -ldflags in release builds).
+var Version = "0.2.0"
 
 const skipConfigAnnotation = "conf/skip-config"
 
