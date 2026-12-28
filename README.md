@@ -42,7 +42,9 @@ conf display profile auto            # apply the matching monitor profile
 conf display profile save desk       # save the current monitor layout
 conf display profile remove desk     # remove a saved monitor profile
 conf display brightness get          # read screen brightness
-conf display brightness set +10%     # adjust screen brightness
+conf display brightness set 50%      # set screen brightness
+conf display brightness up 10%       # increase screen brightness
+conf display brightness down 10%     # decrease screen brightness
 
 conf session sleep toggle            # get/on/off/toggle screen sleep
 conf session screensaver toggle      # get/on/off/toggle screensaver

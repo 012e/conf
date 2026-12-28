@@ -222,4 +222,22 @@ func TestDisplayProfileAutoNoMatchFallbackAndBrightnessDefaults(t *testing.T) {
 	blEnv := append(append([]envOption(nil), env...), withEnv("CONF_DEFAULTS_BACKLIGHT", "nonexistent_bl"))
 	blRes := runConf(t, []string{"--json", "display", "brightness", "get"}, blEnv...)
 	assertCleanJSONError(t, blRes, 1, "nonexistent_bl")
+
+	// Brightness argument validation rejects relative set and invalid steps cleanly before backend detection.
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"--json", "display", "brightness", "set", "+10%"}, 1, "relative adjustments are not supported"},
+		{[]string{"--json", "display", "brightness", "set", "-10%"}, 2, "unknown shorthand flag"},
+		{[]string{"--json", "display", "brightness", "set", "--", "-10%"}, 1, "relative adjustments are not supported"},
+		{[]string{"--json", "display", "brightness", "set", "0%"}, 1, "below min 1%"},
+		{[]string{"--json", "display", "brightness", "up", "+10%"}, 1, "unsigned percentage"},
+		{[]string{"--json", "display", "brightness", "down", "-10%"}, 2, "unknown shorthand flag"},
+		{[]string{"--json", "display", "brightness", "up", "0"}, 1, "greater than 0"},
+	} {
+		r := runConf(t, tc.args, env...)
+		assertCleanJSONError(t, r, tc.code, tc.want)
+	}
 }

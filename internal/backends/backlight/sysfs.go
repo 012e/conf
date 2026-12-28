@@ -125,61 +125,87 @@ func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
 	return st, err
 }
 
-// ComputeBrightness computes the target raw brightness from a spec like "60%", "+10%", or "-10%".
-// The target percentage is clamped to 1-100% (and the raw value to [1, max]) to avoid turning off the backlight.
-func ComputeBrightness(spec string, cur, max int) (int, error) {
-	s := strings.TrimSpace(spec)
-	if s == "" || max <= 0 {
-		return 0, fmt.Errorf("invalid brightness spec %q", spec)
+func validateBrightnessPercent(percent int) error {
+	if percent < domain.MinBrightnessPercent {
+		return fmt.Errorf("brightness %d%% is below min %d%%", percent, domain.MinBrightnessPercent)
 	}
-	relative := false
-	sign := 1
-	if strings.HasPrefix(s, "+") {
-		relative = true
-		s = s[1:]
-	} else if strings.HasPrefix(s, "-") {
-		relative = true
-		sign = -1
-		s = s[1:]
+	if percent > domain.MaxBrightnessPercent {
+		return fmt.Errorf("brightness %d%% exceeds max %d%%", percent, domain.MaxBrightnessPercent)
 	}
-	s = strings.TrimSuffix(strings.TrimSpace(s), "%")
-	pct, err := strconv.ParseFloat(s, 64)
-	if err != nil || pct < 0 {
-		return 0, fmt.Errorf("invalid brightness spec %q", spec)
-	}
-	curPct := float64(cur) * 100 / float64(max)
-	targetPct := pct
-	if relative {
-		targetPct = curPct + float64(sign)*pct
-	}
-	if targetPct < 1 {
-		targetPct = 1
-	}
-	if targetPct > 100 {
-		targetPct = 100
-	}
-	raw := int(math.Round(targetPct * float64(max) / 100))
-	if raw < 1 {
-		raw = 1
-	}
-	if raw > max {
-		raw = max
-	}
-	return raw, nil
+	return nil
 }
 
-func (b *sysfsBackend) SetBrightness(spec string) (domain.BrightnessState, error) {
+func clampRawBrightness(pct float64, max int) int {
+	raw := int(math.Round(pct * float64(max) / 100))
+	if raw < 1 {
+		return 1
+	}
+	if raw > max {
+		return max
+	}
+	return raw
+}
+
+// ComputeAbsoluteBrightness computes the target raw brightness for an absolute percentage (1-100).
+// The raw value is clamped to [1, max] to avoid turning off the backlight.
+func ComputeAbsoluteBrightness(percent, max int) (int, error) {
+	if err := validateBrightnessPercent(percent); err != nil {
+		return 0, err
+	}
+	if max <= 0 {
+		return 0, fmt.Errorf("invalid max brightness %d", max)
+	}
+	return clampRawBrightness(float64(percent), max), nil
+}
+
+// ComputeAdjustedBrightness computes the target raw brightness by applying a relative percentage delta.
+// The target percentage is clamped to [1, 100] (and the raw value to [1, max]).
+func ComputeAdjustedBrightness(delta, cur, max int) (int, error) {
+	if max <= 0 {
+		return 0, fmt.Errorf("invalid max brightness %d", max)
+	}
+	curPct := float64(cur) * 100 / float64(max)
+	targetPct := curPct + float64(delta)
+	if targetPct < domain.MinBrightnessPercent {
+		targetPct = domain.MinBrightnessPercent
+	}
+	if targetPct > domain.MaxBrightnessPercent {
+		targetPct = domain.MaxBrightnessPercent
+	}
+	return clampRawBrightness(targetPct, max), nil
+}
+
+func (b *sysfsBackend) writeBrightness(dir string, target int) (domain.BrightnessState, error) {
+	path := filepath.Join(dir, "brightness")
+	if err := os.WriteFile(path, []byte(strconv.Itoa(target)), 0o644); err != nil {
+		return domain.BrightnessState{}, fmt.Errorf("cannot write %s (%w); use the logind backend (requires systemd-logind + busctl), add a udev rule, or grant write permissions for backlight control", path, err)
+	}
+	return b.GetBrightness()
+}
+
+func (b *sysfsBackend) SetBrightness(percent int) (domain.BrightnessState, error) {
+	if err := validateBrightnessPercent(percent); err != nil {
+		return domain.BrightnessState{}, err
+	}
 	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
 	if err != nil {
 		return st, err
 	}
-	target, err := ComputeBrightness(spec, st.Raw, st.Max)
+	target, err := ComputeAbsoluteBrightness(percent, st.Max)
 	if err != nil {
 		return st, err
 	}
-	path := filepath.Join(dir, "brightness")
-	if err := os.WriteFile(path, []byte(strconv.Itoa(target)), 0o644); err != nil {
-		return st, fmt.Errorf("cannot write %s (%w); use the logind backend (requires systemd-logind + busctl), add a udev rule, or grant write permissions for backlight control", path, err)
+	return b.writeBrightness(dir, target)
+}
+
+func (b *sysfsBackend) AdjustBrightness(delta int) (domain.BrightnessState, error) {
+	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
+	if err != nil {
+		return st, err
 	}
-	return b.GetBrightness()
+	target, err := ComputeAdjustedBrightness(delta, st.Raw, st.Max)
+	if err != nil {
+		return st, err
+	}
+	return b.writeBrightness(dir, target)
 }

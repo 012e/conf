@@ -187,7 +187,7 @@ func TestLogindGetAndSetBrightness(t *testing.T) {
 		t.Fatalf("unexpected initial state: %+v", st)
 	}
 
-	st, err = b.SetBrightness("90")
+	st, err = b.SetBrightness(90)
 	if err != nil {
 		t.Fatalf("SetBrightness(90): %v", err)
 	}
@@ -206,25 +206,54 @@ func TestLogindGetAndSetBrightness(t *testing.T) {
 		t.Fatalf("busctl call = %v, want %v", lastCall, wantCall)
 	}
 
-	st, err = b.SetBrightness("+10%")
+	st, err = b.AdjustBrightness(10)
 	if err != nil {
-		t.Fatalf("SetBrightness(+10%%): %v", err)
+		t.Fatalf("AdjustBrightness(10): %v", err)
 	}
 	if st.Raw != 1000 || st.Percent != 100 {
 		t.Fatalf("unexpected state after +10%%: %+v", st)
 	}
 
-	st, err = b.SetBrightness("-10%")
+	st, err = b.AdjustBrightness(-10)
 	if err != nil {
-		t.Fatalf("SetBrightness(-10%%): %v", err)
+		t.Fatalf("AdjustBrightness(-10): %v", err)
 	}
 	if st.Raw != 900 || st.Percent != 90 {
 		t.Fatalf("unexpected state after -10%%: %+v", st)
 	}
 
+	st, err = b.AdjustBrightness(50)
+	if err != nil {
+		t.Fatalf("AdjustBrightness(50): %v", err)
+	}
+	if st.Raw != 1000 || st.Percent != 100 {
+		t.Fatalf("expected clamped 100%%, got %+v", st)
+	}
+
+	st, err = b.AdjustBrightness(-200)
+	if err != nil {
+		t.Fatalf("AdjustBrightness(-200): %v", err)
+	}
+	if st.Raw != 10 || st.Percent != 1 {
+		t.Fatalf("expected clamped 1%%, got %+v", st)
+	}
+
+	callsBefore := len(r.calls)
+	for _, badPct := range []int{0, 101} {
+		if _, err := b.SetBrightness(badPct); err == nil {
+			t.Fatalf("SetBrightness(%d) expected error, got nil", badPct)
+		}
+	}
+	if len(r.calls) != callsBefore {
+		t.Fatalf("invalid SetBrightness invoked busctl: %v", r.calls[callsBefore:])
+	}
+
 	r.callErr = errors.New("access denied")
-	if _, err := b.SetBrightness("50"); err == nil || !strings.Contains(err.Error(), "systemd-logind SetBrightness failed") {
+	if _, err := b.SetBrightness(50); err == nil || !strings.Contains(err.Error(), "systemd-logind SetBrightness failed") {
 		t.Fatalf("expected wrapped SetBrightness error, got %v", err)
+	}
+	if _, err := b.AdjustBrightness(10); err == nil || !strings.Contains(err.Error(), "systemd-logind SetBrightness failed") {
+		t.Fatalf("expected wrapped AdjustBrightness error, got %v", err)
 	}
 }
 

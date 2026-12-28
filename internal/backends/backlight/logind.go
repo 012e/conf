@@ -134,20 +134,39 @@ func (b *logindBackend) GetBrightness() (domain.BrightnessState, error) {
 	return st, err
 }
 
-func (b *logindBackend) SetBrightness(spec string) (domain.BrightnessState, error) {
+func (b *logindBackend) callSetBrightness(device string, target int) (domain.BrightnessState, error) {
+	if _, err := b.r.Run(
+		"busctl", "call", logindService, logindSession, logindInterface,
+		"SetBrightness", "ssu", "backlight", device, strconv.Itoa(target),
+	); err != nil {
+		return domain.BrightnessState{}, fmt.Errorf("systemd-logind SetBrightness failed: %w", err)
+	}
+	return b.GetBrightness()
+}
+
+func (b *logindBackend) SetBrightness(percent int) (domain.BrightnessState, error) {
+	if err := validateBrightnessPercent(percent); err != nil {
+		return domain.BrightnessState{}, err
+	}
 	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
 	if err != nil {
 		return st, err
 	}
-	target, err := ComputeBrightness(spec, st.Raw, st.Max)
+	target, err := ComputeAbsoluteBrightness(percent, st.Max)
 	if err != nil {
 		return st, err
 	}
-	if _, err := b.r.Run(
-		"busctl", "call", logindService, logindSession, logindInterface,
-		"SetBrightness", "ssu", "backlight", st.Device, strconv.Itoa(target),
-	); err != nil {
-		return st, fmt.Errorf("systemd-logind SetBrightness failed: %w", err)
+	return b.callSetBrightness(st.Device, target)
+}
+
+func (b *logindBackend) AdjustBrightness(delta int) (domain.BrightnessState, error) {
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
+	if err != nil {
+		return st, err
 	}
-	return b.GetBrightness()
+	target, err := ComputeAdjustedBrightness(delta, st.Raw, st.Max)
+	if err != nil {
+		return st, err
+	}
+	return b.callSetBrightness(st.Device, target)
 }

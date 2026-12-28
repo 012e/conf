@@ -9,38 +9,76 @@ import (
 	"conf/internal/backends/backlight"
 )
 
-func TestComputeBrightness(t *testing.T) {
-	raw, err := backlight.ComputeBrightness("+10%", 500, 1000)
-	if err != nil || raw != 600 {
-		t.Fatalf("expected 600, got %d err=%v", raw, err)
+func TestComputeAbsoluteBrightness(t *testing.T) {
+	cases := []struct {
+		name    string
+		percent int
+		max     int
+		want    int
+		wantErr bool
+	}{
+		{name: "50%", percent: 50, max: 1000, want: 500},
+		{name: "90%", percent: 90, max: 1000, want: 900},
+		{name: "min 1%", percent: 1, max: 1000, want: 10},
+		{name: "max 100%", percent: 100, max: 1000, want: 1000},
+		{name: "small max clamps raw to 1", percent: 1, max: 10, want: 1},
+		{name: "below min 0%", percent: 0, max: 1000, wantErr: true},
+		{name: "negative", percent: -10, max: 1000, wantErr: true},
+		{name: "above max 101%", percent: 101, max: 1000, wantErr: true},
+		{name: "invalid max 0", percent: 50, max: 0, wantErr: true},
+		{name: "invalid max negative", percent: 50, max: -1, wantErr: true},
 	}
-	raw, err = backlight.ComputeBrightness("-10%", 500, 1000)
-	if err != nil || raw != 400 {
-		t.Fatalf("expected 400, got %d err=%v", raw, err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := backlight.ComputeAbsoluteBrightness(tc.percent, tc.max)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %d", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
 	}
-	raw, err = backlight.ComputeBrightness("50%", 500, 1000)
-	if err != nil || raw != 500 {
-		t.Fatalf("expected 500, got %d err=%v", raw, err)
+}
+
+func TestComputeAdjustedBrightness(t *testing.T) {
+	cases := []struct {
+		name    string
+		delta   int
+		cur     int
+		max     int
+		want    int
+		wantErr bool
+	}{
+		{name: "up 10%", delta: 10, cur: 500, max: 1000, want: 600},
+		{name: "down 10%", delta: -10, cur: 500, max: 1000, want: 400},
+		{name: "clamp at 1%", delta: -80, cur: 500, max: 1000, want: 10},
+		{name: "clamp at 100%", delta: 80, cur: 500, max: 1000, want: 1000},
+		{name: "small max clamps raw to 1", delta: -50, cur: 2, max: 10, want: 1},
+		{name: "invalid max 0", delta: 10, cur: 0, max: 0, wantErr: true},
 	}
-	raw, err = backlight.ComputeBrightness("90", 500, 1000)
-	if err != nil || raw != 900 {
-		t.Fatalf("expected 900, got %d err=%v", raw, err)
-	}
-	raw, err = backlight.ComputeBrightness("+10", 500, 1000)
-	if err != nil || raw != 600 {
-		t.Fatalf("expected 600, got %d err=%v", raw, err)
-	}
-	raw, err = backlight.ComputeBrightness("-10", 500, 1000)
-	if err != nil || raw != 400 {
-		t.Fatalf("expected 400, got %d err=%v", raw, err)
-	}
-	raw, err = backlight.ComputeBrightness("0%", 500, 1000)
-	if err != nil || raw != 10 {
-		t.Fatalf("expected clamped 1%% (10), got %d err=%v", raw, err)
-	}
-	raw, err = backlight.ComputeBrightness("200%", 500, 1000)
-	if err != nil || raw != 1000 {
-		t.Fatalf("expected clamped 100%% (1000), got %d err=%v", raw, err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := backlight.ComputeAdjustedBrightness(tc.delta, tc.cur, tc.max)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %d", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -89,9 +127,17 @@ func TestSysfsFactoryWithBase(t *testing.T) {
 		t.Fatalf("unexpected brightness state: %+v", st)
 	}
 
-	st, err = b.SetBrightness("+20%")
+	st, err = b.SetBrightness(60)
 	if err != nil {
-		t.Fatalf("SetBrightness: %v", err)
+		t.Fatalf("SetBrightness(60): %v", err)
+	}
+	if st.Backend != "sysfs" || st.Raw != 600 || st.Percent != 60 {
+		t.Fatalf("unexpected state after SetBrightness(60): %+v", st)
+	}
+
+	st, err = b.AdjustBrightness(10)
+	if err != nil {
+		t.Fatalf("AdjustBrightness(10): %v", err)
 	}
 	if st.Backend != "sysfs" || st.Raw != 700 || st.Percent != 70 {
 		t.Fatalf("unexpected updated brightness state: %+v", st)
@@ -102,6 +148,43 @@ func TestSysfsFactoryWithBase(t *testing.T) {
 	}
 	if strings.TrimSpace(string(data)) != "700" {
 		t.Fatalf("expected brightness file to contain 700, got %q", string(data))
+	}
+
+	st, err = b.AdjustBrightness(-20)
+	if err != nil {
+		t.Fatalf("AdjustBrightness(-20): %v", err)
+	}
+	if st.Raw != 500 || st.Percent != 50 {
+		t.Fatalf("unexpected state after AdjustBrightness(-20): %+v", st)
+	}
+
+	st, err = b.AdjustBrightness(100)
+	if err != nil {
+		t.Fatalf("AdjustBrightness(100): %v", err)
+	}
+	if st.Raw != 1000 || st.Percent != 100 {
+		t.Fatalf("expected clamped 100%%, got %+v", st)
+	}
+
+	st, err = b.AdjustBrightness(-200)
+	if err != nil {
+		t.Fatalf("AdjustBrightness(-200): %v", err)
+	}
+	if st.Raw != 10 || st.Percent != 1 {
+		t.Fatalf("expected clamped 1%%, got %+v", st)
+	}
+
+	for _, badPct := range []int{0, 101} {
+		if _, err := b.SetBrightness(badPct); err == nil {
+			t.Fatalf("SetBrightness(%d) expected error, got nil", badPct)
+		}
+		data, err := os.ReadFile(filepath.Join(devDir, "brightness"))
+		if err != nil {
+			t.Fatalf("read brightness file: %v", err)
+		}
+		if strings.TrimSpace(string(data)) != "10" {
+			t.Fatalf("invalid SetBrightness(%d) modified sysfs to %q", badPct, string(data))
+		}
 	}
 }
 
