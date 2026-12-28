@@ -21,13 +21,13 @@ var _ domain.Backlight = (*logindBackend)(nil)
 
 // LogindFactory returns the registry factory for systemd-logind backlight control via busctl.
 func LogindFactory(r execx.Runner, defaultDevice string) registry.Factory[domain.Backlight] {
-	return LogindFactoryWithBase(r, defaultBacklightBase, defaultDevice)
+	return LogindFactoryWithBase(r, useDefaultBacklightBase, defaultDevice)
 }
 
 // LogindFactoryFunc returns the registry factory for systemd-logind backlight control via busctl,
 // resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
 func LogindFactoryFunc(r execx.Runner, defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
-	return LogindFactoryWithBaseFunc(r, defaultBacklightBase, defaultDeviceFn)
+	return LogindFactoryWithBaseFunc(r, useDefaultBacklightBase, defaultDeviceFn)
 }
 
 // LogindFactoryWithBase returns the systemd-logind backlight factory reading sysfs state from baseDir.
@@ -41,8 +41,11 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 	if r == nil {
 		r = execx.Default
 	}
-	if baseDir == "" {
-		baseDir = defaultBacklightBase
+	resolveBase := func() string {
+		if baseDir != useDefaultBacklightBase {
+			return baseDir
+		}
+		return resolveDefaultBacklightBase()
 	}
 	resolveDevice := func() string {
 		if defaultDeviceFn == nil {
@@ -57,7 +60,7 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 			if ok, _ := execx.HasCommand(r, "busctl"); !ok {
 				return registry.Fail("busctl not found in PATH")
 			}
-			_, name, err := resolveBacklightDir(baseDir, resolveDevice())
+			_, name, err := resolveBacklightDir(resolveBase(), resolveDevice())
 			if err != nil {
 				return registry.Fail(err.Error())
 			}
@@ -80,7 +83,7 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 		New: func() (domain.Backlight, error) {
 			return &logindBackend{
 				r:             r,
-				baseDir:       baseDir,
+				baseDir:       resolveBase(),
 				defaultDevice: resolveDevice(),
 			}, nil
 		},

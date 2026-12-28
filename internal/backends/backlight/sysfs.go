@@ -12,22 +12,19 @@ import (
 	"conf/internal/registry"
 )
 
-const (
-	sysfsBackendName     = "sysfs"
-	defaultBacklightBase = "/sys/class/backlight"
-)
+const sysfsBackendName = "sysfs"
 
 var _ domain.Backlight = (*sysfsBackend)(nil)
 
 // SysfsFactory returns the registry factory for Linux sysfs backlight control.
 func SysfsFactory(defaultDevice string) registry.Factory[domain.Backlight] {
-	return SysfsFactoryWithBase(defaultBacklightBase, defaultDevice)
+	return SysfsFactoryWithBase(useDefaultBacklightBase, defaultDevice)
 }
 
 // SysfsFactoryFunc returns the registry factory for Linux sysfs backlight control,
 // resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
 func SysfsFactoryFunc(defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
-	return SysfsFactoryWithBaseFunc(defaultBacklightBase, defaultDeviceFn)
+	return SysfsFactoryWithBaseFunc(useDefaultBacklightBase, defaultDeviceFn)
 }
 
 // SysfsFactoryWithBase returns the sysfs backlight factory reading from baseDir.
@@ -40,8 +37,11 @@ func SysfsFactoryWithBase(baseDir, defaultDevice string) registry.Factory[domain
 // resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
 // It has no dependency on DISPLAY or xrandr so it works under X11, Wayland, and TTY sessions.
 func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
-	if baseDir == "" {
-		baseDir = defaultBacklightBase
+	resolveBase := func() string {
+		if baseDir != useDefaultBacklightBase {
+			return baseDir
+		}
+		return resolveDefaultBacklightBase()
 	}
 	resolveDevice := func() string {
 		if defaultDeviceFn == nil {
@@ -53,7 +53,7 @@ func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) reg
 		Name:     sysfsBackendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
-			_, name, err := resolveBacklightDir(baseDir, resolveDevice())
+			_, name, err := resolveBacklightDir(resolveBase(), resolveDevice())
 			if err != nil {
 				return registry.Fail(err.Error())
 			}
@@ -61,7 +61,7 @@ func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) reg
 		},
 		New: func() (domain.Backlight, error) {
 			return &sysfsBackend{
-				baseDir:       baseDir,
+				baseDir:       resolveBase(),
 				defaultDevice: resolveDevice(),
 			}, nil
 		},
@@ -75,7 +75,7 @@ type sysfsBackend struct {
 
 func resolveBacklightDir(baseDir, defaultDevice string) (string, string, error) {
 	if baseDir == "" {
-		baseDir = defaultBacklightBase
+		baseDir = DefaultBacklightBase
 	}
 	if defaultDevice != "" {
 		dir := filepath.Join(baseDir, defaultDevice)

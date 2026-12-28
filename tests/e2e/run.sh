@@ -22,6 +22,7 @@ check_deps() {
     notify-send
     pulseaudio
     pactl
+    amixer
     xdg-mime
     xdg-user-dir
     xdg-user-dirs-update
@@ -37,7 +38,7 @@ check_deps() {
     missing_req+=("data: /usr/share/X11/xkb/rules/evdev.xml or evdev.lst")
   fi
 
-  local pw_cmds=(pipewire wireplumber pw-cli wpctl)
+  local pw_cmds=(pipewire wireplumber pw-cli pw-loopback wpctl)
   for cmd in "${pw_cmds[@]}"; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
       if [[ "${CONF_E2E_STRICT:-0}" == "1" ]]; then
@@ -80,12 +81,16 @@ DUNST_PID=""
 PA_PID=""
 PW_PID=""
 WP_PID=""
+PW_LB_A_PID=""
+PW_LB_B_PID=""
 PA_RUNTIME=""
 PW_RUNTIME=""
 
 cleanup() {
   local rc=$?
   set +e
+  [[ -n "$PW_LB_B_PID" ]] && kill "$PW_LB_B_PID" 2>/dev/null
+  [[ -n "$PW_LB_A_PID" ]] && kill "$PW_LB_A_PID" 2>/dev/null
   [[ -n "$WP_PID" ]] && kill "$WP_PID" 2>/dev/null
   [[ -n "$PW_PID" ]] && kill "$PW_PID" 2>/dev/null
   [[ -n "$PA_PID" ]] && kill "$PA_PID" 2>/dev/null
@@ -157,7 +162,17 @@ wait_for "PulseAudio" /tmp/pulseaudio.log 50 pactl info
 pactl set-default-sink e2e_speakers
 pactl set-default-source e2e_mic_a
 
-# 4. Run full e2e suite (CLI, config, doctor, Xvfb display/session/pointer/keyboard, dunst, pactl).
+# Route real ALSA default ctl/pcm to the live PulseAudio daemon so amixer runs without mocks.
+cat > "${HOME}/.asoundrc" <<'EOF'
+pcm.!default {
+  type pulse
+}
+ctl.!default {
+  type pulse
+}
+EOF
+
+# 4. Run full e2e suite (CLI, config, doctor, Xvfb display/session/pointer/keyboard, dunst, pactl, amixer).
 echo "=== Running e2e suite (CLI, Xvfb, dunst, PulseAudio) ==="
 go test -v -count=1 -tags=e2e ./tests/e2e/...
 
@@ -200,6 +215,18 @@ if command -v pipewire >/dev/null 2>&1 && command -v wireplumber >/dev/null 2>&1
         XDG_RUNTIME_DIR="$PW_RUNTIME" wpctl set-default "$SRC_ID" >/dev/null 2>&1 || true
       fi
       echo "=== Running wpctl e2e against live PipeWire/WirePlumber ==="
+      # Keep both null sinks active so PipeWire's audioadapter applies volume/mute Props immediately.
+      XDG_RUNTIME_DIR="$PW_RUNTIME" pw-loopback \
+        --capture-props='media.class=Stream/Input/Audio node.name=e2e_pw_ka_a_in' \
+        --playback-props='node.name=e2e_pw_ka_a_out target.object=e2e_pw_a' \
+        >/tmp/pw-lb-a.log 2>&1 &
+      PW_LB_A_PID=$!
+      XDG_RUNTIME_DIR="$PW_RUNTIME" pw-loopback \
+        --capture-props='media.class=Stream/Input/Audio node.name=e2e_pw_ka_b_in' \
+        --playback-props='node.name=e2e_pw_ka_b_out target.object=e2e_pw_b' \
+        >/tmp/pw-lb-b.log 2>&1 &
+      PW_LB_B_PID=$!
+      sleep 0.3
       XDG_RUNTIME_DIR="$PW_RUNTIME" go test -v -count=1 -tags=e2e -run TestAudioWpctlIfAvailable ./tests/e2e/...
     else
       echo "note: PipeWire/WirePlumber did not expose @DEFAULT_AUDIO_SINK@ (skipping wpctl e2e)" >&2
@@ -215,8 +242,12 @@ if command -v pipewire >/dev/null 2>&1 && command -v wireplumber >/dev/null 2>&1
     fi
   fi
 
+  [[ -n "$PW_LB_B_PID" ]] && kill "$PW_LB_B_PID" 2>/dev/null || true
+  [[ -n "$PW_LB_A_PID" ]] && kill "$PW_LB_A_PID" 2>/dev/null || true
   [[ -n "$WP_PID" ]] && kill "$WP_PID" 2>/dev/null || true
   [[ -n "$PW_PID" ]] && kill "$PW_PID" 2>/dev/null || true
+  PW_LB_B_PID=""
+  PW_LB_A_PID=""
   WP_PID=""
   PW_PID=""
   rm -rf "$PW_RUNTIME"

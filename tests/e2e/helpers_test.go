@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"conf/internal/backends/backlight"
 )
 
 var (
@@ -242,6 +244,7 @@ func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 			"CONF_BACKENDS_DEFAULT_APPS",
 			"CONF_BACKENDS_DEFAULT_DIRS",
 			"CONF_DEFAULTS_BACKLIGHT",
+			backlight.EnvBacklightSysfsDir,
 			"CONF_DEFAULTS_TOUCHPAD",
 			"CONF_AUDIT_ENABLED",
 			"CONF_AUDIT_PATH",
