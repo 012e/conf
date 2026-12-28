@@ -120,10 +120,12 @@ func (a *App) registerBackends() {
 	displayReg := registry.New[domain.Display]("display")
 	displayReg.Register(display.XrandrFactory(a.Runner))
 
-	backlightReg := registry.New[domain.Backlight]("backlight")
-	backlightReg.Register(backlight.SysfsFactoryFunc(func() string {
+	backlightDefault := func() string {
 		return a.Config.GetDefault("backlight", "")
-	}))
+	}
+	backlightReg := registry.New[domain.Backlight]("backlight")
+	backlightReg.Register(backlight.LogindFactoryFunc(a.Runner, backlightDefault))
+	backlightReg.Register(backlight.SysfsFactoryFunc(backlightDefault))
 
 	sessionReg := registry.New[domain.Session]("session")
 	sessionReg.Register(session.XsetFactory(a.Runner))

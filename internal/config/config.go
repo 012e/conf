@@ -220,7 +220,7 @@ func Template() string {
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
 # display = "xrandr"          # xrandr
-# backlight = "sysfs"         # sysfs
+# backlight = "logind"        # logind | sysfs
 # session = "xset"            # xset
 # pointer = "xinput"          # xinput
 # keyboard = "setxkbmap"      # setxkbmap

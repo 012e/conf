@@ -100,24 +100,29 @@ func readSysfsInt(path string) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(string(data)))
 }
 
-func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
-	dir, name, err := resolveBacklightDir(b.baseDir, b.defaultDevice)
+func readSysfsBrightness(baseDir, defaultDevice, backendName string) (domain.BrightnessState, string, error) {
+	dir, name, err := resolveBacklightDir(baseDir, defaultDevice)
 	if err != nil {
-		return domain.BrightnessState{}, err
+		return domain.BrightnessState{}, "", err
 	}
 	cur, err := readSysfsInt(filepath.Join(dir, "brightness"))
 	if err != nil {
-		return domain.BrightnessState{}, err
+		return domain.BrightnessState{}, "", err
 	}
 	max, err := readSysfsInt(filepath.Join(dir, "max_brightness"))
 	if err != nil {
-		return domain.BrightnessState{}, err
+		return domain.BrightnessState{}, "", err
 	}
 	pct := 0
 	if max > 0 {
 		pct = int(math.Round(float64(cur) * 100 / float64(max)))
 	}
-	return domain.BrightnessState{Backend: "sysfs", Device: name, Percent: pct, Raw: cur, Max: max}, nil
+	return domain.BrightnessState{Backend: backendName, Device: name, Percent: pct, Raw: cur, Max: max}, dir, nil
+}
+
+func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
+	return st, err
 }
 
 // ComputeBrightness computes the target raw brightness from a spec like "60%", "+10%", or "-10%".
@@ -164,7 +169,7 @@ func ComputeBrightness(spec string, cur, max int) (int, error) {
 }
 
 func (b *sysfsBackend) SetBrightness(spec string) (domain.BrightnessState, error) {
-	st, err := b.GetBrightness()
+	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
 	if err != nil {
 		return st, err
 	}
@@ -172,10 +177,9 @@ func (b *sysfsBackend) SetBrightness(spec string) (domain.BrightnessState, error
 	if err != nil {
 		return st, err
 	}
-	dir := filepath.Join(b.baseDir, st.Device)
 	path := filepath.Join(dir, "brightness")
 	if err := os.WriteFile(path, []byte(strconv.Itoa(target)), 0o644); err != nil {
-		return st, fmt.Errorf("cannot write %s (%w); add a udev rule or grant write permissions for backlight control, or use another backlight tool", path, err)
+		return st, fmt.Errorf("cannot write %s (%w); use the logind backend (requires systemd-logind + busctl), add a udev rule, or grant write permissions for backlight control", path, err)
 	}
 	return b.GetBrightness()
 }
