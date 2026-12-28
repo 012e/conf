@@ -72,7 +72,7 @@ func (e *Env) ResetAuditState() {
 // EffectiveColorMode resolves --no-color and --color.
 func (e *Env) EffectiveColorMode() string {
 	if e.NoColor {
-		return "never"
+		return term.ColorNever
 	}
 	return e.ColorMode
 }

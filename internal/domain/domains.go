@@ -1,0 +1,16 @@
+package domain
+
+// Canonical domain names registered by internal/app and referenced by config and CLI commands.
+const (
+	DomainAudio       = "audio"
+	DomainDisplay     = "display"
+	DomainBacklight   = "backlight"
+	DomainSession     = "session"
+	DomainPointer     = "pointer"
+	DomainKeyboard    = "keyboard"
+	DomainPower       = "power"
+	DomainBluetooth   = "bluetooth"
+	DomainNotify      = "notify"
+	DomainDefaultApps = "default-apps"
+	DomainDefaultDirs = "default-dirs"
+)

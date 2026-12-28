@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/term"
 )
@@ -41,11 +42,11 @@ func New(env *cli.Env) *cobra.Command {
 			return nil, "", fmt.Errorf("default-dirs backend registry is not initialized")
 		}
 		ov := env.OverrideFor(env.DefaultDirs.Domain(), override)
-		if ov == "" && env.DefaultDirs.Domain() != "default-dirs" {
-			ov = env.OverrideFor("default-dirs", "")
+		if ov == "" && env.DefaultDirs.Domain() != domain.DomainDefaultDirs {
+			ov = env.OverrideFor(domain.DomainDefaultDirs, "")
 		}
-		if ov == "" && env.DefaultDirs.Domain() != "default_dirs" {
-			ov = env.OverrideFor("default_dirs", "")
+		if ov == "" && env.DefaultDirs.Domain() != config.AliasDefaultDirs {
+			ov = env.OverrideFor(config.AliasDefaultDirs, "")
 		}
 		return env.DefaultDirs.Detect(ov)
 	}
@@ -238,11 +239,11 @@ func New(env *cli.Env) *cobra.Command {
 	unsetCmd.Flags().BoolVar(&unsetDryRun, "dry-run", false, "Preview changes without writing")
 
 	cmd := &cobra.Command{
-		Use:   "default-dirs",
+		Use:   domain.DomainDefaultDirs,
 		Short: "Manage default XDG user directories",
 		Long:  "Inspect and configure XDG user directories (desktop, download, documents, music, pictures, videos, templates, publicshare).",
 	}
-	cli.AddBackendFlag(cmd, &override, "default-dirs")
+	cli.AddBackendFlag(cmd, &override, domain.DomainDefaultDirs)
 	_ = cmd.RegisterFlagCompletionFunc("backend", completeBackend(env))
 	cmd.AddCommand(listCmd, getCmd, setCmd, unsetCmd)
 	return cmd

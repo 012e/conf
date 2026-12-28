@@ -10,16 +10,21 @@ import (
 	"conf/internal/registry"
 )
 
+const (
+	pactlBackendName = "pactl"
+	pactlDefaultSink = "@DEFAULT_SINK@"
+)
+
 // PactlFactory returns the registry factory for PulseAudio / pipewire-pulse's pactl backend.
 func PactlFactory(r execx.Runner) registry.Factory[domain.Audio] {
 	return registry.Factory[domain.Audio]{
-		Name:     "pactl",
+		Name:     pactlBackendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
-			if ok, _ := execx.HasCommand(r, "pactl"); !ok {
+			if ok, _ := execx.HasCommand(r, pactlBackendName); !ok {
 				return registry.Fail("pactl not found in PATH")
 			}
-			if _, err := r.Run("pactl", "info"); err != nil {
+			if _, err := r.Run(pactlBackendName, "info"); err != nil {
 				return registry.Fail("pactl cannot reach PulseAudio/pipewire-pulse: " + err.Error())
 			}
 			return registry.OK("pactl connected to PulseAudio server")
@@ -69,7 +74,7 @@ func parsePactlPercent(chMap map[string]pactlVolumeChannel) int {
 
 func (b *pactlBackend) list(kind, defaultName string, skipMonitors bool) ([]domain.AudioDevice, error) {
 	var raw []pactlDevice
-	if err := execx.RunJSON(b.r, &raw, "pactl", "--format=json", "list", kind); err != nil {
+	if err := execx.RunJSON(b.r, &raw, pactlBackendName, "--format=json", "list", kind); err != nil {
 		return nil, err
 	}
 	devs := make([]domain.AudioDevice, 0, len(raw))
@@ -90,7 +95,7 @@ func (b *pactlBackend) list(kind, defaultName string, skipMonitors bool) ([]doma
 }
 
 func (b *pactlBackend) defaultSinkName() string {
-	out, err := b.r.Run("pactl", "get-default-sink")
+	out, err := b.r.Run(pactlBackendName, "get-default-sink")
 	if err != nil {
 		return ""
 	}
@@ -98,7 +103,7 @@ func (b *pactlBackend) defaultSinkName() string {
 }
 
 func (b *pactlBackend) defaultSourceName() string {
-	out, err := b.r.Run("pactl", "get-default-source")
+	out, err := b.r.Run(pactlBackendName, "get-default-source")
 	if err != nil {
 		return ""
 	}
@@ -118,7 +123,7 @@ func (b *pactlBackend) Status() (domain.AudioStatus, error) {
 	if err != nil {
 		return domain.AudioStatus{}, err
 	}
-	st := domain.AudioStatus{Backend: "pactl"}
+	st := domain.AudioStatus{Backend: pactlBackendName}
 	for i := range sinks {
 		if sinks[i].Default {
 			s := sinks[i]
@@ -147,7 +152,7 @@ func (b *pactlBackend) SetVolume(percent int) (int, error) {
 		return 0, err
 	}
 	arg := fmt.Sprintf("%d%%", percent)
-	if _, err := b.r.Run("pactl", "set-sink-volume", "@DEFAULT_SINK@", arg); err != nil {
+	if _, err := b.r.Run(pactlBackendName, "set-sink-volume", pactlDefaultSink, arg); err != nil {
 		return 0, err
 	}
 	st, err := b.Status()
@@ -161,7 +166,7 @@ func (b *pactlBackend) AdjustVolume(delta int) (int, error) {
 	} else {
 		arg = fmt.Sprintf("-%d%%", -delta)
 	}
-	if _, err := b.r.Run("pactl", "set-sink-volume", "@DEFAULT_SINK@", arg); err != nil {
+	if _, err := b.r.Run(pactlBackendName, "set-sink-volume", pactlDefaultSink, arg); err != nil {
 		return 0, err
 	}
 	st, err := b.Status()
@@ -173,7 +178,7 @@ func (b *pactlBackend) SetMute(mode string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if _, err := b.r.Run("pactl", "set-sink-mute", "@DEFAULT_SINK@", norm); err != nil {
+	if _, err := b.r.Run(pactlBackendName, "set-sink-mute", pactlDefaultSink, norm); err != nil {
 		return false, err
 	}
 	st, err := b.Status()
@@ -189,7 +194,7 @@ func (b *pactlBackend) SetDefaultSink(query string) (domain.AudioDevice, error) 
 	if err != nil {
 		return domain.AudioDevice{}, err
 	}
-	if _, err := b.r.Run("pactl", "set-default-sink", dev.Name); err != nil {
+	if _, err := b.r.Run(pactlBackendName, "set-default-sink", dev.Name); err != nil {
 		return domain.AudioDevice{}, err
 	}
 	dev.Default = true
@@ -205,7 +210,7 @@ func (b *pactlBackend) SetDefaultSource(query string) (domain.AudioDevice, error
 	if err != nil {
 		return domain.AudioDevice{}, err
 	}
-	if _, err := b.r.Run("pactl", "set-default-source", dev.Name); err != nil {
+	if _, err := b.r.Run(pactlBackendName, "set-default-source", dev.Name); err != nil {
 		return domain.AudioDevice{}, err
 	}
 	dev.Default = true

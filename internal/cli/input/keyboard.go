@@ -15,7 +15,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 	var override string
 
 	detect := func() (domain.Keyboard, error) {
-		b, _, err := env.Keyboard.Detect(env.OverrideFor("keyboard", override))
+		b, _, err := env.Keyboard.Detect(env.OverrideFor(domain.DomainKeyboard, override))
 		return b, err
 	}
 
@@ -525,10 +525,10 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 	)
 
 	kbCmd := &cobra.Command{
-		Use:   "keyboard",
+		Use:   domain.DomainKeyboard,
 		Short: "Check or change keyboard layout, options, and repeat rate",
 	}
-	cli.AddBackendFlag(kbCmd, &override, "keyboard")
+	cli.AddBackendFlag(kbCmd, &override, domain.DomainKeyboard)
 	kbCmd.AddCommand(
 		layoutCmd,
 		optionsCmd,

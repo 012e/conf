@@ -18,6 +18,20 @@ import (
 
 const maxScanTokenSize = 1024 * 1024
 
+// Audit entry status values.
+const (
+	StatusOK    = "ok"
+	StatusError = "error"
+)
+
+// Default audit log path components.
+const (
+	appDirName      = "conf"
+	auditFileName   = "audit.jsonl"
+	fallbackLogFile = "conf-audit.jsonl"
+	envXDGStateHome = "XDG_STATE_HOME"
+)
+
 // Entry represents a single CLI command invocation recorded in the audit log.
 type Entry struct {
 	Timestamp  time.Time `json:"timestamp"`
@@ -47,14 +61,14 @@ type Query struct {
 
 // DefaultPath returns the XDG state path for the audit log.
 func DefaultPath() string {
-	if xdg := strings.TrimSpace(os.Getenv("XDG_STATE_HOME")); xdg != "" {
-		return filepath.Join(xdg, "conf", "audit.jsonl")
+	if xdg := strings.TrimSpace(os.Getenv(envXDGStateHome)); xdg != "" {
+		return filepath.Join(xdg, appDirName, auditFileName)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return filepath.Join(".", "conf-audit.jsonl")
+		return filepath.Join(".", fallbackLogFile)
 	}
-	return filepath.Join(home, ".local", "state", "conf", "audit.jsonl")
+	return filepath.Join(home, ".local", "state", appDirName, auditFileName)
 }
 
 // ResolvePath resolves a configured audit log path, falling back to DefaultPath

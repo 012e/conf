@@ -9,6 +9,8 @@ import (
 	"conf/internal/registry"
 )
 
+const backendName = "setxkbmap"
+
 // SetxkbmapFactory returns the registry factory for X11 keyboard configuration (setxkbmap).
 func SetxkbmapFactory(r execx.Runner) registry.Factory[domain.Keyboard] {
 	return SetxkbmapFactoryWithEnv(r, os.Getenv)
@@ -20,13 +22,13 @@ func SetxkbmapFactoryWithEnv(r execx.Runner, getenv func(string) string) registr
 		getenv = os.Getenv
 	}
 	return registry.Factory[domain.Keyboard]{
-		Name:     "setxkbmap",
+		Name:     backendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if getenv("DISPLAY") == "" {
 				return registry.Fail("DISPLAY is unset (not in an X11 session)")
 			}
-			if ok, _ := execx.HasCommand(r, "setxkbmap"); !ok {
+			if ok, _ := execx.HasCommand(r, backendName); !ok {
 				return registry.Fail("setxkbmap not found in PATH")
 			}
 			return registry.OK("X11 session with setxkbmap")
@@ -76,12 +78,12 @@ func ParseSetxkbmap(out string) domain.KeyboardState {
 }
 
 func (b *setxkbmapBackend) queryRaw() (domain.KeyboardState, error) {
-	out, err := b.r.Run("setxkbmap", "-query")
+	out, err := b.r.Run(backendName, "-query")
 	if err != nil {
 		return domain.KeyboardState{}, err
 	}
 	st := ParseSetxkbmap(out)
-	st.Backend = "setxkbmap"
+	st.Backend = backendName
 	return st, nil
 }
 
@@ -132,7 +134,7 @@ func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.Key
 			args = append(args, "-option", opt)
 		}
 	}
-	if _, err := b.r.Run("setxkbmap", args...); err != nil {
+	if _, err := b.r.Run(backendName, args...); err != nil {
 		return domain.KeyboardState{}, err
 	}
 	return b.GetKeyboard()
@@ -143,7 +145,7 @@ func (b *setxkbmapBackend) SetKeyboardOptions(options string) (domain.KeyboardSt
 	for _, opt := range SplitOptions(options) {
 		args = append(args, "-option", opt)
 	}
-	if _, err := b.r.Run("setxkbmap", args...); err != nil {
+	if _, err := b.r.Run(backendName, args...); err != nil {
 		return domain.KeyboardState{}, err
 	}
 	return b.GetKeyboard()

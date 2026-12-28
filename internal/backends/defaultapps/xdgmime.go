@@ -10,6 +10,8 @@ import (
 	"conf/internal/registry"
 )
 
+const xdgMimeBackendName = "xdg-mime"
+
 var _ domain.DefaultApps = (*xdgMimeBackend)(nil)
 
 // XdgMimeFactory returns the registry factory for the xdg-mime fallback backend.
@@ -19,10 +21,10 @@ func XdgMimeFactory(r execx.Runner) registry.Factory[domain.DefaultApps] {
 
 func xdgMimeFactoryWithEnv(r execx.Runner, env xdgEnv) registry.Factory[domain.DefaultApps] {
 	return registry.Factory[domain.DefaultApps]{
-		Name:     "xdg-mime",
+		Name:     xdgMimeBackendName,
 		Priority: 50,
 		Probe: func() registry.ProbeResult {
-			ok, path := execx.HasCommand(r, "xdg-mime")
+			ok, path := execx.HasCommand(r, xdgMimeBackendName)
 			if !ok {
 				return registry.Fail("xdg-mime not found in PATH")
 			}
@@ -51,7 +53,7 @@ func (b *xdgMimeBackend) GetDefault(mimeType, desktop string) (domain.MimeDefaul
 		return domain.MimeDefault{}, errors.New("xdg-mime backend does not support --desktop; use --backend mimeapps")
 	}
 
-	out, err := b.r.Run("xdg-mime", "query", "default", mt)
+	out, err := b.r.Run(xdgMimeBackendName, "query", "default", mt)
 	if err != nil {
 		return domain.MimeDefault{}, err
 	}
@@ -69,7 +71,7 @@ func (b *xdgMimeBackend) GetDefault(mimeType, desktop string) (domain.MimeDefaul
 		return domain.MimeDefault{
 			MimeType: mt,
 			Default:  &appCopy,
-			Source:   "xdg-mime",
+			Source:   xdgMimeBackendName,
 		}, nil
 	}
 	return domain.MimeDefault{
@@ -79,7 +81,7 @@ func (b *xdgMimeBackend) GetDefault(mimeType, desktop string) (domain.MimeDefaul
 			Name:      id,
 			Installed: false,
 		},
-		Source: "xdg-mime",
+		Source: xdgMimeBackendName,
 	}, nil
 }
 
@@ -98,7 +100,7 @@ func (b *xdgMimeBackend) SetDefault(mimeType string, desktopIDs []string, deskto
 	if len(cleanIDs) != 1 {
 		return fmt.Errorf("xdg-mime backend only supports a single default application (got %d); use --backend mimeapps for fallback lists", len(cleanIDs))
 	}
-	_, err = b.r.Run("xdg-mime", "default", cleanIDs[0], mt)
+	_, err = b.r.Run(xdgMimeBackendName, "default", cleanIDs[0], mt)
 	return err
 }
 

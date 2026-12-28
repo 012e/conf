@@ -16,10 +16,10 @@ func newProfileCmd(env *cli.Env) *cobra.Command {
 		Use:   "profile",
 		Short: "List, save, apply, or remove monitor profiles",
 	}
-	cli.AddBackendFlag(profileCmd, &profileOverride, "display")
+	cli.AddBackendFlag(profileCmd, &profileOverride, domain.DomainDisplay)
 
 	detect := func() (domain.Display, error) {
-		b, _, err := env.Display.Detect(env.OverrideFor("display", profileOverride))
+		b, _, err := env.Display.Detect(env.OverrideFor(domain.DomainDisplay, profileOverride))
 		if err != nil {
 			return nil, err
 		}

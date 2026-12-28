@@ -11,6 +11,8 @@ import (
 	"conf/internal/registry"
 )
 
+const backendName = "xinput"
+
 var (
 	reXinputDev  = regexp.MustCompile(`^(.*?)\s+id=(\d+)\s+\[(?:(master|slave)\s+(pointer|keyboard)(?:\s+\(\d+\))?|floating\s+slave)\]`)
 	reXinputProp = regexp.MustCompile(`^(.+?)\s+\((\d+)\):\s*(.*)$`)
@@ -27,13 +29,13 @@ func XinputFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.F
 		getenv = os.Getenv
 	}
 	return registry.Factory[domain.Pointer]{
-		Name:     "xinput",
+		Name:     backendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if getenv("DISPLAY") == "" {
 				return registry.Fail("DISPLAY is unset (not in an X11 session)")
 			}
-			if ok, _ := execx.HasCommand(r, "xinput"); !ok {
+			if ok, _ := execx.HasCommand(r, backendName); !ok {
 				return registry.Fail("xinput not found in PATH")
 			}
 			return registry.OK("X11 session with xinput")
@@ -100,7 +102,7 @@ func ParseXinputProps(out string) []xinputProp {
 }
 
 func (b *xinputBackend) ListDevices() ([]domain.InputDevice, error) {
-	out, err := b.r.Run("xinput", "list")
+	out, err := b.r.Run(backendName, "list")
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +185,7 @@ func (b *xinputBackend) resolve(deviceQuery, propName string) (domain.InputDevic
 	if err != nil {
 		return domain.InputDevice{}, xinputProp{}, err
 	}
-	out, err := b.r.Run("xinput", "list-props", dev.ID)
+	out, err := b.r.Run(backendName, "list-props", dev.ID)
 	if err != nil {
 		return dev, xinputProp{}, err
 	}
@@ -226,7 +228,7 @@ func (b *xinputBackend) SetProperty(deviceQuery, propName, value string) (domain
 			}
 		}
 	}
-	if _, err := b.r.Run("xinput", "set-prop", dev.ID, prop.Name, normVal); err != nil {
+	if _, err := b.r.Run(backendName, "set-prop", dev.ID, prop.Name, normVal); err != nil {
 		return dev, prop.Name, "", err
 	}
 	return dev, prop.Name, normVal, nil
@@ -243,7 +245,7 @@ func (b *xinputBackend) ToggleProperty(deviceQuery, propName string) (domain.Inp
 	} else if strings.TrimSpace(prop.Value) != "1" {
 		return dev, prop.Name, prop.Value, fmt.Errorf("property %q is not boolean (current value: %q)", prop.Name, prop.Value)
 	}
-	if _, err := b.r.Run("xinput", "set-prop", dev.ID, prop.Name, next); err != nil {
+	if _, err := b.r.Run(backendName, "set-prop", dev.ID, prop.Name, next); err != nil {
 		return dev, prop.Name, "", err
 	}
 	return dev, prop.Name, next, nil

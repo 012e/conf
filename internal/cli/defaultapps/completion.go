@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 )
 
@@ -153,7 +154,7 @@ func completeSetApps(
 	// Offer matching configured aliases first.
 	var aliasComps []string
 	if env != nil && env.Config != nil && env.Config.Aliases != nil {
-		if aliases, ok := env.Config.Aliases["default_apps"]; ok {
+		if aliases, ok := env.Config.Aliases[config.AliasDefaultApps]; ok {
 			keys := make([]string, 0, len(aliases))
 			for k := range aliases {
 				keys = append(keys, k)

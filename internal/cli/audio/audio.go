@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/term"
 )
@@ -16,12 +17,12 @@ func New(env *cli.Env) *cobra.Command {
 	var override string
 
 	detect := func() (domain.Audio, error) {
-		b, _, err := env.Audio.Detect(env.OverrideFor("audio", override))
+		b, _, err := env.Audio.Detect(env.OverrideFor(domain.DomainAudio, override))
 		return b, err
 	}
 
 	detectSwitcher := func() (domain.AudioSwitcher, error) {
-		b, name, err := env.Audio.Detect(env.OverrideFor("audio", override))
+		b, name, err := env.Audio.Detect(env.OverrideFor(domain.DomainAudio, override))
 		if err != nil {
 			return nil, err
 		}
@@ -230,7 +231,7 @@ func New(env *cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				q := env.ResolveAlias("audio_outputs", strings.Join(args, " "))
+				q := env.ResolveAlias(config.AliasAudioOutputs, strings.Join(args, " "))
 				dev, err := sw.SetDefaultSink(q)
 				if err != nil {
 					return err
@@ -302,7 +303,7 @@ func New(env *cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				q := env.ResolveAlias("audio_inputs", strings.Join(args, " "))
+				q := env.ResolveAlias(config.AliasAudioInputs, strings.Join(args, " "))
 				dev, err := sw.SetDefaultSource(q)
 				if err != nil {
 					return err
@@ -317,10 +318,10 @@ func New(env *cli.Env) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "audio",
+		Use:   domain.DomainAudio,
 		Short: "Control volume, mute, speakers, and microphones",
 	}
-	cli.AddBackendFlag(cmd, &override, "audio")
+	cli.AddBackendFlag(cmd, &override, domain.DomainAudio)
 	cmd.AddCommand(
 		volCmd,
 		muteCmd,

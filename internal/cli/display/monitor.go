@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/domain"
 )
 
 func newMonitorCmd(env *cli.Env) *cobra.Command {
@@ -14,14 +15,14 @@ func newMonitorCmd(env *cli.Env) *cobra.Command {
 		Use:   "monitor",
 		Short: "Inspect connected and disconnected monitors",
 	}
-	cli.AddBackendFlag(monitorCmd, &monitorOverride, "display")
+	cli.AddBackendFlag(monitorCmd, &monitorOverride, domain.DomainDisplay)
 
 	monitorCmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List connected and disconnected monitors",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			b, _, err := env.Display.Detect(env.OverrideFor("display", monitorOverride))
+			b, _, err := env.Display.Detect(env.OverrideFor(domain.DomainDisplay, monitorOverride))
 			if err != nil {
 				return err
 			}

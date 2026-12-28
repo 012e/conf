@@ -8,16 +8,18 @@ import (
 	"conf/internal/registry"
 )
 
+const backendName = "dunstctl"
+
 // DunstctlFactory returns the registry factory for Dunst's dunstctl backend.
 func DunstctlFactory(r execx.Runner) registry.Factory[domain.Notify] {
 	return registry.Factory[domain.Notify]{
-		Name:     "dunstctl",
+		Name:     backendName,
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
-			if ok, _ := execx.HasCommand(r, "dunstctl"); !ok {
+			if ok, _ := execx.HasCommand(r, backendName); !ok {
 				return registry.Fail("dunstctl not found in PATH")
 			}
-			if _, err := r.Run("dunstctl", "is-paused"); err != nil {
+			if _, err := r.Run(backendName, "is-paused"); err != nil {
 				return registry.Fail("dunst daemon unavailable: " + err.Error())
 			}
 			return registry.OK("dunst daemon active")
@@ -35,12 +37,12 @@ type dunstBackend struct {
 var _ domain.Notify = (*dunstBackend)(nil)
 
 func (b *dunstBackend) Status() (domain.NotifyStatus, error) {
-	out, err := b.r.Run("dunstctl", "is-paused")
+	out, err := b.r.Run(backendName, "is-paused")
 	if err != nil {
 		return domain.NotifyStatus{}, err
 	}
 	return domain.NotifyStatus{
-		Backend: "dunstctl",
+		Backend: backendName,
 		Paused:  strings.EqualFold(strings.TrimSpace(out), "true"),
 	}, nil
 }
@@ -59,7 +61,7 @@ func (b *dunstBackend) SetPaused(mode string) (bool, error) {
 	default:
 		cmd = "toggle"
 	}
-	if _, err := b.r.Run("dunstctl", "set-paused", cmd); err != nil {
+	if _, err := b.r.Run(backendName, "set-paused", cmd); err != nil {
 		return false, err
 	}
 	st, err := b.Status()
@@ -67,6 +69,6 @@ func (b *dunstBackend) SetPaused(mode string) (bool, error) {
 }
 
 func (b *dunstBackend) CloseAll() error {
-	_, err := b.r.Run("dunstctl", "close-all")
+	_, err := b.r.Run(backendName, "close-all")
 	return err
 }

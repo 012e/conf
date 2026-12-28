@@ -11,13 +11,13 @@ import (
 func New(env *cli.Env) *cobra.Command {
 	var override string
 	cmd := &cobra.Command{
-		Use:   "session",
+		Use:   domain.DomainSession,
 		Short: "Manage automatic screen sleep and screensaver",
 	}
-	cli.AddBackendFlag(cmd, &override, "session")
+	cli.AddBackendFlag(cmd, &override, domain.DomainSession)
 
 	detect := func() (domain.Session, error) {
-		b, _, err := env.Session.Detect(env.OverrideFor("session", override))
+		b, _, err := env.Session.Detect(env.OverrideFor(domain.DomainSession, override))
 		if err != nil {
 			return nil, err
 		}

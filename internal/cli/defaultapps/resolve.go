@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 )
 
@@ -157,7 +158,7 @@ func resolveApp(env *cli.Env, installed []domain.DesktopApp, raw string, force b
 	// 1. Alias lookup via default_apps scope.
 	query := trimmed
 	if env != nil {
-		if resolved := strings.TrimSpace(env.ResolveAlias("default_apps", trimmed)); resolved != "" {
+		if resolved := strings.TrimSpace(env.ResolveAlias(config.AliasDefaultApps, trimmed)); resolved != "" {
 			query = resolved
 		}
 	}

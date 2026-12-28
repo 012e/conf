@@ -11,6 +11,8 @@ import (
 	"conf/internal/registry"
 )
 
+const backendName = "xset"
+
 var (
 	reDPMSLine  = regexp.MustCompile(`Standby:\s*(\d+)\s+Suspend:\s*(\d+)\s+Off:\s*(\d+)`)
 	reSSTimeout = regexp.MustCompile(`timeout:\s*(\d+)`)
@@ -29,13 +31,13 @@ func XsetFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Fac
 		getenv = os.Getenv
 	}
 	return registry.Factory[domain.Session]{
-		Name:     "xset",
+		Name:     backendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if getenv("DISPLAY") == "" {
 				return registry.Fail("DISPLAY is unset (not in an X11 session)")
 			}
-			if ok, _ := execx.HasCommand(r, "xset"); !ok {
+			if ok, _ := execx.HasCommand(r, backendName); !ok {
 				return registry.Fail("xset not found in PATH")
 			}
 			if getenv("WAYLAND_DISPLAY") != "" {
@@ -89,12 +91,12 @@ func ParseDPMS(out string) domain.SessionState {
 }
 
 func (b *xsetBackend) Status() (domain.SessionState, error) {
-	out, err := b.r.Run("xset", "q")
+	out, err := b.r.Run(backendName, "q")
 	if err != nil {
 		return domain.SessionState{}, err
 	}
 	st := ParseDPMS(out)
-	st.Backend = "xset"
+	st.Backend = backendName
 	return st, nil
 }
 
@@ -122,7 +124,7 @@ func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
 			arg = "+dpms"
 		}
 	}
-	if _, err := b.r.Run("xset", arg); err != nil {
+	if _, err := b.r.Run(backendName, arg); err != nil {
 		return cur, err
 	}
 	return b.Status()
@@ -152,7 +154,7 @@ func (b *xsetBackend) SetScreenSaver(mode string) (domain.SessionState, error) {
 			arg = "on"
 		}
 	}
-	if _, err := b.r.Run("xset", "s", arg); err != nil {
+	if _, err := b.r.Run(backendName, "s", arg); err != nil {
 		return cur, err
 	}
 	return b.Status()

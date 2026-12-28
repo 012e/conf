@@ -6,15 +6,18 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/term"
 )
+
+const propDeviceEnabled = "Device Enabled"
 
 func newPointerCmd(env *cli.Env) *cobra.Command {
 	var override string
 
 	detect := func() (domain.Pointer, error) {
-		b, _, err := env.Pointer.Detect(env.OverrideFor("pointer", override))
+		b, _, err := env.Pointer.Detect(env.OverrideFor(domain.DomainPointer, override))
 		return b, err
 	}
 
@@ -66,7 +69,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 	}
 
 	touchpadTarget := func() string {
-		return env.ResolveAlias("input_devices", env.Config.GetDefault("touchpad", "touchpad"))
+		return env.ResolveAlias(config.AliasInputDevices, env.Config.GetDefault(config.DefaultTouchpad, config.DefaultTouchpad))
 	}
 
 	touchpadCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
@@ -81,7 +84,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dev, prop, val, err := b.GetProperty(touchpadTarget(), "Device Enabled")
+			dev, prop, val, err := b.GetProperty(touchpadTarget(), propDeviceEnabled)
 			if err != nil {
 				return err
 			}
@@ -97,10 +100,10 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				prop string
 				val  string
 			)
-			if mode == "toggle" {
-				dev, prop, val, err = b.ToggleProperty(touchpadTarget(), "Device Enabled")
+			if mode == string(domain.SwitchToggle) {
+				dev, prop, val, err = b.ToggleProperty(touchpadTarget(), propDeviceEnabled)
 			} else {
-				dev, prop, val, err = b.SetProperty(touchpadTarget(), "Device Enabled", mode)
+				dev, prop, val, err = b.SetProperty(touchpadTarget(), propDeviceEnabled, mode)
 			}
 			if err != nil {
 				return err
@@ -126,7 +129,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			q := env.ResolveAlias("input_devices", args[0])
+			q := env.ResolveAlias(config.AliasInputDevices, args[0])
 			dev, prop, val, err := b.SetProperty(q, args[1], args[2])
 			if err != nil {
 				return err
@@ -151,7 +154,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				q := env.ResolveAlias("input_devices", args[0])
+				q := env.ResolveAlias(config.AliasInputDevices, args[0])
 				dev, prop, val, err := b.GetProperty(q, args[1])
 				if err != nil {
 					return err
@@ -169,7 +172,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				q := env.ResolveAlias("input_devices", args[0])
+				q := env.ResolveAlias(config.AliasInputDevices, args[0])
 				dev, prop, val, err := b.ToggleProperty(q, args[1])
 				if err != nil {
 					return err
@@ -180,10 +183,10 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 	)
 
 	pointerCmd := &cobra.Command{
-		Use:   "pointer",
+		Use:   domain.DomainPointer,
 		Short: "List devices, control touchpad, or adjust pointer settings",
 	}
-	cli.AddBackendFlag(pointerCmd, &override, "pointer")
+	cli.AddBackendFlag(pointerCmd, &override, domain.DomainPointer)
 	pointerCmd.AddCommand(
 		listCmd,
 		touchpadCmd,

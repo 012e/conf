@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/term"
 )
@@ -76,11 +77,11 @@ func New(env *cli.Env) *cobra.Command {
 			return nil, "", fmt.Errorf("default-apps backend registry is not initialized")
 		}
 		ov := env.OverrideFor(env.DefaultApps.Domain(), override)
-		if ov == "" && env.DefaultApps.Domain() != "default-apps" {
-			ov = env.OverrideFor("default-apps", "")
+		if ov == "" && env.DefaultApps.Domain() != domain.DomainDefaultApps {
+			ov = env.OverrideFor(domain.DomainDefaultApps, "")
 		}
-		if ov == "" && env.DefaultApps.Domain() != "default_apps" {
-			ov = env.OverrideFor("default_apps", "")
+		if ov == "" && env.DefaultApps.Domain() != config.AliasDefaultApps {
+			ov = env.OverrideFor(config.AliasDefaultApps, "")
 		}
 		return env.DefaultApps.Detect(ov)
 	}
@@ -223,10 +224,10 @@ func New(env *cli.Env) *cobra.Command {
 	mimeCmd.AddCommand(mimeListCmd, mimeGetCmd, mimeSetCmd, mimeUnsetCmd)
 
 	cmd := &cobra.Command{
-		Use:   "default-apps",
+		Use:   domain.DomainDefaultApps,
 		Short: "Manage default applications for built-in roles (see 'mime' for low-level overrides)",
 	}
-	cli.AddBackendFlag(cmd, &override, "default-apps")
+	cli.AddBackendFlag(cmd, &override, domain.DomainDefaultApps)
 	cmd.AddCommand(listCmd, roleGetCmd, roleSetCmd, roleUnsetCmd, mimeCmd)
 	return cmd
 }

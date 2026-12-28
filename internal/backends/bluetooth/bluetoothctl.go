@@ -8,16 +8,18 @@ import (
 	"conf/internal/registry"
 )
 
+const backendName = "bluetoothctl"
+
 // BluetoothctlFactory returns the registry factory for BlueZ's bluetoothctl backend.
 func BluetoothctlFactory(r execx.Runner) registry.Factory[domain.Bluetooth] {
 	return registry.Factory[domain.Bluetooth]{
-		Name:     "bluetoothctl",
+		Name:     backendName,
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
-			if ok, _ := execx.HasCommand(r, "bluetoothctl"); !ok {
+			if ok, _ := execx.HasCommand(r, backendName); !ok {
 				return registry.Fail("bluetoothctl not found in PATH")
 			}
-			if _, err := r.Run("bluetoothctl", "show"); err != nil {
+			if _, err := r.Run(backendName, "show"); err != nil {
 				return registry.Fail("bluetooth controller unavailable: " + err.Error())
 			}
 			return registry.OK("BlueZ controller available")
@@ -35,11 +37,11 @@ type btBackend struct {
 var _ domain.Bluetooth = (*btBackend)(nil)
 
 func (b *btBackend) Status() (domain.BluetoothStatus, error) {
-	out, err := b.r.Run("bluetoothctl", "show")
+	out, err := b.r.Run(backendName, "show")
 	if err != nil {
 		return domain.BluetoothStatus{}, err
 	}
-	st := domain.BluetoothStatus{Backend: "bluetoothctl"}
+	st := domain.BluetoothStatus{Backend: backendName}
 	for _, line := range strings.Split(out, "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "Controller ") {
@@ -79,7 +81,7 @@ func (b *btBackend) SetPower(mode string) (domain.BluetoothStatus, error) {
 			arg = "on"
 		}
 	}
-	if _, err := b.r.Run("bluetoothctl", "power", arg); err != nil {
+	if _, err := b.r.Run(backendName, "power", arg); err != nil {
 		return cur, err
 	}
 	return b.Status()

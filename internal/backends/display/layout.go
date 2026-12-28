@@ -137,7 +137,7 @@ func screensFromVerbose(raw string, ignoreLid bool, lidClosed func(string) bool)
 }
 
 func (b *xrandrBackend) GetLayout(ignoreLid bool) ([]domain.DisplayScreen, error) {
-	out, err := b.r.Run("xrandr", "-q", "--verbose")
+	out, err := b.r.Run(xrandrBackendName, "-q", "--verbose")
 	if err != nil {
 		return nil, err
 	}
