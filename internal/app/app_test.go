@@ -882,3 +882,105 @@ func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpCommandOrdering(t *testing.T) {
+	runHelp := func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		a := New(config.Default(), "", nil, &out, &out)
+		root := a.NewRootCmd()
+		root.SetOut(&out)
+		root.SetErr(&out)
+		root.SetArgs(append(args, "--help"))
+		if err := root.Execute(); err != nil {
+			t.Fatalf("Execute(%v) failed: %v", args, err)
+		}
+		return out.String()
+	}
+
+	parseSectionCommands := func(helpOut string, headers ...string) []string {
+		lines := strings.Split(helpOut, "\n")
+		headerSet := make(map[string]bool, len(headers))
+		for _, h := range headers {
+			headerSet[h] = true
+		}
+		var cmds []string
+		inSection := false
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if headerSet[trimmed] {
+				inSection = true
+				continue
+			}
+			if inSection {
+				if trimmed == "" {
+					inSection = false
+					continue
+				}
+				fields := strings.Fields(trimmed)
+				if len(fields) > 0 {
+					cmds = append(cmds, fields[0])
+				}
+			}
+		}
+		return cmds
+	}
+
+	assertSliceEqual := func(label string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s: got %v, want %v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s[%d]: got %q, want %q (all got=%v, want=%v)", label, i, got[i], want[i], got, want)
+			}
+		}
+	}
+
+	rootHelp := runHelp()
+	rootSections := []string{"Desktop Settings:", "Configuration & Diagnostics:", "Additional Commands:"}
+	lastIdx := -1
+	for _, sec := range rootSections {
+		idx := strings.Index(rootHelp, sec)
+		if idx == -1 {
+			t.Fatalf("root --help missing section %q:\n%s", sec, rootHelp)
+		}
+		if idx <= lastIdx {
+			t.Fatalf("root --help section %q out of order:\n%s", sec, rootHelp)
+		}
+		lastIdx = idx
+	}
+	wantRootCmds := []string{
+		"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs",
+		"doctor", "config",
+		"version", "help", "completion",
+	}
+	assertSliceEqual("root", parseSectionCommands(rootHelp, rootSections...), wantRootCmds)
+
+	cases := []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"config"}, []string{"show", "path", "init"}},
+		{[]string{"audio"}, []string{"volume", "mute", "output", "input"}},
+		{[]string{"audio", "mute"}, []string{"get", "on", "off", "toggle"}},
+		{[]string{"audio", "output"}, []string{"list", "get", "set"}},
+		{[]string{"display"}, []string{"monitor", "layout", "profile", "brightness"}},
+		{[]string{"display", "profile"}, []string{"list", "get", "apply", "auto", "save", "remove"}},
+		{[]string{"session"}, []string{"sleep", "screensaver"}},
+		{[]string{"input"}, []string{"pointer", "keyboard"}},
+		{[]string{"input", "pointer"}, []string{"list", "touchpad", "prop"}},
+		{[]string{"input", "keyboard", "options"}, []string{"get", "list", "add", "remove", "toggle", "set", "clear"}},
+		{[]string{"notify"}, []string{"pause", "close"}},
+		{[]string{"default-apps"}, []string{"list", "get", "set", "unset", "mime"}},
+		{[]string{"default-apps", "mime"}, []string{"list", "get", "set", "unset"}},
+		{[]string{"default-dirs"}, []string{"list", "get", "set", "unset"}},
+	}
+
+	for _, tc := range cases {
+		helpOut := runHelp(tc.args...)
+		got := parseSectionCommands(helpOut, "Available Commands:")
+		assertSliceEqual(strings.Join(tc.args, " "), got, tc.want)
+	}
+}

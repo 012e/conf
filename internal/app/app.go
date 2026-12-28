@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -40,6 +41,13 @@ import (
 var Version = "0.2.0"
 
 const skipConfigAnnotation = "conf/skip-config"
+
+const (
+	groupDesktop = "desktop"
+	groupConfig  = "config"
+)
+
+var disableCommandSortingOnce sync.Once
 
 type usageError struct{ err error }
 
@@ -204,6 +212,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 // NewRootCmd constructs the root Cobra command for conf.
 func (a *App) NewRootCmd() *cobra.Command {
+	disableCommandSortingOnce.Do(func() {
+		cobra.EnableCommandSorting = false
+	})
+
 	if a.ConfigPath == "" {
 		a.ConfigPath = config.DefaultPath()
 	}
@@ -252,10 +264,12 @@ func (a *App) NewRootCmd() *cobra.Command {
 	pf.BoolVar(&a.NoColor, "no-color", a.NoColor, "Disable colors")
 	pf.StringVar(&a.ConfigPath, "config", a.ConfigPath, "Config file path (TOML/YAML/JSON)")
 
-	root.AddCommand(
-		a.newDoctorCmd(),
-		a.newVersionCmd(),
-		a.newConfigCmd(),
+	root.AddGroup(
+		&cobra.Group{ID: groupDesktop, Title: "Desktop Settings:"},
+		&cobra.Group{ID: groupConfig, Title: "Configuration & Diagnostics:"},
+	)
+
+	desktopCmds := []*cobra.Command{
 		cliaudio.New(a.Env),
 		clidisplay.New(a.Env),
 		clisession.New(a.Env),
@@ -265,6 +279,21 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clinotify.New(a.Env),
 		clidefaultapps.New(a.Env),
 		clidefaultdirs.New(a.Env),
+	}
+	for _, cmd := range desktopCmds {
+		cmd.GroupID = groupDesktop
+	}
+
+	doctorCmd := a.newDoctorCmd()
+	doctorCmd.GroupID = groupConfig
+	configCmd := a.newConfigCmd()
+	configCmd.GroupID = groupConfig
+
+	root.AddCommand(desktopCmds...)
+	root.AddCommand(
+		doctorCmd,
+		configCmd,
+		a.newVersionCmd(),
 	)
 	ensureHelpOrUnknownCmd(root)
 	return root
