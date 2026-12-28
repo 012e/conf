@@ -2,6 +2,22 @@
 
 Centralized desktop configuration CLI in Go with extensible **Factory + Registry** backend auto-detection.
 
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/012e/conf/main/install.sh | sh
+```
+
+Optional environment variables:
+
+```sh
+VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
+  curl -fsSL https://raw.githubusercontent.com/012e/conf/main/install.sh | sh
+```
+
+- `VERSION` — release tag to install (defaults to the latest GitHub release).
+- `INSTALL_DIR` — destination directory (defaults to `/usr/local/bin` if writable, otherwise `~/.local/bin`).
+
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
