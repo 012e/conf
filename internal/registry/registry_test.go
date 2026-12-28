@@ -217,3 +217,71 @@ func TestRegistryInspectMatchesDetectOnInitFailure(t *testing.T) {
 		}
 	})
 }
+
+func TestRegistryOnDetectObserver(t *testing.T) {
+	var events []struct {
+		domain  string
+		backend string
+		err     error
+	}
+
+	r := registry.New[string]("audio")
+	r.Register(registry.Factory[string]{
+		Name:     "wpctl",
+		Priority: 100,
+		Probe:    func() registry.ProbeResult { return registry.Fail("no pipewire") },
+		New:      func() (string, error) { return "wpctl-inst", nil },
+	})
+	r.Register(registry.Factory[string]{
+		Name:     "pactl",
+		Priority: 80,
+		Probe:    func() registry.ProbeResult { return registry.OK("ready") },
+		New:      func() (string, error) { return "pactl-inst", nil },
+	})
+
+	r.SetOnDetect(func(domain, backend string, err error) {
+		events = append(events, struct {
+			domain  string
+			backend string
+			err     error
+		}{domain, backend, err})
+	})
+
+	if _, _, err := r.Detect(""); err != nil {
+		t.Fatalf("Detect auto failed: %v", err)
+	}
+	if _, _, err := r.Detect("wpctl"); err == nil {
+		t.Fatalf("expected unavailable override error")
+	}
+	if _, _, err := r.Detect("nonexistent"); err == nil {
+		t.Fatalf("expected unknown backend error")
+	}
+
+	empty := registry.New[string]("display")
+	empty.SetOnDetect(func(domain, backend string, err error) {
+		events = append(events, struct {
+			domain  string
+			backend string
+			err     error
+		}{domain, backend, err})
+	})
+	if _, _, err := empty.Detect(""); err == nil {
+		t.Fatalf("expected empty registry error")
+	}
+
+	if len(events) != 4 {
+		t.Fatalf("expected 4 onDetect events, got %d: %+v", len(events), events)
+	}
+	if events[0].domain != "audio" || events[0].backend != "pactl" || events[0].err != nil {
+		t.Errorf("event 0 = %+v, want audio/pactl/nil", events[0])
+	}
+	if events[1].domain != "audio" || events[1].backend != "wpctl" || events[1].err == nil {
+		t.Errorf("event 1 = %+v, want audio/wpctl/err", events[1])
+	}
+	if events[2].domain != "audio" || events[2].backend != "" || events[2].err == nil {
+		t.Errorf("event 2 = %+v, want audio/empty/err", events[2])
+	}
+	if events[3].domain != "display" || events[3].backend != "" || events[3].err == nil {
+		t.Errorf("event 3 = %+v, want display/empty/err", events[3])
+	}
+}

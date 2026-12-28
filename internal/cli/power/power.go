@@ -87,7 +87,7 @@ func New(env *cli.Env) *cobra.Command {
 				return err
 			},
 		},
-		&cobra.Command{
+		cli.MarkMutating(&cobra.Command{
 			Use:   "set <name>",
 			Short: "Set active power profile",
 			Args:  cobra.ExactArgs(1),
@@ -106,7 +106,7 @@ func New(env *cli.Env) *cobra.Command {
 				_, err = fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), cur))
 				return err
 			},
-		},
+		}),
 	)
 
 	cmd := &cobra.Command{

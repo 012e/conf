@@ -59,7 +59,7 @@ func New(env *cli.Env) *cobra.Command {
 		},
 	})
 
-	closeCmd := &cobra.Command{
+	closeCmd := cli.MarkMutating(&cobra.Command{
 		Use:   "close",
 		Short: "Close all active notifications",
 		Args:  cobra.NoArgs,
@@ -77,7 +77,7 @@ func New(env *cli.Env) *cobra.Command {
 			_, err = fmt.Fprintln(env.Stdout, "closed all notifications")
 			return err
 		},
-	}
+	})
 
 	cmd := &cobra.Command{
 		Use:   "notify",

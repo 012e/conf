@@ -17,6 +17,7 @@ type DomainRegistry interface {
 	Has(name string) bool
 	Names() []string
 	Inspect(override string) registry.DomainReport
+	SetOnDetect(fn func(domain, backend string, err error))
 }
 
 // Env holds shared CLI runtime state, IO streams, config, and domain registries.
@@ -42,6 +43,30 @@ type Env struct {
 	Notify      *registry.Registry[domain.Notify]
 	DefaultApps *registry.Registry[domain.DefaultApps]
 	DefaultDirs *registry.Registry[domain.DefaultDirs]
+
+	mutated bool
+}
+
+// MarkMutated records that the currently executing command performed a state mutation at runtime.
+func (e *Env) MarkMutated() {
+	if e != nil {
+		e.mutated = true
+	}
+}
+
+// WasMutated reports whether MarkMutated was called during the current command execution.
+func (e *Env) WasMutated() bool {
+	if e == nil {
+		return false
+	}
+	return e.mutated
+}
+
+// ResetAuditState clears per-execution audit tracking state.
+func (e *Env) ResetAuditState() {
+	if e != nil {
+		e.mutated = false
+	}
 }
 
 // EffectiveColorMode resolves --no-color and --color.

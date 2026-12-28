@@ -310,3 +310,93 @@ dl = "download"
 		}
 	})
 }
+
+func TestAuditConfig(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		cfg := config.Default()
+		if !cfg.Audit.Enabled {
+			t.Errorf("expected Audit.Enabled default true")
+		}
+		if cfg.Audit.Path != "" {
+			t.Errorf("expected Audit.Path default empty, got %q", cfg.Audit.Path)
+		}
+		if cfg.Audit.IncludeReads {
+			t.Errorf("expected Audit.IncludeReads default false")
+		}
+		if cfg.Audit.MaxEntries != config.DefaultAuditMaxEntries {
+			t.Errorf("Audit.MaxEntries = %d, want %d", cfg.Audit.MaxEntries, config.DefaultAuditMaxEntries)
+		}
+	})
+
+	t.Run("toml parsing", func(t *testing.T) {
+		src := `
+[audit]
+enabled = false
+path = "/tmp/my-audit.jsonl"
+include_reads = true
+max_entries = 0
+`
+		cfg, err := config.ParseString(src)
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if cfg.Audit.Enabled {
+			t.Errorf("expected Audit.Enabled=false")
+		}
+		if cfg.Audit.Path != "/tmp/my-audit.jsonl" {
+			t.Errorf("Audit.Path = %q, want /tmp/my-audit.jsonl", cfg.Audit.Path)
+		}
+		if !cfg.Audit.IncludeReads {
+			t.Errorf("expected Audit.IncludeReads=true")
+		}
+		if cfg.Audit.MaxEntries != 0 {
+			t.Errorf("Audit.MaxEntries = %d, want 0", cfg.Audit.MaxEntries)
+		}
+	})
+
+	t.Run("env overrides", func(t *testing.T) {
+		t.Setenv("CONF_AUDIT_ENABLED", "false")
+		t.Setenv("CONF_AUDIT_PATH", "/var/tmp/conf-audit.jsonl")
+		t.Setenv("CONF_AUDIT_INCLUDE_READS", "true")
+		t.Setenv("CONF_AUDIT_MAX_ENTRIES", "250")
+
+		cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+		if err != nil {
+			t.Fatalf("Load failed: %v", err)
+		}
+		if cfg.Audit.Enabled {
+			t.Errorf("expected Audit.Enabled=false from env")
+		}
+		if cfg.Audit.Path != "/var/tmp/conf-audit.jsonl" {
+			t.Errorf("Audit.Path = %q, want /var/tmp/conf-audit.jsonl", cfg.Audit.Path)
+		}
+		if !cfg.Audit.IncludeReads {
+			t.Errorf("expected Audit.IncludeReads=true from env")
+		}
+		if cfg.Audit.MaxEntries != 250 {
+			t.Errorf("Audit.MaxEntries = %d, want 250", cfg.Audit.MaxEntries)
+		}
+	})
+
+	t.Run("ApplyAuditEnv", func(t *testing.T) {
+		base := config.DefaultAuditConfig()
+		t.Setenv("CONF_AUDIT_ENABLED", "false")
+		t.Setenv("CONF_AUDIT_PATH", "~/custom-audit.jsonl")
+		t.Setenv("CONF_AUDIT_INCLUDE_READS", "true")
+		t.Setenv("CONF_AUDIT_MAX_ENTRIES", "42")
+
+		got := config.ApplyAuditEnv(base)
+		if got.Enabled {
+			t.Errorf("expected Enabled=false")
+		}
+		if got.Path != "~/custom-audit.jsonl" {
+			t.Errorf("Path = %q, want ~/custom-audit.jsonl", got.Path)
+		}
+		if !got.IncludeReads {
+			t.Errorf("expected IncludeReads=true")
+		}
+		if got.MaxEntries != 42 {
+			t.Errorf("MaxEntries = %d, want 42", got.MaxEntries)
+		}
+	})
+}

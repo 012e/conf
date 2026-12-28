@@ -123,7 +123,12 @@ func New(env *cli.Env) *cobra.Command {
 			return printVolume(vol)
 		},
 	}
-	volCmd.AddCommand(volGetCmd, volSetCmd, volUpCmd, volDownCmd)
+	volCmd.AddCommand(
+		volGetCmd,
+		cli.MarkMutating(volSetCmd),
+		cli.MarkMutating(volUpCmd),
+		cli.MarkMutating(volDownCmd),
+	)
 
 	printMute := func(muted bool) error {
 		if env.JSONOutput {
@@ -216,7 +221,7 @@ func New(env *cli.Env) *cobra.Command {
 				return err
 			},
 		},
-		&cobra.Command{
+		cli.MarkMutating(&cobra.Command{
 			Use:   "set <name|alias|substring>",
 			Short: "Switch default speaker/headphone output",
 			Args:  cobra.MinimumNArgs(1),
@@ -236,7 +241,7 @@ func New(env *cli.Env) *cobra.Command {
 				_, err = fmt.Fprintf(env.Stdout, "default output: %s (%s)\n", dev.Description, dev.Name)
 				return err
 			},
-		},
+		}),
 	)
 
 	inputCmd := &cobra.Command{
@@ -288,7 +293,7 @@ func New(env *cli.Env) *cobra.Command {
 				return fmt.Errorf("no default input device found")
 			},
 		},
-		&cobra.Command{
+		cli.MarkMutating(&cobra.Command{
 			Use:   "set <name|alias|substring>",
 			Short: "Switch default microphone input",
 			Args:  cobra.MinimumNArgs(1),
@@ -308,7 +313,7 @@ func New(env *cli.Env) *cobra.Command {
 				_, err = fmt.Fprintf(env.Stdout, "default input: %s (%s)\n", dev.Description, dev.Name)
 				return err
 			},
-		},
+		}),
 	)
 
 	cmd := &cobra.Command{

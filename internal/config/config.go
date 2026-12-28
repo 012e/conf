@@ -6,10 +6,30 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/viper"
 )
+
+// DefaultAuditMaxEntries is the default maximum number of entries retained in the audit log.
+const DefaultAuditMaxEntries = 1000
+
+// AuditConfig controls command-level audit logging.
+type AuditConfig struct {
+	Enabled      bool   `mapstructure:"enabled" json:"enabled"`
+	Path         string `mapstructure:"path" json:"path"`
+	IncludeReads bool   `mapstructure:"include_reads" json:"include_reads"`
+	MaxEntries   int    `mapstructure:"max_entries" json:"max_entries"`
+}
+
+// DefaultAuditConfig returns the default audit logging configuration.
+func DefaultAuditConfig() AuditConfig {
+	return AuditConfig{
+		Enabled:    true,
+		MaxEntries: DefaultAuditMaxEntries,
+	}
+}
 
 // Config holds user preferences loaded via Viper from ~/.config/conf/config.toml
 // (or any TOML/YAML/JSON file specified via --config) and CONF_* environment variables.
@@ -17,6 +37,7 @@ type Config struct {
 	Backends map[string]string            `mapstructure:"backends" json:"backends"`
 	Aliases  map[string]map[string]string `mapstructure:"aliases" json:"aliases"`
 	Defaults map[string]string            `mapstructure:"defaults" json:"defaults"`
+	Audit    AuditConfig                  `mapstructure:"audit" json:"audit"`
 }
 
 // Default returns an empty initialized Config.
@@ -25,6 +46,7 @@ func Default() *Config {
 		Backends: map[string]string{},
 		Aliases:  map[string]map[string]string{},
 		Defaults: map[string]string{},
+		Audit:    DefaultAuditConfig(),
 	}
 }
 
@@ -119,6 +141,13 @@ func newViper(domains, defaults []string) *viper.Viper {
 	v.SetEnvPrefix("CONF")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 	v.AutomaticEnv()
+	v.SetDefault("audit.enabled", true)
+	v.SetDefault("audit.path", "")
+	v.SetDefault("audit.include_reads", false)
+	v.SetDefault("audit.max_entries", DefaultAuditMaxEntries)
+	for _, key := range []string{"audit.enabled", "audit.path", "audit.include_reads", "audit.max_entries"} {
+		_ = v.BindEnv(key)
+	}
 	for _, d := range domains {
 		d = strings.ToLower(strings.TrimSpace(d))
 		if d == "" {
@@ -212,6 +241,31 @@ func ParseString(src string) (*Config, error) {
 	return Parse(strings.NewReader(src))
 }
 
+// ApplyAuditEnv overlays CONF_AUDIT_* environment variables onto base.
+// Useful when config file loading is skipped (e.g. conf config init).
+func ApplyAuditEnv(base AuditConfig) AuditConfig {
+	out := base
+	if v, ok := os.LookupEnv("CONF_AUDIT_ENABLED"); ok {
+		if b, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
+			out.Enabled = b
+		}
+	}
+	if v, ok := os.LookupEnv("CONF_AUDIT_PATH"); ok {
+		out.Path = v
+	}
+	if v, ok := os.LookupEnv("CONF_AUDIT_INCLUDE_READS"); ok {
+		if b, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
+			out.IncludeReads = b
+		}
+	}
+	if v, ok := os.LookupEnv("CONF_AUDIT_MAX_ENTRIES"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			out.MaxEntries = n
+		}
+	}
+	return out
+}
+
 // Template returns an example config.toml file.
 func Template() string {
 	return `# conf configuration (loaded by Viper; env overrides use CONF_*)
@@ -252,5 +306,11 @@ touchpad = "touchpad"
 
 [aliases.default_dirs]
 # dl = "download"
+
+[audit]
+# enabled = true
+# path = ""              # defaults to $XDG_STATE_HOME/conf/audit.jsonl
+# include_reads = false  # also log read-only commands (get/list/doctor)
+# max_entries = 1000     # 0 keeps unlimited entries
 `
 }

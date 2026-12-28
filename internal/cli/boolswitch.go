@@ -29,30 +29,30 @@ func NewBoolSwitchCmd(spec BoolSwitchSpec) *cobra.Command {
 				return spec.Get()
 			},
 		},
-		&cobra.Command{
+		MarkMutating(&cobra.Command{
 			Use:   "on",
 			Short: spec.OnDesc,
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				return spec.Set("on")
 			},
-		},
-		&cobra.Command{
+		}),
+		MarkMutating(&cobra.Command{
 			Use:   "off",
 			Short: spec.OffDesc,
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				return spec.Set("off")
 			},
-		},
-		&cobra.Command{
+		}),
+		MarkMutating(&cobra.Command{
 			Use:   "toggle",
 			Short: spec.TogDesc,
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				return spec.Set("toggle")
 			},
-		},
+		}),
 	)
 	return cmd
 }

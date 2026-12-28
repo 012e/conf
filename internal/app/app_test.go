@@ -79,6 +79,9 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"default-dirs", "get"}, "get"},
 		{[]string{"default-dirs", "set"}, "set"},
 		{[]string{"default-dirs", "unset"}, "unset"},
+		{[]string{"audit", "list"}, "list"},
+		{[]string{"audit", "path"}, "path"},
+		{[]string{"audit", "clear"}, "clear"},
 	}
 
 	for _, tc := range valid {
@@ -193,6 +196,10 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"default-dirs", "get", "--help"},
 		{"default-dirs", "set", "--help"},
 		{"default-dirs", "unset", "--help"},
+		{"audit", "--help"},
+		{"audit", "list", "--help"},
+		{"audit", "path", "--help"},
+		{"audit", "clear", "--help"},
 	}
 
 	for _, args := range cmds {
@@ -565,6 +572,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"default-apps"},
 		{"default-apps", "mime"},
 		{"default-dirs"},
+		{"audit"},
 	}
 
 	for _, args := range cmds {
@@ -1004,7 +1012,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 	}
 	wantRootCmds := []string{
 		"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs",
-		"doctor", "config",
+		"doctor", "config", "audit",
 		"version", "help", "completion",
 	}
 	assertSliceEqual("root", parseSectionCommands(rootHelp, rootSections...), wantRootCmds)
@@ -1029,6 +1037,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 		{[]string{"default-apps"}, []string{"list", "get", "set", "unset", "mime"}},
 		{[]string{"default-apps", "mime"}, []string{"list", "get", "set", "unset"}},
 		{[]string{"default-dirs"}, []string{"list", "get", "set", "unset"}},
+		{[]string{"audit"}, []string{"list", "path", "clear"}},
 	}
 
 	for _, tc := range cases {

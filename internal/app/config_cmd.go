@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"conf/internal/cli"
 	"conf/internal/config"
 )
 
@@ -54,7 +55,7 @@ func (a *App) newConfigCmd() *cobra.Command {
 			return err
 		},
 	}
-	initCmd := &cobra.Command{
+	initCmd := cli.MarkMutating(&cobra.Command{
 		Use:         "init",
 		Short:       "Create a starter config.toml template",
 		Args:        cobra.NoArgs,
@@ -75,7 +76,7 @@ func (a *App) newConfigCmd() *cobra.Command {
 			_, err := fmt.Fprintf(a.Stdout, "created %s\n", a.ConfigPath)
 			return err
 		},
-	}
+	})
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Inspect or initialize configuration",

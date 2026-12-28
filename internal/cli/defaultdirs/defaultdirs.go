@@ -178,6 +178,7 @@ func New(env *cli.Env) *cobra.Command {
 			return err
 		},
 	}
+	cli.MarkMutating(setCmd)
 	setCmd.Flags().BoolVar(&setMkdir, "mkdir", false, "Create the target directory if it does not exist")
 	setCmd.Flags().BoolVar(&setDryRun, "dry-run", false, "Preview changes without writing")
 
@@ -233,6 +234,7 @@ func New(env *cli.Env) *cobra.Command {
 			return err
 		},
 	}
+	cli.MarkMutating(unsetCmd)
 	unsetCmd.Flags().BoolVar(&unsetDryRun, "dry-run", false, "Preview changes without writing")
 
 	cmd := &cobra.Command{

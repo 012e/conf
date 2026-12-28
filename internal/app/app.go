@@ -6,8 +6,11 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"conf/internal/audit"
 
 	"conf/internal/backends/audio"
 	"conf/internal/backends/backlight"
@@ -196,20 +199,152 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		autoLoadConfig: true,
 	}
 	a.registerBackends()
+	return a.Execute(args)
+}
+
+// Execute runs the Cobra command tree with args, records the audit entry if applicable,
+// and returns the process exit code (0 ok, 1 runtime error, 2 usage error).
+func (a *App) Execute(args []string) int {
 	root := a.NewRootCmd()
 	root.SetArgs(args)
-	root.SetOut(stdout)
-	root.SetErr(stderr)
+	root.SetOut(a.Stdout)
+	root.SetErr(a.Stderr)
 
-	if err := root.Execute(); err != nil {
-		errPal := a.Palette(stderr)
-		_, _ = fmt.Fprintf(stderr, "%s %v\n", errPal.ErrBold("conf:"), err)
-		if isUsageError(err) {
-			return 2
-		}
-		return 1
+	var (
+		mu              sync.Mutex
+		detectedDomain  string
+		detectedBackend string
+	)
+	for _, reg := range a.Registries() {
+		r := reg
+		r.SetOnDetect(func(dom, backend string, _ error) {
+			mu.Lock()
+			detectedDomain = dom
+			detectedBackend = backend
+			mu.Unlock()
+		})
 	}
-	return 0
+	defer func() {
+		for _, reg := range a.Registries() {
+			reg.SetOnDetect(nil)
+		}
+	}()
+
+	a.ResetAuditState()
+	start := time.Now()
+	cmd, err := root.ExecuteC()
+	duration := time.Since(start)
+
+	exitCode := 0
+	if err != nil {
+		errPal := a.Palette(a.Stderr)
+		_, _ = fmt.Fprintf(a.Stderr, "%s %v\n", errPal.ErrBold("conf:"), err)
+		if isUsageError(err) {
+			exitCode = 2
+		} else {
+			exitCode = 1
+		}
+	}
+
+	mu.Lock()
+	dom, backend := detectedDomain, detectedBackend
+	mu.Unlock()
+	a.recordAudit(cmd, args, dom, backend, err, exitCode, duration)
+	return exitCode
+}
+
+func shouldSkipAuditInvocation(cmd *cobra.Command, err error) bool {
+	if cmd == nil {
+		return false
+	}
+	if cli.ShouldSkipAudit(cmd) {
+		return true
+	}
+	if f := cmd.Flags().Lookup("help"); f != nil && f.Changed {
+		return true
+	}
+	if err == nil && cmd.HasSubCommands() {
+		return true
+	}
+	return false
+}
+
+func deriveDomainFromCommandPath(commandPath string) string {
+	switch {
+	case strings.HasPrefix(commandPath, "display brightness"):
+		return "backlight"
+	case strings.HasPrefix(commandPath, "input pointer"):
+		return "pointer"
+	case strings.HasPrefix(commandPath, "input keyboard"):
+		return "keyboard"
+	}
+	if first, _, _ := strings.Cut(commandPath, " "); first != "" {
+		return first
+	}
+	return ""
+}
+
+func (a *App) recordAudit(cmd *cobra.Command, args []string, detectedDomain, detectedBackend string, execErr error, exitCode int, duration time.Duration) {
+	if shouldSkipAuditInvocation(cmd, execErr) {
+		return
+	}
+
+	auditCfg := a.Config.Audit
+	if a.autoLoadConfig && skipConfigLoad(cmd) {
+		auditCfg = config.ApplyAuditEnv(auditCfg)
+	}
+	if !auditCfg.Enabled {
+		return
+	}
+
+	mutating := (cmd != nil && cli.IsMutatingCommand(cmd)) || a.WasMutated()
+	if mutating && cmd != nil {
+		if dryRun, derr := cmd.Flags().GetBool("dry-run"); derr == nil && dryRun {
+			mutating = false
+		}
+	}
+	if !mutating && !auditCfg.IncludeReads {
+		return
+	}
+
+	commandPath := ""
+	if cmd != nil && cmd != cmd.Root() {
+		commandPath = strings.TrimPrefix(cmd.CommandPath(), "conf ")
+	}
+	dom := detectedDomain
+	if dom == "" {
+		dom = deriveDomainFromCommandPath(commandPath)
+	}
+
+	status := "ok"
+	errMsg := ""
+	if execErr != nil {
+		status = "error"
+		errMsg = execErr.Error()
+	}
+
+	rawArgs := args
+	if rawArgs == nil {
+		rawArgs = []string{}
+	}
+
+	entry := audit.Entry{
+		Timestamp:  time.Now().UTC(),
+		Command:    commandPath,
+		Domain:     dom,
+		Backend:    detectedBackend,
+		Args:       rawArgs,
+		Mutating:   mutating,
+		Status:     status,
+		ExitCode:   exitCode,
+		Error:      errMsg,
+		DurationMs: duration.Milliseconds(),
+	}
+
+	store := audit.NewStore(audit.ResolvePath(auditCfg.Path), auditCfg.MaxEntries)
+	if writeErr := store.Append(entry); writeErr != nil {
+		a.PrintWarnings([]string{fmt.Sprintf("audit log write failed: %v", writeErr)})
+	}
 }
 
 // NewRootCmd constructs the root Cobra command for conf.
@@ -290,11 +425,14 @@ func (a *App) NewRootCmd() *cobra.Command {
 	doctorCmd.GroupID = groupConfig
 	configCmd := a.newConfigCmd()
 	configCmd.GroupID = groupConfig
+	auditCmd := a.newAuditCmd()
+	auditCmd.GroupID = groupConfig
 
 	root.AddCommand(desktopCmds...)
 	root.AddCommand(
 		doctorCmd,
 		configCmd,
+		auditCmd,
 		a.newVersionCmd(),
 	)
 	ensureHelpOrUnknownCmd(root)
