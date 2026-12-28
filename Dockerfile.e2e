@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wireplumber \
     x11-xkb-utils \
     x11-xserver-utils \
+    xdg-utils \
     xinput \
     xkb-data \
     xvfb \

@@ -45,10 +45,24 @@ func (c *Config) BackendOverride(domain string) string {
 	if c == nil || c.Backends == nil {
 		return ""
 	}
-	if v := strings.TrimSpace(c.Backends[strings.ToLower(domain)]); v != "" {
+	lower := strings.ToLower(domain)
+	if v := strings.TrimSpace(c.Backends[lower]); v != "" {
 		return v
 	}
-	return strings.TrimSpace(c.Backends[domain])
+	if v := strings.TrimSpace(c.Backends[domain]); v != "" {
+		return v
+	}
+	if alt := strings.ReplaceAll(lower, "-", "_"); alt != lower {
+		if v := strings.TrimSpace(c.Backends[alt]); v != "" {
+			return v
+		}
+	}
+	if alt := strings.ReplaceAll(lower, "_", "-"); alt != lower {
+		if v := strings.TrimSpace(c.Backends[alt]); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // ResolveAlias maps an alias within a scope (e.g. "audio_outputs", "input_devices")
@@ -83,7 +97,7 @@ func (c *Config) GetDefault(key, fallback string) string {
 }
 
 // knownDomains lists the canonical domain names registered by internal/app.
-var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "bluetooth", "notify"}
+var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps"}
 var knownDefaults = []string{"touchpad", "backlight"}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
@@ -103,7 +117,7 @@ type LoadOptions struct {
 func newViper(domains, defaults []string) *viper.Viper {
 	v := viper.New()
 	v.SetEnvPrefix("CONF")
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 	v.AutomaticEnv()
 	for _, d := range domains {
 		d = strings.ToLower(strings.TrimSpace(d))
@@ -213,6 +227,7 @@ func Template() string {
 # power = "powerprofilesctl"
 # bluetooth = "bluetoothctl"
 # notify = "dunstctl"
+# default-apps = "mimeapps"   # mimeapps | xdg-mime
 
 [defaults]
 touchpad = "touchpad"
@@ -229,5 +244,9 @@ touchpad = "touchpad"
 
 [aliases.input_devices]
 # touchpad = "ELAN06FA:00 04F3:31BE Touchpad"
+
+[aliases.default_apps]
+# zen = "app.zen_browser.zen.desktop"
+# zathura = "org.pwmt.zathura.desktop"
 `
 }

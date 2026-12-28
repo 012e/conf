@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"conf/internal/config"
@@ -198,4 +199,65 @@ func TestLoadWithOptionsRequireFile(t *testing.T) {
 	if got := cfg.BackendOverride("audio"); got != "pactl" {
 		t.Fatalf("expected audio=pactl, got %q", got)
 	}
+}
+
+func TestDefaultAppsConfig(t *testing.T) {
+	if !slices.Contains(config.KnownDomains(), "default-apps") {
+		t.Fatalf("expected KnownDomains() to include default-apps, got %v", config.KnownDomains())
+	}
+
+	t.Run("env override", func(t *testing.T) {
+		t.Setenv("CONF_BACKENDS_DEFAULT_APPS", "xdg-mime")
+		cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+		if err != nil {
+			t.Fatalf("Load failed: %v", err)
+		}
+		if got := cfg.BackendOverride("default-apps"); got != "xdg-mime" {
+			t.Fatalf("expected default-apps=xdg-mime from env, got %q", got)
+		}
+	})
+
+	t.Run("toml hyphenated backend key", func(t *testing.T) {
+		cfg, err := config.ParseString("[backends]\ndefault-apps = \"mimeapps\"\n")
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if got := cfg.BackendOverride("default-apps"); got != "mimeapps" {
+			t.Fatalf("expected default-apps=mimeapps, got %q", got)
+		}
+		if got := cfg.BackendOverride("default_apps"); got != "mimeapps" {
+			t.Fatalf("expected default_apps=mimeapps fallback, got %q", got)
+		}
+	})
+
+	t.Run("toml underscored backend key", func(t *testing.T) {
+		cfg, err := config.ParseString("[backends]\ndefault_apps = \"xdg-mime\"\n")
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if got := cfg.BackendOverride("default-apps"); got != "xdg-mime" {
+			t.Fatalf("expected default-apps=xdg-mime, got %q", got)
+		}
+	})
+
+	t.Run("aliases default_apps", func(t *testing.T) {
+		src := `
+[aliases.default_apps]
+zen = "app.zen_browser.zen.desktop"
+zathura = "org.pwmt.zathura.desktop"
+`
+		cfg, err := config.ParseString(src)
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if got := cfg.ResolveAlias("default_apps", "zen"); got != "app.zen_browser.zen.desktop" {
+			t.Fatalf("expected zen alias, got %q", got)
+		}
+		if got := cfg.ResolveAlias("default_apps", "zathura"); got != "org.pwmt.zathura.desktop" {
+			t.Fatalf("expected zathura alias, got %q", got)
+		}
+		if got := cfg.ResolveAlias("default_apps", "firefox"); got != "firefox" {
+			t.Fatalf("expected unmatched alias to pass through, got %q", got)
+		}
+	})
 }

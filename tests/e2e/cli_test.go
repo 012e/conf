@@ -37,6 +37,7 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 		{"power", "--help"},
 		{"bluetooth", "--help"},
 		{"notify", "--help"},
+		{"default-apps", "--help"},
 		{"config", "--help"},
 		{"doctor", "--help"},
 	} {
@@ -130,8 +131,8 @@ func TestDoctorAndOverrides(t *testing.T) {
 		ConfigPath string                  `json:"config_path"`
 		Domains    []registry.DomainReport `json:"domains"`
 	}](t, res.Stdout)
-	if len(report.Domains) != 9 {
-		t.Fatalf("expected 9 domains in doctor report, got %d", len(report.Domains))
+	if len(report.Domains) != 10 {
+		t.Fatalf("expected 10 domains in doctor report, got %d", len(report.Domains))
 	}
 
 	// Text table output works and respects --color=never / --color=always

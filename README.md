@@ -5,9 +5,9 @@ Centralized desktop configuration CLI in Go with extensible **Factory + Registry
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `bluetooth.go`, `notify.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`, `defaultapps`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -67,6 +67,11 @@ conf power profile get               # active power profile (or `set <name>`)
 conf bluetooth power toggle          # get/on/off/toggle Bluetooth
 conf notify pause toggle             # get/on/off/toggle notification pause
 conf notify close                    # close all active notifications
+
+conf default-apps list               # show default apps for common roles (or `--all`)
+conf default-apps get browser        # get default for a role, MIME type, .ext, or scheme:
+conf default-apps set browser firefox # set default app (with optional fallbacks)
+conf default-apps unset pdf          # remove user override from mimeapps.list
 ```
 
 Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`). Note that `display` and `input` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`) rather than directly on `display`/`input`.

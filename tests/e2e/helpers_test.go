@@ -189,6 +189,7 @@ func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 			"CONF_BACKENDS_POWER",
 			"CONF_BACKENDS_BLUETOOTH",
 			"CONF_BACKENDS_NOTIFY",
+			"CONF_BACKENDS_DEFAULT_APPS",
 			"CONF_DEFAULTS_BACKLIGHT",
 			"CONF_DEFAULTS_TOUCHPAD",
 		),
