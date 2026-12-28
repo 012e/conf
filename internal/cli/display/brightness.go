@@ -115,9 +115,9 @@ func newBrightnessCmd(env *cli.Env) *cobra.Command {
 
 	brightnessCmd.AddCommand(
 		brightnessGetCmd,
-		brightnessSetCmd,
-		brightnessUpCmd,
-		brightnessDownCmd,
+		cli.MarkMutating(brightnessSetCmd),
+		cli.MarkMutating(brightnessUpCmd),
+		cli.MarkMutating(brightnessDownCmd),
 	)
 
 	return brightnessCmd
