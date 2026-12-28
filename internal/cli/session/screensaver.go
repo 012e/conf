@@ -14,19 +14,14 @@ func newScreenSaverCmd(env *cli.Env, detect func() (domain.Session, error)) *cob
 		if env.JSONOutput {
 			return env.EmitJSON(st)
 		}
-		p := env.Palette(env.Stdout)
-		if st.ScreenSaver {
-			_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", p.OK("on"))
-			return err
-		}
-		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", p.Warn("off"))
+		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", formatScreenSaverSummary(st, env.Palette(env.Stdout)))
 		return err
 	}
 
-	return cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
+	cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
 		Use:     "screensaver",
-		Short:   "Turn the screensaver on or off",
-		GetDesc: "Show whether the screensaver is enabled",
+		Short:   "Manage the screensaver and its timeout",
+		GetDesc: "Show screensaver state and timeout",
 		OnDesc:  "Turn the screensaver on",
 		OffDesc: "Turn the screensaver off",
 		TogDesc: "Toggle the screensaver",
@@ -53,4 +48,27 @@ func newScreenSaverCmd(env *cli.Env, detect func() (domain.Session, error)) *cob
 			return printScreenSaver(st)
 		},
 	})
+
+	cmd.AddCommand(cli.MarkMutating(&cobra.Command{
+		Use:   "set <duration>",
+		Short: "Set screensaver timeout (e.g. 10m, 300, or 0/off/never to disable)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			secs, err := parseTimeoutSec(args[0])
+			if err != nil {
+				return err
+			}
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			st, err := b.SetScreenSaverTimeout(secs)
+			if err != nil {
+				return err
+			}
+			return printScreenSaver(st)
+		},
+	}))
+
+	return cmd
 }

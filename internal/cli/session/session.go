@@ -12,7 +12,7 @@ func New(env *cli.Env) *cobra.Command {
 	var override string
 	cmd := &cobra.Command{
 		Use:   domain.DomainSession,
-		Short: "Manage automatic screen sleep and screensaver",
+		Short: "Manage idle screen sleep and screensaver",
 	}
 	cli.AddBackendFlag(cmd, &override, domain.DomainSession)
 
@@ -25,9 +25,7 @@ func New(env *cli.Env) *cobra.Command {
 	}
 
 	cmd.AddCommand(
-		newScreenOffCmd(env, detect),
 		newIdleCmd(env, detect),
-		newSleepCmd(env, detect),
 		newScreenSaverCmd(env, detect),
 	)
 	return cmd

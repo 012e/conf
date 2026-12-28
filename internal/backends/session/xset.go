@@ -72,6 +72,7 @@ func ParseDPMS(out string) domain.SessionState {
 		case inSS:
 			if m := reSSTimeout.FindStringSubmatch(t); m != nil {
 				v, _ := strconv.Atoi(m[1])
+				st.ScreenSaverSec = v
 				st.ScreenSaver = v > 0
 			}
 		case inDPMS:
@@ -144,12 +145,18 @@ func (b *xsetBackend) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionSt
 		{"off", t.OffSec},
 	} {
 		if field.val != nil && *field.val < 0 {
-			return domain.SessionState{}, fmt.Errorf("%s timeout must be non-negative (got %d)", field.name, *field.val)
+			return domain.SessionState{}, fmt.Errorf("invalid argument: %s timeout must be non-negative (got %d)", field.name, *field.val)
+		}
+	}
+
+	needStatus := t.StandbySec == nil || t.SuspendSec == nil || t.OffSec == nil
+	if !needStatus {
+		if err := domain.ValidateSleepTimeouts(*t.StandbySec, *t.SuspendSec, *t.OffSec); err != nil {
+			return domain.SessionState{}, err
 		}
 	}
 
 	var cur domain.SessionState
-	needStatus := t.StandbySec == nil || t.SuspendSec == nil || t.OffSec == nil
 	if needStatus {
 		var err error
 		cur, err = b.Status()
@@ -171,6 +178,12 @@ func (b *xsetBackend) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionSt
 		off = *t.OffSec
 	}
 
+	if needStatus {
+		if err := domain.ValidateSleepTimeouts(standby, suspend, off); err != nil {
+			return cur, err
+		}
+	}
+
 	if _, err := b.r.Run(
 		backendName,
 		"dpms",
@@ -187,6 +200,22 @@ func (b *xsetBackend) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionSt
 	}
 	if _, err := b.r.Run(backendName, dpmsFlag); err != nil {
 		return cur, err
+	}
+	return b.Status()
+}
+
+// SetScreenSaverTimeout sets the X11 screen saver timeout in seconds.
+// A value of 0 disables the screen saver (`xset s off`).
+func (b *xsetBackend) SetScreenSaverTimeout(sec int) (domain.SessionState, error) {
+	if sec < 0 {
+		return domain.SessionState{}, fmt.Errorf("invalid argument: screensaver timeout must be non-negative (got %d)", sec)
+	}
+	arg := "off"
+	if sec > 0 {
+		arg = strconv.Itoa(sec)
+	}
+	if _, err := b.r.Run(backendName, "s", arg); err != nil {
+		return domain.SessionState{}, err
 	}
 	return b.Status()
 }

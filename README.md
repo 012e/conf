@@ -64,12 +64,12 @@ conf display brightness set 50%      # set screen brightness
 conf display brightness up 10%       # increase screen brightness
 conf display brightness down 10%     # decrease screen brightness
 
-conf session screen-off get          # show screen power-off state and timeout
-conf session screen-off set 10m      # turn screen off after 10m (or `on`/`off`/`toggle`, `0` to disable)
-conf session idle get                # show idle timings and screensaver state
+conf session idle get                # show screen sleep and screensaver state
+conf session idle set 10m            # turn screen off after 10m (or `0`/`off`/`never`)
 conf session idle set --standby 5m --suspend 10m --off 15m
-conf session sleep toggle            # get/on/off/toggle screen sleep
+conf session idle toggle             # get/on/off/toggle screen sleep
 conf session screensaver toggle      # get/on/off/toggle screensaver
+conf session screensaver set 10m     # set screensaver timeout (or `0`/`off`/`never`)
 
 conf input pointer list              # list pointer devices
 conf input pointer touchpad toggle   # get/on/off/toggle touchpad

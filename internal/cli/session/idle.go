@@ -15,32 +15,37 @@ func newIdleCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Comm
 			return env.EmitJSON(st)
 		}
 		p := env.Palette(env.Stdout)
-		ss := p.Warn("off")
-		if st.ScreenSaver {
-			ss = p.OK("on")
-		}
-		if _, err := fmt.Fprintf(env.Stdout, "screen-off: %s\n", formatSleepSummary(st, p)); err != nil {
+		if _, err := fmt.Fprintf(env.Stdout, "screen-sleep: %s\n", formatSleepSummary(st, p)); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", ss)
+		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", formatScreenSaverSummary(st, p))
 		return err
 	}
 
-	cmd := &cobra.Command{
-		Use:   "idle",
-		Short: "Configure idle timings for standby, suspend, and screen-off",
-	}
-
-	cmd.AddCommand(&cobra.Command{
-		Use:   "get",
-		Short: "Show current idle timings and screensaver state",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+	cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
+		Use:     "idle",
+		Short:   "Manage automatic screen sleep and idle timeouts",
+		GetDesc: "Show current idle timeouts and screensaver state",
+		OnDesc:  "Turn automatic screen sleep on",
+		OffDesc: "Turn automatic screen sleep off",
+		TogDesc: "Toggle automatic screen sleep",
+		Get: func() error {
 			b, err := detect()
 			if err != nil {
 				return err
 			}
 			st, err := b.Status()
+			if err != nil {
+				return err
+			}
+			return printIdle(st)
+		},
+		Set: func(mode string) error {
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			st, err := b.SetSleep(mode)
 			if err != nil {
 				return err
 			}
@@ -54,39 +59,61 @@ func newIdleCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Comm
 		offRaw     string
 	)
 	setCmd := &cobra.Command{
-		Use:   "set",
-		Short: "Set idle timeouts for standby, suspend, and/or screen-off (e.g. --standby 5m --off 15m)",
-		Args:  cobra.NoArgs,
-		RunE: func(c *cobra.Command, _ []string) error {
-			var timeouts domain.SleepTimeouts
-			changed := false
+		Use:   "set [duration]",
+		Short: "Set screen idle timeouts (e.g. 10m, or --standby 5m --suspend 10m --off 15m)",
+		Long: "Set screen idle timeouts.\n\n" +
+			"Passing a positional duration sets screen-off only and clears standby and suspend " +
+			"(use 0, off, or never to disable).\n" +
+			"Passing --standby, --suspend, and/or --off updates only the specified stages and preserves " +
+			"the others (non-zero stages must satisfy standby <= suspend <= off).",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			standbyChanged := c.Flags().Changed("standby")
+			suspendChanged := c.Flags().Changed("suspend")
+			offChanged := c.Flags().Changed("off")
+			anyFlagChanged := standbyChanged || suspendChanged || offChanged
 
-			if c.Flags().Changed("standby") {
-				v, err := parseTimeoutSec(standbyRaw)
+			if len(args) == 1 && anyFlagChanged {
+				return fmt.Errorf("invalid argument: cannot combine positional duration with --standby, --suspend, or --off")
+			}
+			if len(args) == 0 && !anyFlagChanged {
+				return fmt.Errorf("requires at least one of a duration argument, --standby, --suspend, or --off")
+			}
+
+			var timeouts domain.SleepTimeouts
+			if len(args) == 1 {
+				secs, err := parseTimeoutSec(args[0])
 				if err != nil {
 					return err
 				}
-				timeouts.StandbySec = &v
-				changed = true
-			}
-			if c.Flags().Changed("suspend") {
-				v, err := parseTimeoutSec(suspendRaw)
-				if err != nil {
-					return err
+				zero := 0
+				timeouts = domain.SleepTimeouts{
+					StandbySec: &zero,
+					SuspendSec: &zero,
+					OffSec:     &secs,
 				}
-				timeouts.SuspendSec = &v
-				changed = true
-			}
-			if c.Flags().Changed("off") {
-				v, err := parseTimeoutSec(offRaw)
-				if err != nil {
-					return err
+			} else {
+				if standbyChanged {
+					v, err := parseTimeoutSec(standbyRaw)
+					if err != nil {
+						return err
+					}
+					timeouts.StandbySec = &v
 				}
-				timeouts.OffSec = &v
-				changed = true
-			}
-			if !changed {
-				return fmt.Errorf("requires at least one of --standby, --suspend, or --off")
+				if suspendChanged {
+					v, err := parseTimeoutSec(suspendRaw)
+					if err != nil {
+						return err
+					}
+					timeouts.SuspendSec = &v
+				}
+				if offChanged {
+					v, err := parseTimeoutSec(offRaw)
+					if err != nil {
+						return err
+					}
+					timeouts.OffSec = &v
+				}
 			}
 
 			b, err := detect()
@@ -100,9 +127,9 @@ func newIdleCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Comm
 			return printIdle(st)
 		},
 	}
-	setCmd.Flags().StringVar(&standbyRaw, "standby", "", "Time before standby (e.g. 5m, 300, 0 to disable)")
-	setCmd.Flags().StringVar(&suspendRaw, "suspend", "", "Time before suspend (e.g. 10m, 600, 0 to disable)")
-	setCmd.Flags().StringVar(&offRaw, "off", "", "Time before turning the screen off (e.g. 15m, 900, 0 to disable)")
+	setCmd.Flags().StringVar(&standbyRaw, "standby", "", "Time before standby (e.g. 5m, 300, or 0/off/never to disable)")
+	setCmd.Flags().StringVar(&suspendRaw, "suspend", "", "Time before screen suspend/sleep (e.g. 10m, 600, or 0/off/never to disable)")
+	setCmd.Flags().StringVar(&offRaw, "off", "", "Time before turning the screen off (e.g. 15m, 900, or 0/off/never to disable)")
 
 	cmd.AddCommand(cli.MarkMutating(setCmd))
 	return cmd
