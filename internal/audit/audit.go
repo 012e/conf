@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gofrs/flock"
 )
 
 const maxScanTokenSize = 1024 * 1024
@@ -127,6 +129,12 @@ func NewStore(path string, maxEntries int) *Store {
 	}
 }
 
+const lockFileSuffix = ".lock"
+
+func (s *Store) lockPath() string {
+	return s.Path + lockFileSuffix
+}
+
 // Append writes an entry to the audit log and enforces MaxEntries in-place under a file lock.
 func (s *Store) Append(e Entry) error {
 	if s.Path == "" {
@@ -148,16 +156,17 @@ func (s *Store) Append(e Entry) error {
 		return fmt.Errorf("create audit directory: %w", err)
 	}
 
+	fileLock := flock.New(s.lockPath())
+	if err := fileLock.Lock(); err != nil {
+		return fmt.Errorf("lock audit log: %w", err)
+	}
+	defer func() { _ = fileLock.Unlock() }()
+
 	f, err := os.OpenFile(s.Path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return fmt.Errorf("open audit log: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-
-	if err := lockFile(f); err != nil {
-		return fmt.Errorf("lock audit log: %w", err)
-	}
-	defer unlockFile(f)
 
 	line, err := json.Marshal(e)
 	if err != nil {
@@ -233,6 +242,19 @@ func (s *Store) Read(q Query) ([]Entry, error) {
 	if s.Path == "" {
 		return []Entry{}, nil
 	}
+	if _, err := os.Stat(s.Path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return []Entry{}, nil
+		}
+		return nil, fmt.Errorf("open audit log: %w", err)
+	}
+
+	fileLock := flock.New(s.lockPath())
+	if err := fileLock.RLock(); err != nil {
+		return nil, fmt.Errorf("lock audit log: %w", err)
+	}
+	defer func() { _ = fileLock.Unlock() }()
+
 	f, err := os.OpenFile(s.Path, os.O_RDONLY, 0)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -241,11 +263,6 @@ func (s *Store) Read(q Query) ([]Entry, error) {
 		return nil, fmt.Errorf("open audit log: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-
-	if err := lockFileShared(f); err != nil {
-		return nil, fmt.Errorf("lock audit log: %w", err)
-	}
-	defer unlockFile(f)
 
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxScanTokenSize)
@@ -309,6 +326,19 @@ func (s *Store) Clear() (int, error) {
 	if s.Path == "" {
 		return 0, nil
 	}
+	if _, err := os.Stat(s.Path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("open audit log: %w", err)
+	}
+
+	fileLock := flock.New(s.lockPath())
+	if err := fileLock.Lock(); err != nil {
+		return 0, fmt.Errorf("lock audit log: %w", err)
+	}
+	defer func() { _ = fileLock.Unlock() }()
+
 	f, err := os.OpenFile(s.Path, os.O_RDWR, 0)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -317,11 +347,6 @@ func (s *Store) Clear() (int, error) {
 		return 0, fmt.Errorf("open audit log: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-
-	if err := lockFile(f); err != nil {
-		return 0, fmt.Errorf("lock audit log: %w", err)
-	}
-	defer unlockFile(f)
 
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxScanTokenSize)
