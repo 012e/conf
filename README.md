@@ -24,7 +24,9 @@ conf doctor --backend audio=pactl --backend display=xrandr  # repeatable overrid
 conf config init                     # create ~/.config/conf/config.toml template
 
 conf audio volume get                # read volume
-conf audio volume set +5%            # adjust volume
+conf audio volume set 50%            # set volume
+conf audio volume up 5%              # increase volume
+conf audio volume down 5%            # decrease volume
 conf audio mute toggle               # get/on/off/toggle mute
 conf audio output list               # list speakers and headphones
 conf audio output get                # show default speaker/headphone output

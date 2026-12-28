@@ -80,20 +80,25 @@ func (b *amixerBackend) Status() (domain.AudioStatus, error) {
 	}, nil
 }
 
-func (b *amixerBackend) SetVolume(spec string) (int, error) {
-	vs, err := ParseVolumeSpec(spec)
+func (b *amixerBackend) SetVolume(percent int) (int, error) {
+	if err := validateVolumePercent(percent); err != nil {
+		return 0, err
+	}
+	arg := fmt.Sprintf("%d%%", percent)
+	out, err := b.r.Run("amixer", "sset", "Master", arg)
 	if err != nil {
 		return 0, err
 	}
+	vol, _, err := parseAmixer(out)
+	return vol, err
+}
+
+func (b *amixerBackend) AdjustVolume(delta int) (int, error) {
 	var arg string
-	if vs.Relative {
-		if vs.Percent >= 0 {
-			arg = fmt.Sprintf("%d%%+", vs.Percent)
-		} else {
-			arg = fmt.Sprintf("%d%%-", -vs.Percent)
-		}
+	if delta >= 0 {
+		arg = fmt.Sprintf("%d%%+", delta)
 	} else {
-		arg = fmt.Sprintf("%d%%", vs.Percent)
+		arg = fmt.Sprintf("%d%%-", -delta)
 	}
 	out, err := b.r.Run("amixer", "sset", "Master", arg)
 	if err != nil {

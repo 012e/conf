@@ -32,55 +32,98 @@ func New(env *cli.Env) *cobra.Command {
 		return sw, nil
 	}
 
+	printVolume := func(vol int) error {
+		if env.JSONOutput {
+			return env.EmitJSON(map[string]int{"volume": vol})
+		}
+		_, err := fmt.Fprintf(env.Stdout, "%d%%\n", vol)
+		return err
+	}
+
 	volCmd := &cobra.Command{
 		Use:   "volume",
-		Short: "Get or set the volume",
+		Short: "Get, set, or adjust the volume",
 	}
-	volSetCmd := &cobra.Command{
-		Use:   "set <value|+N%|-N%>",
-		Short: "Set or adjust the volume",
-		Long:  "Set or adjust the volume (e.g. 50, 50%, 0.5 for 0.0-1.5 ratio, +5%, -10%, +5, or -5).",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+	volGetCmd := &cobra.Command{
+		Use:   "get",
+		Short: "Get the current volume",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
 			b, err := detect()
 			if err != nil {
 				return err
 			}
-			vol, err := b.SetVolume(args[0])
+			st, err := b.Status()
 			if err != nil {
 				return err
 			}
-			if env.JSONOutput {
-				return env.EmitJSON(map[string]int{"volume": vol})
-			}
-			_, err = fmt.Fprintf(env.Stdout, "%d%%\n", vol)
-			return err
+			return printVolume(st.Volume)
 		},
 	}
-	cli.AllowNegativeArgs(volSetCmd)
-	volCmd.AddCommand(
-		&cobra.Command{
-			Use:   "get",
-			Short: "Get the current volume",
-			Args:  cobra.NoArgs,
-			RunE: func(_ *cobra.Command, _ []string) error {
-				b, err := detect()
-				if err != nil {
-					return err
-				}
-				st, err := b.Status()
-				if err != nil {
-					return err
-				}
-				if env.JSONOutput {
-					return env.EmitJSON(map[string]int{"volume": st.Volume})
-				}
-				_, err = fmt.Fprintf(env.Stdout, "%d%%\n", st.Volume)
+	volSetCmd := &cobra.Command{
+		Use:   "set <value>",
+		Short: "Set the volume",
+		Long:  "Set the volume to an absolute level (e.g. 50, 50%, or 0.5 for 0.0-1.5 ratio).",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			pct, err := domain.ParseVolume(args[0])
+			if err != nil {
 				return err
-			},
+			}
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			vol, err := b.SetVolume(pct)
+			if err != nil {
+				return err
+			}
+			return printVolume(vol)
 		},
-		volSetCmd,
-	)
+	}
+	volUpCmd := &cobra.Command{
+		Use:   "up <amount>",
+		Short: "Increase the volume",
+		Long:  "Increase the volume by a percentage step (e.g. 5 or 5%).",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			step, err := domain.ParseVolumeStep(args[0])
+			if err != nil {
+				return err
+			}
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			vol, err := b.AdjustVolume(step)
+			if err != nil {
+				return err
+			}
+			return printVolume(vol)
+		},
+	}
+	volDownCmd := &cobra.Command{
+		Use:   "down <amount>",
+		Short: "Decrease the volume",
+		Long:  "Decrease the volume by a percentage step (e.g. 5 or 5%).",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			step, err := domain.ParseVolumeStep(args[0])
+			if err != nil {
+				return err
+			}
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			vol, err := b.AdjustVolume(-step)
+			if err != nil {
+				return err
+			}
+			return printVolume(vol)
+		},
+	}
+	volCmd.AddCommand(volGetCmd, volSetCmd, volUpCmd, volDownCmd)
 
 	printMute := func(muted bool) error {
 		if env.JSONOutput {

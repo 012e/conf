@@ -142,20 +142,24 @@ func (b *pactlBackend) Status() (domain.AudioStatus, error) {
 	return st, nil
 }
 
-func (b *pactlBackend) SetVolume(spec string) (int, error) {
-	vs, err := ParseVolumeSpec(spec)
-	if err != nil {
+func (b *pactlBackend) SetVolume(percent int) (int, error) {
+	if err := validateVolumePercent(percent); err != nil {
 		return 0, err
 	}
+	arg := fmt.Sprintf("%d%%", percent)
+	if _, err := b.r.Run("pactl", "set-sink-volume", "@DEFAULT_SINK@", arg); err != nil {
+		return 0, err
+	}
+	st, err := b.Status()
+	return st.Volume, err
+}
+
+func (b *pactlBackend) AdjustVolume(delta int) (int, error) {
 	var arg string
-	if vs.Relative {
-		if vs.Percent >= 0 {
-			arg = fmt.Sprintf("+%d%%", vs.Percent)
-		} else {
-			arg = fmt.Sprintf("-%d%%", -vs.Percent)
-		}
+	if delta >= 0 {
+		arg = fmt.Sprintf("+%d%%", delta)
 	} else {
-		arg = fmt.Sprintf("%d%%", vs.Percent)
+		arg = fmt.Sprintf("-%d%%", -delta)
 	}
 	if _, err := b.r.Run("pactl", "set-sink-volume", "@DEFAULT_SINK@", arg); err != nil {
 		return 0, err

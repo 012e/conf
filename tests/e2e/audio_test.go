@@ -41,18 +41,18 @@ func TestAudioPactlFullFlow(t *testing.T) {
 		_ = runConf(t, append(base, "mute", mode), env...)
 	})
 
-	// Volume absolute, relative +, relative -
+	// Volume absolute, up, down
 	v50 := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "set", "50%"), env...).Stdout)
 	if v50["volume"] != 50 {
 		t.Fatalf("volume set 50%% = %d, want 50", v50["volume"])
 	}
-	v60 := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "set", "+10%"), env...).Stdout)
+	v60 := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "up", "10%"), env...).Stdout)
 	if v60["volume"] != 60 {
-		t.Fatalf("volume set +10%% = %d, want 60", v60["volume"])
+		t.Fatalf("volume up 10%% = %d, want 60", v60["volume"])
 	}
-	v45 := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "set", "-15%"), env...).Stdout)
+	v45 := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "down", "15%"), env...).Stdout)
 	if v45["volume"] != 45 {
-		t.Fatalf("volume set -15%% = %d, want 45", v45["volume"])
+		t.Fatalf("volume down 15%% = %d, want 45", v45["volume"])
 	}
 	volText := mustRunConf(t, append(base, "volume", "get"), env...)
 	if strings.TrimSpace(volText.Stdout) != "45%" {
@@ -216,9 +216,9 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 	// Verify the CLI commands succeed and assert exact values only when the sink supports mutation.
 	v := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "set", "40%"), env...).Stdout)
 	if v["volume"] == 40 {
-		v = mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "set", "+10%"), env...).Stdout)
+		v = mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "up", "10%"), env...).Stdout)
 		if v["volume"] != 50 {
-			t.Fatalf("wpctl volume set +10%% = %d, want 50", v["volume"])
+			t.Fatalf("wpctl volume up 10%% = %d, want 50", v["volume"])
 		}
 		m := mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "on"), env...).Stdout)
 		if !m["muted"] {
@@ -274,6 +274,10 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 	}
 	badVol := runConf(t, append(baseJSON, "volume", "set", "loud"), env...)
 	assertCleanJSONError(t, badVol, 1, "")
+	badRelPlus := runConf(t, append(baseJSON, "volume", "set", "+10%"), env...)
+	assertCleanJSONError(t, badRelPlus, 1, "relative adjustments are not supported")
+	badRelMinus := runConf(t, append(baseJSON, "volume", "set", "-10%"), env...)
+	assertCleanJSONError(t, badRelMinus, 2, "unknown shorthand flag")
 
 	// Text output headers for output list and input list.
 	outListTxt := mustRunConf(t, append(base, "output", "list"), env...).Stdout
@@ -412,13 +416,13 @@ esac
 	if v65["volume"] != 65 {
 		t.Fatalf("amixer volume set 65%% = %d, want 65", v65["volume"])
 	}
-	v75 := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "set", "+10%"}, env...).Stdout)
+	v75 := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "up", "10%"}, env...).Stdout)
 	if v75["volume"] != 75 {
-		t.Fatalf("amixer volume set +10%% = %d, want 75", v75["volume"])
+		t.Fatalf("amixer volume up 10%% = %d, want 75", v75["volume"])
 	}
-	v60 := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "set", "-15%"}, env...).Stdout)
+	v60 := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "down", "15%"}, env...).Stdout)
 	if v60["volume"] != 60 {
-		t.Fatalf("amixer volume set -15%% = %d, want 60", v60["volume"])
+		t.Fatalf("amixer volume down 15%% = %d, want 60", v60["volume"])
 	}
 
 	// Mute on / toggle / off
