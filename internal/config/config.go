@@ -326,7 +326,7 @@ func Template() string {
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
 # display = "xrandr"          # xrandr
-# backlight = "logind"        # logind | sysfs
+# backlight = "logind"        # logind | sysfs | xrandr
 # session = "xset"            # xset
 # pointer = "xinput"          # xinput
 # keyboard = "setxkbmap"      # setxkbmap
@@ -338,7 +338,7 @@ func Template() string {
 
 [defaults]
 touchpad = "touchpad"
-# backlight = "intel_backlight"
+# backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
 
 [aliases.audio_outputs]
 # speakers / headphones

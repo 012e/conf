@@ -25,6 +25,8 @@ func New(env *cli.Env) *cobra.Command {
 	}
 
 	cmd.AddCommand(
+		newScreenOffCmd(env, detect),
+		newIdleCmd(env, detect),
 		newSleepCmd(env, detect),
 		newScreenSaverCmd(env, detect),
 	)

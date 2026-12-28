@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -125,6 +126,66 @@ func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
 		}
 	}
 	if _, err := b.r.Run(backendName, arg); err != nil {
+		return cur, err
+	}
+	return b.Status()
+}
+
+// SetSleepTimeouts updates DPMS standby, suspend, and off timeouts (in seconds).
+// Nil fields preserve the current value reported by `xset q`.
+// Setting any non-zero timeout automatically enables DPMS; setting all three to 0 disables DPMS.
+func (b *xsetBackend) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionState, error) {
+	for _, field := range []struct {
+		name string
+		val  *int
+	}{
+		{"standby", t.StandbySec},
+		{"suspend", t.SuspendSec},
+		{"off", t.OffSec},
+	} {
+		if field.val != nil && *field.val < 0 {
+			return domain.SessionState{}, fmt.Errorf("%s timeout must be non-negative (got %d)", field.name, *field.val)
+		}
+	}
+
+	var cur domain.SessionState
+	needStatus := t.StandbySec == nil || t.SuspendSec == nil || t.OffSec == nil
+	if needStatus {
+		var err error
+		cur, err = b.Status()
+		if err != nil {
+			return cur, err
+		}
+	}
+
+	standby := cur.StandbySec
+	if t.StandbySec != nil {
+		standby = *t.StandbySec
+	}
+	suspend := cur.SuspendSec
+	if t.SuspendSec != nil {
+		suspend = *t.SuspendSec
+	}
+	off := cur.OffSec
+	if t.OffSec != nil {
+		off = *t.OffSec
+	}
+
+	if _, err := b.r.Run(
+		backendName,
+		"dpms",
+		strconv.Itoa(standby),
+		strconv.Itoa(suspend),
+		strconv.Itoa(off),
+	); err != nil {
+		return cur, err
+	}
+
+	dpmsFlag := "-dpms"
+	if standby > 0 || suspend > 0 || off > 0 {
+		dpmsFlag = "+dpms"
+	}
+	if _, err := b.r.Run(backendName, dpmsFlag); err != nil {
 		return cur, err
 	}
 	return b.Status()

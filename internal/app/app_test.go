@@ -467,6 +467,97 @@ func TestDoctorBackendOverride(t *testing.T) {
 	}
 }
 
+func TestDoctorSharedBackendNameAcrossDomains(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	a := New(config.Default(), "", nil, &out, &errBuf)
+
+	displayReg := registry.New[domain.Display]("display")
+	displayReg.Register(registry.Factory[domain.Display]{
+		Name:     "xrandr",
+		Priority: 80,
+		Probe:    func() registry.ProbeResult { return registry.OK("display xrandr") },
+		New:      func() (domain.Display, error) { return nil, nil },
+	})
+	a.Display = displayReg
+
+	backlightReg := registry.New[domain.Backlight]("backlight")
+	backlightReg.Register(registry.Factory[domain.Backlight]{
+		Name:     "logind",
+		Priority: 90,
+		Probe:    func() registry.ProbeResult { return registry.OK("logind ready") },
+		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
+	})
+	backlightReg.Register(registry.Factory[domain.Backlight]{
+		Name:     "xrandr",
+		Priority: 60,
+		Probe:    func() registry.ProbeResult { return registry.OK("backlight xrandr") },
+		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
+	})
+	a.Backlight = backlightReg
+
+	// Scoped backlight=xrandr overrides only backlight.
+	root := a.NewRootCmd()
+	root.SetArgs([]string{"--json", "doctor", "--backend", "backlight=xrandr"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("doctor --backend backlight=xrandr failed: %v", err)
+	}
+	var scoped struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &scoped); err != nil {
+		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
+	}
+	for _, dr := range scoped.Domains {
+		if dr.Domain == "backlight" {
+			if dr.Selected != "xrandr" {
+				t.Errorf("backlight selected = %q, want xrandr", dr.Selected)
+			}
+			for _, br := range dr.Backends {
+				if br.Name == "xrandr" && !br.Override {
+					t.Errorf("expected backlight xrandr marked override: %+v", br)
+				}
+			}
+		}
+		if dr.Domain == "display" {
+			for _, br := range dr.Backends {
+				if br.Override {
+					t.Errorf("display backend should not be marked override for backlight=xrandr: %+v", br)
+				}
+			}
+		}
+	}
+
+	// Bare --backend xrandr overrides both display and backlight without conflict.
+	out.Reset()
+	root = a.NewRootCmd()
+	root.SetArgs([]string{"--json", "doctor", "--backend", "xrandr"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("doctor --backend xrandr failed: %v", err)
+	}
+	var bare struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &bare); err != nil {
+		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
+	}
+	for _, dr := range bare.Domains {
+		if dr.Domain == "display" || dr.Domain == "backlight" {
+			if dr.Selected != "xrandr" {
+				t.Errorf("%s selected = %q, want xrandr", dr.Domain, dr.Selected)
+			}
+			foundOverride := false
+			for _, br := range dr.Backends {
+				if br.Name == "xrandr" && br.Override {
+					foundOverride = true
+				}
+			}
+			if !foundOverride {
+				t.Errorf("expected %s xrandr marked override: %+v", dr.Domain, dr.Backends)
+			}
+		}
+	}
+}
+
 func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)

@@ -1,9 +1,11 @@
 package session_test
 
 import (
+	"fmt"
 	"testing"
 
 	"conf/internal/backends/session"
+	"conf/internal/domain"
 )
 
 func TestParseDPMS(t *testing.T) {
@@ -24,6 +26,9 @@ DPMS (Display Power Management Signaling):
 type fakeXsetRunner struct {
 	dpmsEnabled bool
 	ssEnabled   bool
+	standbySec  int
+	suspendSec  int
+	offSec      int
 	calls       [][]string
 }
 
@@ -44,12 +49,17 @@ func (f *fakeXsetRunner) Run(name string, args ...string) (string, error) {
 			if f.dpmsEnabled {
 				dpms = "DPMS is Enabled"
 			}
-			return "Screen Saver:\n  timeout:  " + timeout + "    cycle:  600\nDPMS (Display Power Management Signaling):\n  Standby: 0    Suspend: 0    Off: 300\n  " + dpms + "\n  Monitor is On\n", nil
+			return fmt.Sprintf("Screen Saver:\n  timeout:  %s    cycle:  600\nDPMS (Display Power Management Signaling):\n  Standby: %d    Suspend: %d    Off: %d\n  %s\n  Monitor is On\n", timeout, f.standbySec, f.suspendSec, f.offSec, dpms), nil
 		case "+dpms":
 			f.dpmsEnabled = true
 		case "-dpms":
 			f.dpmsEnabled = false
 		}
+	}
+	if name == "xset" && len(args) == 4 && args[0] == "dpms" {
+		_, _ = fmt.Sscanf(args[1], "%d", &f.standbySec)
+		_, _ = fmt.Sscanf(args[2], "%d", &f.suspendSec)
+		_, _ = fmt.Sscanf(args[3], "%d", &f.offSec)
 	}
 	if name == "xset" && len(args) == 2 && args[0] == "s" {
 		switch args[1] {
@@ -63,7 +73,7 @@ func (f *fakeXsetRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestXsetFactoryWithEnv(t *testing.T) {
-	r := &fakeXsetRunner{dpmsEnabled: true, ssEnabled: true}
+	r := &fakeXsetRunner{dpmsEnabled: true, ssEnabled: true, offSec: 300}
 
 	noDisplay := session.XsetFactoryWithEnv(r, func(string) string { return "" })
 	if res := noDisplay.Probe(); res.OK {
@@ -160,5 +170,75 @@ func TestXsetFactoryWithEnv(t *testing.T) {
 	}
 	if len(r.calls) != 0 {
 		t.Fatalf("expected 0 calls for invalid SetScreenSaver mode, got %v", r.calls)
+	}
+}
+
+func TestXsetSetSleepTimeouts(t *testing.T) {
+	r := &fakeXsetRunner{dpmsEnabled: false, standbySec: 300, suspendSec: 600, offSec: 900}
+	fac := session.XsetFactoryWithEnv(r, func(k string) string {
+		if k == "DISPLAY" {
+			return ":0"
+		}
+		return ""
+	})
+	b, err := fac.New()
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	intPtr := func(v int) *int { return &v }
+	countQueries := func() int {
+		n := 0
+		for _, c := range r.calls {
+			if len(c) == 2 && c[0] == "xset" && c[1] == "q" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Negative value fails fast with zero xset calls.
+	r.calls = nil
+	if _, err := b.SetSleepTimeouts(domain.SleepTimeouts{OffSec: intPtr(-1)}); err == nil {
+		t.Fatalf("expected error for negative timeout")
+	}
+	if len(r.calls) != 0 {
+		t.Fatalf("expected 0 calls for negative timeout, got %v", r.calls)
+	}
+
+	// Partial update preserves current standby/suspend and enables DPMS.
+	r.calls = nil
+	st, err := b.SetSleepTimeouts(domain.SleepTimeouts{OffSec: intPtr(1200)})
+	if err != nil {
+		t.Fatalf("SetSleepTimeouts partial: %v", err)
+	}
+	if !st.Enabled || st.StandbySec != 300 || st.SuspendSec != 600 || st.OffSec != 1200 {
+		t.Fatalf("unexpected state after partial update: %+v", st)
+	}
+	if q := countQueries(); q != 2 {
+		t.Fatalf("expected 2 xset q calls for partial update, got %d (%v)", q, r.calls)
+	}
+
+	// Full update skips pre-Status query.
+	r.calls = nil
+	st, err = b.SetSleepTimeouts(domain.SleepTimeouts{StandbySec: intPtr(0), SuspendSec: intPtr(0), OffSec: intPtr(600)})
+	if err != nil {
+		t.Fatalf("SetSleepTimeouts full: %v", err)
+	}
+	if !st.Enabled || st.StandbySec != 0 || st.SuspendSec != 0 || st.OffSec != 600 {
+		t.Fatalf("unexpected state after full update: %+v", st)
+	}
+	if q := countQueries(); q != 1 {
+		t.Fatalf("expected 1 xset q call for full update, got %d (%v)", q, r.calls)
+	}
+
+	// Setting all stages to 0 disables DPMS.
+	r.calls = nil
+	st, err = b.SetSleepTimeouts(domain.SleepTimeouts{StandbySec: intPtr(0), SuspendSec: intPtr(0), OffSec: intPtr(0)})
+	if err != nil {
+		t.Fatalf("SetSleepTimeouts zero: %v", err)
+	}
+	if st.Enabled || st.StandbySec != 0 || st.SuspendSec != 0 || st.OffSec != 0 {
+		t.Fatalf("unexpected state after zero update: %+v", st)
 	}
 }

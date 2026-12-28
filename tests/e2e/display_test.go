@@ -133,12 +133,33 @@ func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
 		t.Fatalf("expected empty profile list after remove, got %v", afterRem)
 	}
 
-	// Backlight error path in container (no /sys/class/backlight devices expected).
+	// Backlight fallback to xrandr in container (no /sys/class/backlight devices expected).
 	entries, err := os.ReadDir("/sys/class/backlight")
 	if err != nil || len(entries) == 0 {
-		r := runConf(t, []string{"display", "brightness", "get"}, env...)
-		if r.Code != 1 {
-			t.Errorf("brightness get without sysfs backlight exited %d, want 1 (stdout=%q stderr=%q)", r.Code, r.Stdout, r.Stderr)
+		brGet := mustJSON[domain.BrightnessState](t, mustRunConf(t, []string{"--json", "display", "brightness", "get"}, env...).Stdout)
+		if brGet.Backend != "xrandr" || brGet.Device != screens[0].Name || brGet.Max != 100 {
+			t.Errorf("unexpected fallback brightness get state: %+v (want backend=xrandr device=%q max=100)", brGet, screens[0].Name)
+		}
+
+		// Explicit --backend xrandr set/up/down succeed on Xvfb (do not assert exact Percent readback since Xvfb does not persist CRTC gamma ramps).
+		for _, args := range [][]string{
+			{"--json", "display", "brightness", "--backend", "xrandr", "set", "50%"},
+			{"--json", "display", "brightness", "--backend", "xrandr", "up", "10%"},
+			{"--json", "display", "brightness", "--backend", "xrandr", "down", "10%"},
+		} {
+			st := mustJSON[domain.BrightnessState](t, mustRunConf(t, args, env...).Stdout)
+			if st.Backend != "xrandr" || st.Device != screens[0].Name || st.Max != 100 {
+				t.Errorf("conf %v returned unexpected state: %+v", args, st)
+			}
+		}
+
+		// Explicit sysfs backend and headless DISPLAY="" still fail cleanly without /sys/class/backlight.
+		if r := runConf(t, []string{"--json", "display", "brightness", "--backend", "sysfs", "get"}, env...); r.Code != 1 {
+			t.Errorf("brightness --backend sysfs get without sysfs backlight exited %d, want 1 (stdout=%q stderr=%q)", r.Code, r.Stdout, r.Stderr)
+		}
+		noDispEnv := append(append([]envOption(nil), env...), withEnv("DISPLAY", ""))
+		if r := runConf(t, []string{"--json", "display", "brightness", "get"}, noDispEnv...); r.Code != 1 {
+			t.Errorf("brightness get with DISPLAY=\"\" and no sysfs backlight exited %d, want 1 (stdout=%q stderr=%q)", r.Code, r.Stdout, r.Stderr)
 		}
 	}
 }

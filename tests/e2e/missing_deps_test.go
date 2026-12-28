@@ -97,6 +97,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "audio", "--backend", "amixer", "volume", "get"},
 		{"--json", "audio", "--backend", "wpctl", "volume", "get"},
 		{"--json", "display", "brightness", "--backend", "logind", "get"},
+		{"--json", "display", "brightness", "--backend", "xrandr", "get"},
 		{"--json", "default-apps", "--backend", "xdg-mime", "mime", "get", "application/pdf"},
 		{"--json", "default-dirs", "--backend", "xdg-user-dirs", "get", "download"},
 	} {
