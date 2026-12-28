@@ -66,6 +66,11 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"default-apps", "get"}, "get"},
 		{[]string{"default-apps", "set"}, "set"},
 		{[]string{"default-apps", "unset"}, "unset"},
+		{[]string{"default-apps", "mime"}, "mime"},
+		{[]string{"default-apps", "mime", "list"}, "list"},
+		{[]string{"default-apps", "mime", "get"}, "get"},
+		{[]string{"default-apps", "mime", "set"}, "set"},
+		{[]string{"default-apps", "mime", "unset"}, "unset"},
 	}
 
 	for _, tc := range valid {
@@ -170,6 +175,11 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"default-apps", "get", "--help"},
 		{"default-apps", "set", "--help"},
 		{"default-apps", "unset", "--help"},
+		{"default-apps", "mime", "--help"},
+		{"default-apps", "mime", "list", "--help"},
+		{"default-apps", "mime", "get", "--help"},
+		{"default-apps", "mime", "set", "--help"},
+		{"default-apps", "mime", "unset", "--help"},
 	}
 
 	for _, args := range cmds {
@@ -536,6 +546,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"notify"},
 		{"notify", "pause"},
 		{"default-apps"},
+		{"default-apps", "mime"},
 	}
 
 	for _, args := range cmds {

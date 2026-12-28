@@ -18,13 +18,28 @@ type resolvedTarget struct {
 	Mimes []string
 }
 
-func resolveTarget(b domain.DefaultApps, raw string) (resolvedTarget, error) {
+func defaultCmdHint(cmdHint string) string {
+	h := strings.TrimSpace(cmdHint)
+	if h == "" {
+		return "get"
+	}
+	return h
+}
+
+func looksLikeMimeTarget(q string) bool {
+	return strings.Contains(q, "/") ||
+		strings.HasPrefix(q, ".") ||
+		strings.HasSuffix(q, ":") ||
+		strings.HasSuffix(q, "://")
+}
+
+// resolveRoleTarget accepts only built-in role names (case-insensitive).
+func resolveRoleTarget(raw string, cmdHint string) (resolvedTarget, error) {
 	q := strings.TrimSpace(raw)
 	if q == "" {
-		return resolvedTarget{}, fmt.Errorf("target cannot be empty")
+		return resolvedTarget{}, fmt.Errorf("role cannot be empty")
 	}
 
-	// 1. Built-in role name (case-insensitive).
 	if role, ok := lookupRole(q); ok {
 		return resolvedTarget{
 			Raw:   role.Name,
@@ -33,7 +48,33 @@ func resolveTarget(b domain.DefaultApps, raw string) (resolvedTarget, error) {
 		}, nil
 	}
 
-	// 2. URI scheme (ends with ":" or "://").
+	if looksLikeMimeTarget(q) {
+		hint := defaultCmdHint(cmdHint)
+		return resolvedTarget{}, fmt.Errorf("%q is a MIME target, not a built-in role; use: conf default-apps mime %s %s", q, hint, q)
+	}
+
+	suggestions := suggestRoles(q, 3)
+	if len(suggestions) > 0 {
+		return resolvedTarget{}, fmt.Errorf("unknown role %q (did you mean: %s?); valid roles: %s", q, strings.Join(suggestions, ", "), strings.Join(roleNames(), ", "))
+	}
+	return resolvedTarget{}, fmt.Errorf("unknown role %q; valid roles: %s", q, strings.Join(roleNames(), ", "))
+}
+
+// resolveMimeTarget accepts only Layer 2 targets: URI scheme, file extension,
+// MIME wildcard, or exact MIME type.
+func resolveMimeTarget(b domain.DefaultApps, raw string, cmdHint string) (resolvedTarget, error) {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return resolvedTarget{}, fmt.Errorf("target cannot be empty")
+	}
+
+	// Reject built-in role names and point to Layer 1.
+	if role, ok := lookupRole(q); ok {
+		hint := defaultCmdHint(cmdHint)
+		return resolvedTarget{}, fmt.Errorf("%q is a built-in role, not a MIME target; use: conf default-apps %s %s", role.Name, hint, role.Name)
+	}
+
+	// 1. URI scheme (ends with ":" or "://").
 	if strings.HasSuffix(q, "://") || strings.HasSuffix(q, ":") {
 		scheme := strings.TrimSuffix(q, "://")
 		scheme = strings.TrimSuffix(scheme, ":")
@@ -48,7 +89,7 @@ func resolveTarget(b domain.DefaultApps, raw string) (resolvedTarget, error) {
 		}, nil
 	}
 
-	// 3. File extension (starts with ".").
+	// 2. File extension (starts with ".").
 	if strings.HasPrefix(q, ".") {
 		if len(q) <= 1 || strings.ContainsAny(q, " \t\r\n/") {
 			return resolvedTarget{}, fmt.Errorf("invalid file extension %q (expected e.g. .pdf or .mkv)", q)
@@ -68,7 +109,7 @@ func resolveTarget(b domain.DefaultApps, raw string) (resolvedTarget, error) {
 		}, nil
 	}
 
-	// 4. MIME wildcard (e.g. image/*, video/*).
+	// 3. MIME wildcard (e.g. image/*, video/*).
 	if strings.HasSuffix(q, "/*") {
 		mediaType := strings.ToLower(strings.TrimSuffix(q, "/*"))
 		if !isValidMimeSegment(mediaType) {
@@ -90,7 +131,7 @@ func resolveTarget(b domain.DefaultApps, raw string) (resolvedTarget, error) {
 		}, nil
 	}
 
-	// 5. Exact MIME type (type/subtype).
+	// 4. Exact MIME type (type/subtype).
 	if strings.Contains(q, "/") {
 		left, right, ok := strings.Cut(q, "/")
 		if !ok || !isValidMimeSegment(left) || !isValidMimeSegment(right) || strings.Contains(right, "/") {
@@ -104,12 +145,7 @@ func resolveTarget(b domain.DefaultApps, raw string) (resolvedTarget, error) {
 		}, nil
 	}
 
-	// 6. Unknown target — suggest close built-in roles and explain accepted formats.
-	suggestions := suggestRoles(q, 3)
-	if len(suggestions) > 0 {
-		return resolvedTarget{}, fmt.Errorf("unknown target %q (did you mean: %s?); expected a built-in role, .ext, scheme:, type/*, or type/subtype", q, strings.Join(suggestions, ", "))
-	}
-	return resolvedTarget{}, fmt.Errorf("unknown target %q; expected a built-in role (%s), .ext, scheme:, type/*, or type/subtype", q, strings.Join(roleNames(), ", "))
+	return resolvedTarget{}, fmt.Errorf("invalid MIME target %q; expected .ext, scheme:, type/*, or type/subtype", q)
 }
 
 func resolveApp(env *cli.Env, installed []domain.DesktopApp, raw string, force bool) (domain.DesktopApp, error) {

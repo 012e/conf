@@ -273,10 +273,19 @@ func TestListRolesStatesAndJSON(t *testing.T) {
 	}
 }
 
-func TestListAllWithAndWithoutManager(t *testing.T) {
+func TestListAllFlagRemoved(t *testing.T) {
+	b := &basicBackend{}
+	root, _, _ := newTestRoot(t, b, "mimeapps", nil)
+	root.SetArgs([]string{"default-apps", "list", "--all"})
+	if err := root.Execute(); err == nil {
+		t.Fatal("expected error for removed --all flag on default-apps list")
+	}
+}
+
+func TestMimeListWithAndWithoutManager(t *testing.T) {
 	basic := &basicBackend{}
 	root, _, _ := newTestRoot(t, basic, "xdg-mime", nil)
-	root.SetArgs([]string{"default-apps", "list", "--all"})
+	root.SetArgs([]string{"default-apps", "mime", "list"})
 	err := root.Execute()
 	if err == nil || !strings.Contains(err.Error(), "--backend mimeapps") {
 		t.Fatalf("expected manager-required error mentioning --backend mimeapps, got: %v", err)
@@ -294,25 +303,25 @@ func TestListAllWithAndWithoutManager(t *testing.T) {
 		},
 	}
 	root, stdout, _ := newTestRoot(t, mgr, "mimeapps", nil)
-	root.SetArgs([]string{"default-apps", "list", "--all", "--desktop", "sway"})
+	root.SetArgs([]string{"default-apps", "mime", "list", "--desktop", "sway"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("list --all failed: %v", err)
+		t.Fatalf("mime list failed: %v", err)
 	}
 	if mgr.lastDesktop != "sway" {
 		t.Errorf("desktop flag = %q, want sway", mgr.lastDesktop)
 	}
 	for _, want := range []string{"MIME TYPE", "APP", "DESKTOP ID", "FALLBACKS", "application/pdf", "Zathura", "org.gnome.Evince.desktop"} {
 		if !strings.Contains(stdout.String(), want) {
-			t.Errorf("list --all missing %q:\n%s", want, stdout.String())
+			t.Errorf("mime list missing %q:\n%s", want, stdout.String())
 		}
 	}
 
 	// Empty JSON array when nil configured
 	mgr.configured = nil
 	root, stdout, _ = newTestRoot(t, mgr, "mimeapps", nil)
-	root.SetArgs([]string{"--json", "default-apps", "list", "--all"})
+	root.SetArgs([]string{"--json", "default-apps", "mime", "list"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("list --all --json failed: %v", err)
+		t.Fatalf("mime list --json failed: %v", err)
 	}
 	if strings.TrimSpace(stdout.String()) != "[]" {
 		t.Errorf("expected empty JSON array [], got %q", stdout.String())
@@ -389,12 +398,44 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 		}
 	})
 
-	// Extension
+	// Layer 1 rejects MIME/ext/scheme/wildcard and points to `conf default-apps mime`.
+	for _, target := range []string{"application/pdf", ".pdf", "mailto:", "https://", "image/*"} {
+		t.Run("layer1_rejects_"+target, func(t *testing.T) {
+			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
+			root.SetArgs([]string{"default-apps", "get", target})
+			err := root.Execute()
+			if err == nil {
+				t.Fatalf("expected error for MIME target %q on Layer 1", target)
+			}
+			want := "conf default-apps mime get " + target
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q missing %q", err.Error(), want)
+			}
+		})
+	}
+
+	// Layer 2 rejects built-in roles and points to `conf default-apps`.
+	for _, role := range []string{"pdf", "BROWSER"} {
+		t.Run("layer2_rejects_role_"+role, func(t *testing.T) {
+			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
+			root.SetArgs([]string{"default-apps", "mime", "get", role})
+			err := root.Execute()
+			if err == nil {
+				t.Fatalf("expected error for role %q on Layer 2", role)
+			}
+			want := "conf default-apps get " + strings.ToLower(role)
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q missing %q", err.Error(), want)
+			}
+		})
+	}
+
+	// Extension (Layer 2)
 	t.Run("extension target", func(t *testing.T) {
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"--json", "default-apps", "get", ".pdf"})
+		root.SetArgs([]string{"--json", "default-apps", "mime", "get", ".pdf"})
 		if err := root.Execute(); err != nil {
-			t.Fatalf("get .pdf failed: %v", err)
+			t.Fatalf("mime get .pdf failed: %v", err)
 		}
 		var res map[string]any
 		if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
@@ -413,9 +454,9 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Scheme targets (mailto: with missing app note, https://)
 	t.Run("scheme mailto missing app", func(t *testing.T) {
 		root, stdout, stderr := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "get", "mailto:"})
+		root.SetArgs([]string{"default-apps", "mime", "get", "mailto:"})
 		if err := root.Execute(); err != nil {
-			t.Fatalf("get mailto: failed: %v", err)
+			t.Fatalf("mime get mailto: failed: %v", err)
 		}
 		if !strings.Contains(stdout.String(), "gone.desktop (missing)") {
 			t.Errorf("expected missing app in stdout:\n%s", stdout.String())
@@ -427,9 +468,9 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	t.Run("scheme https://", func(t *testing.T) {
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "get", "https://"})
+		root.SetArgs([]string{"default-apps", "mime", "get", "https://"})
 		if err := root.Execute(); err != nil {
-			t.Fatalf("get https:// failed: %v", err)
+			t.Fatalf("mime get https:// failed: %v", err)
 		}
 		if !strings.Contains(stdout.String(), "Firefox (firefox.desktop)") {
 			t.Errorf("unexpected stdout:\n%s", stdout.String())
@@ -439,9 +480,9 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Wildcard target
 	t.Run("wildcard image/*", func(t *testing.T) {
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"--json", "default-apps", "get", "image/*"})
+		root.SetArgs([]string{"--json", "default-apps", "mime", "get", "image/*"})
 		if err := root.Execute(); err != nil {
-			t.Fatalf("get image/* failed: %v", err)
+			t.Fatalf("mime get image/* failed: %v", err)
 		}
 		var res struct {
 			Kind          string   `json:"kind"`
@@ -459,9 +500,9 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Exact MIME target
 	t.Run("exact mime", func(t *testing.T) {
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "get", "APPLICATION/PDF"})
+		root.SetArgs([]string{"default-apps", "mime", "get", "APPLICATION/PDF"})
 		if err := root.Execute(); err != nil {
-			t.Fatalf("get APPLICATION/PDF failed: %v", err)
+			t.Fatalf("mime get APPLICATION/PDF failed: %v", err)
 		}
 		if !strings.Contains(stdout.String(), "target: application/pdf") {
 			t.Errorf("unexpected stdout:\n%s", stdout.String())
@@ -482,26 +523,41 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 		}
 	})
 
-	// Unknown target suggestions
-	t.Run("unknown target suggestions", func(t *testing.T) {
+	// Unknown role suggestions (Layer 1)
+	t.Run("unknown role suggestions", func(t *testing.T) {
 		root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "get", "browsr"})
 		err := root.Execute()
 		if err == nil {
-			t.Fatal("expected error for unknown target")
+			t.Fatal("expected error for unknown role")
 		}
-		for _, want := range []string{"did you mean:", "browser", ".ext", "scheme:", "type/subtype"} {
+		for _, want := range []string{"did you mean:", "browser", "valid roles:"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q missing %q", err.Error(), want)
 			}
 		}
 	})
 
-	// Invalid targets
+	// Unknown MIME target explains accepted formats (Layer 2)
+	t.Run("invalid mime format message", func(t *testing.T) {
+		root, _, _ := newTestRoot(t, b, "mimeapps", nil)
+		root.SetArgs([]string{"default-apps", "mime", "get", "notamimetype"})
+		err := root.Execute()
+		if err == nil {
+			t.Fatal("expected error for invalid MIME target")
+		}
+		for _, want := range []string{".ext", "scheme:", "type/*", "type/subtype"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q missing %q", err.Error(), want)
+			}
+		}
+	})
+
+	// Invalid targets (Layer 2)
 	for _, bad := range []string{"://", "123:", ".", ".bad/ext", "/*", "video/*", "/pdf", "text/", "a/b/c"} {
 		t.Run("invalid_"+bad, func(t *testing.T) {
 			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
-			root.SetArgs([]string{"default-apps", "get", bad})
+			root.SetArgs([]string{"default-apps", "mime", "get", bad})
 			if err := root.Execute(); err == nil {
 				t.Errorf("expected error for invalid target %q", bad)
 			}
@@ -673,6 +729,43 @@ myzen = "app.zen_browser.zen.desktop"
 		}
 	})
 
+	// Layer 1 set rejects MIME target; Layer 2 set rejects role
+	t.Run("layer1 set rejects mime", func(t *testing.T) {
+		b := &basicBackend{installed: sampleInstalled()}
+		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
+		root.SetArgs([]string{"default-apps", "set", "application/pdf", "zathura"})
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), "conf default-apps mime set application/pdf") {
+			t.Fatalf("expected hint for mime set, got: %v", err)
+		}
+	})
+
+	t.Run("layer2 set rejects role", func(t *testing.T) {
+		b := &basicBackend{installed: sampleInstalled()}
+		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
+		root.SetArgs([]string{"default-apps", "mime", "set", "pdf", "zathura"})
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), "conf default-apps set pdf") {
+			t.Fatalf("expected hint for role set, got: %v", err)
+		}
+	})
+
+	// Layer 2 mime set works
+	t.Run("layer2 mime set", func(t *testing.T) {
+		b := &basicBackend{
+			installed: sampleInstalled(),
+			extMimes:  map[string]string{".pdf": "application/pdf"},
+		}
+		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
+		root.SetArgs([]string{"default-apps", "mime", "set", ".pdf", "zathura"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("mime set .pdf failed: %v", err)
+		}
+		if len(b.setCalls) != 1 || b.setCalls[0].mime != "application/pdf" || b.setCalls[0].desktopIDs[0] != "org.pwmt.zathura.desktop" {
+			t.Fatalf("unexpected setCalls: %+v", b.setCalls)
+		}
+	})
+
 	// Non-dry-run --json
 	t.Run("set JSON", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
@@ -771,6 +864,43 @@ func TestUnsetCommand(t *testing.T) {
 		}
 	})
 
+	// Layer 1 unset rejects MIME target; Layer 2 unset rejects role
+	t.Run("layer1 unset rejects mime", func(t *testing.T) {
+		mgr := &managerBackend{basicBackend: &basicBackend{}}
+		root, _, _ := newTestRoot(t, mgr, "mimeapps", nil)
+		root.SetArgs([]string{"default-apps", "unset", "application/pdf"})
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), "conf default-apps mime unset application/pdf") {
+			t.Fatalf("expected hint for mime unset, got: %v", err)
+		}
+	})
+
+	t.Run("layer2 unset rejects role", func(t *testing.T) {
+		mgr := &managerBackend{basicBackend: &basicBackend{}}
+		root, _, _ := newTestRoot(t, mgr, "mimeapps", nil)
+		root.SetArgs([]string{"default-apps", "mime", "unset", "pdf"})
+		err := root.Execute()
+		if err == nil || !strings.Contains(err.Error(), "conf default-apps unset pdf") {
+			t.Fatalf("expected hint for role unset, got: %v", err)
+		}
+	})
+
+	// Layer 2 mime unset removes entry
+	t.Run("layer2 mime unset", func(t *testing.T) {
+		mgr := &managerBackend{
+			basicBackend: &basicBackend{},
+			unsetMap:     map[string]bool{"application/pdf": true},
+		}
+		root, stdout, _ := newTestRoot(t, mgr, "mimeapps", nil)
+		root.SetArgs([]string{"default-apps", "mime", "unset", "application/pdf"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("mime unset failed: %v", err)
+		}
+		if !strings.Contains(stdout.String(), "unset application/pdf (application/pdf)") {
+			t.Errorf("unexpected stdout: %q", stdout.String())
+		}
+	})
+
 	// --json output
 	t.Run("json output", func(t *testing.T) {
 		mgr := &managerBackend{
@@ -805,6 +935,11 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"default-apps", "get", "--help"},
 		{"default-apps", "set", "--help"},
 		{"default-apps", "unset", "--help"},
+		{"default-apps", "mime", "--help"},
+		{"default-apps", "mime", "list", "--help"},
+		{"default-apps", "mime", "get", "--help"},
+		{"default-apps", "mime", "set", "--help"},
+		{"default-apps", "mime", "unset", "--help"},
 	}
 	for _, args := range helpCmds {
 		root, stdout, stderr := newTestRoot(t, &basicBackend{}, "mimeapps", nil)

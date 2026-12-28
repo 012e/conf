@@ -38,6 +38,7 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 		{"bluetooth", "--help"},
 		{"notify", "--help"},
 		{"default-apps", "--help"},
+		{"default-apps", "mime", "--help"},
 		{"config", "--help"},
 		{"doctor", "--help"},
 	} {

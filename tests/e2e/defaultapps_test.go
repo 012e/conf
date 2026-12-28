@@ -120,12 +120,12 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 
 	// 2. Set via file extension (.pdf) with fallback chain.
-	mustRunConf(t, []string{"default-apps", "set", ".pdf", "zathura", "firefox"}, env...)
+	mustRunConf(t, []string{"default-apps", "mime", "set", ".pdf", "zathura", "firefox"}, env...)
 	getPDF := mustJSON[struct {
 		Consistent bool               `json:"consistent"`
 		Default    *domain.DesktopApp `json:"default"`
 		Fallbacks  []string           `json:"fallbacks"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "application/pdf"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "mime", "get", "application/pdf"}, env...).Stdout)
 	if !getPDF.Consistent || getPDF.Default == nil || getPDF.Default.ID != "org.pwmt.zathura.desktop" {
 		t.Fatalf("unexpected get pdf JSON: %+v", getPDF)
 	}
@@ -134,7 +134,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 
 	// 3. Set via URI scheme (mailto:).
-	mustRunConf(t, []string{"default-apps", "set", "mailto:", "firefox"}, env...)
+	mustRunConf(t, []string{"default-apps", "mime", "set", "mailto:", "firefox"}, env...)
 	getMail := mustJSON[struct {
 		Default *domain.DesktopApp `json:"default"`
 	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "mail"}, env...).Stdout)
@@ -143,7 +143,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 
 	// 4. Create a mixed role state and confirm list & get surface it clearly.
-	mustRunConf(t, []string{"default-apps", "set", "text/html", "chromium"}, env...)
+	mustRunConf(t, []string{"default-apps", "mime", "set", "text/html", "chromium"}, env...)
 	getMixed := mustJSON[struct {
 		Consistent bool                 `json:"consistent"`
 		Entries    []domain.MimeDefault `json:"entries"`
@@ -156,8 +156,8 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 		t.Errorf("unexpected default-apps list output:\n%s", listText)
 	}
 
-	// 5. list --all returns every explicit entry in mimeapps.list.
-	allEntries := mustJSON[[]domain.MimeDefault](t, mustRunConf(t, []string{"--json", "default-apps", "list", "--all"}, env...).Stdout)
+	// 5. mime list returns every explicit entry in mimeapps.list.
+	allEntries := mustJSON[[]domain.MimeDefault](t, mustRunConf(t, []string{"--json", "default-apps", "mime", "list"}, env...).Stdout)
 	if len(allEntries) < 6 {
 		t.Fatalf("expected at least 6 configured MIME entries, got %d", len(allEntries))
 	}
@@ -233,24 +233,92 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 }
 
+func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
+	_, _, env := setupIsolatedXDGApps(t)
+
+	// Layer 1 rejects MIME types and suggests `default-apps mime`.
+	res := runConf(t, []string{"default-apps", "get", "text/html"}, env...)
+	if res.Code == 0 {
+		t.Fatalf("expected default-apps get text/html to fail")
+	}
+	if !strings.Contains(res.Stderr, "mime") {
+		t.Errorf("expected stderr to mention mime, got: %s", res.Stderr)
+	}
+
+	// Layer 2 rejects built-in roles and suggests `default-apps`.
+	res = runConf(t, []string{"default-apps", "mime", "get", "browser"}, env...)
+	if res.Code == 0 {
+		t.Fatalf("expected default-apps mime get browser to fail")
+	}
+	if !strings.Contains(res.Stderr, "default-apps") {
+		t.Errorf("expected stderr to mention default-apps, got: %s", res.Stderr)
+	}
+
+	// --all flag is removed from Layer 1 list.
+	res = runConf(t, []string{"default-apps", "list", "--all"}, env...)
+	if res.Code == 0 {
+		t.Fatalf("expected default-apps list --all to fail")
+	}
+
+	// Seed a role and an explicit MIME entry so unset completions are non-empty.
+	mustRunConf(t, []string{"default-apps", "set", "browser", "firefox"}, env...)
+	mustRunConf(t, []string{"default-apps", "mime", "set", "application/pdf", "zathura"}, env...)
+
+	// Layer 1 get completes built-in roles only.
+	getRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "get", ""}, env...).Stdout
+	if !strings.Contains(getRoleComp, "browser") || strings.Contains(getRoleComp, "text/html") {
+		t.Errorf("unexpected default-apps get completion:\n%s", getRoleComp)
+	}
+
+	// Layer 2 get completes MIME types (including wildcards), not roles.
+	getMimeComp := mustRunConf(t, []string{"__complete", "default-apps", "mime", "get", "text/"}, env...).Stdout
+	if !strings.Contains(getMimeComp, "text/html") || !strings.Contains(getMimeComp, "text/*") || strings.Contains(getMimeComp, "browser") {
+		t.Errorf("unexpected default-apps mime get completion:\n%s", getMimeComp)
+	}
+
+	// Layer 1 set completes installed apps.
+	setRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "set", "browser", ""}, env...).Stdout
+	if !strings.Contains(setRoleComp, "org.mozilla.firefox.desktop") {
+		t.Errorf("unexpected default-apps set completion:\n%s", setRoleComp)
+	}
+
+	// Layer 2 set completes installed apps.
+	setMimeComp := mustRunConf(t, []string{"__complete", "default-apps", "mime", "set", "application/pdf", ""}, env...).Stdout
+	if !strings.Contains(setMimeComp, "org.pwmt.zathura.desktop") {
+		t.Errorf("unexpected default-apps mime set completion:\n%s", setMimeComp)
+	}
+
+	// Layer 1 unset completes configured roles only.
+	unsetRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "unset", ""}, env...).Stdout
+	if !strings.Contains(unsetRoleComp, "browser") || strings.Contains(unsetRoleComp, "application/pdf") {
+		t.Errorf("unexpected default-apps unset completion:\n%s", unsetRoleComp)
+	}
+
+	// Layer 2 unset completes configured MIME types only.
+	unsetMimeComp := mustRunConf(t, []string{"__complete", "default-apps", "mime", "unset", ""}, env...).Stdout
+	if !strings.Contains(unsetMimeComp, "application/pdf") || strings.Contains(unsetMimeComp, "browser") {
+		t.Errorf("unexpected default-apps mime unset completion:\n%s", unsetMimeComp)
+	}
+}
+
 func TestDefaultAppsXdgMimeBackend(t *testing.T) {
 	requireTool(t, "xdg-mime")
 	_, _, env := setupIsolatedXDGApps(t)
 
 	// Force xdg-mime via --backend flag (and also verify CONF_BACKENDS_DEFAULT_APPS env override).
-	mustRunConf(t, []string{"default-apps", "--backend", "xdg-mime", "set", "application/pdf", "zathura"}, env...)
+	mustRunConf(t, []string{"default-apps", "--backend", "xdg-mime", "mime", "set", "application/pdf", "zathura"}, env...)
 
 	xdgEnv := append(append([]envOption(nil), env...), withEnv("CONF_BACKENDS_DEFAULT_APPS", "xdg-mime"))
 	getRes := mustJSON[struct {
 		Default *domain.DesktopApp `json:"default"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "application/pdf"}, xdgEnv...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "mime", "get", "application/pdf"}, xdgEnv...).Stdout)
 	if getRes.Default == nil || getRes.Default.ID != "org.pwmt.zathura.desktop" {
 		t.Fatalf("xdg-mime get pdf returned %+v, want org.pwmt.zathura.desktop", getRes.Default)
 	}
 
 	// Operations requiring DefaultAppsManager fail cleanly with guidance.
 	for _, args := range [][]string{
-		{"default-apps", "--backend", "xdg-mime", "list", "--all"},
+		{"default-apps", "--backend", "xdg-mime", "mime", "list"},
 		{"default-apps", "--backend", "xdg-mime", "unset", "pdf"},
 	} {
 		res := runConf(t, args, env...)

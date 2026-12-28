@@ -65,6 +65,8 @@ type unsetResult struct {
 	DryRun        bool     `json:"dry_run"`
 }
 
+type targetResolver func(b domain.DefaultApps, raw string) (resolvedTarget, error)
+
 // New builds the default-apps command group.
 func New(env *cli.Env) *cobra.Command {
 	var override string
@@ -95,28 +97,12 @@ func New(env *cli.Env) *cobra.Command {
 		return b, mgr, nil
 	}
 
-	var listAll bool
 	var listDesktop string
 	listCmd := &cobra.Command{
 		Use:   "list",
-		Short: "List default applications for built-in roles or all configured MIME types",
+		Short: "List default applications for built-in roles",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			if listAll {
-				_, mgr, err := detectManager("listing all configured MIME types")
-				if err != nil {
-					return err
-				}
-				entries, err := mgr.ListConfigured(strings.TrimSpace(listDesktop))
-				if err != nil {
-					return err
-				}
-				if env.JSONOutput {
-					return env.EmitJSON(cli.NonNilSlice(entries))
-				}
-				return printConfiguredTable(env, entries)
-			}
-
 			b, _, err := detect()
 			if err != nil {
 				return err
@@ -144,20 +130,126 @@ func New(env *cli.Env) *cobra.Command {
 			return printRolesTable(env, evals)
 		},
 	}
-	listCmd.Flags().BoolVar(&listAll, "all", false, "List all configured MIME type associations instead of built-in roles")
 	listCmd.Flags().StringVar(&listDesktop, "desktop", "", "Filter by desktop environment (e.g. KDE, GNOME, sway)")
+	_ = listCmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
 
+	roleGetCmd := newGetCmd(
+		env, detect,
+		"get <role>",
+		"Show the default application for a built-in role",
+		completeRoleTarget(),
+		func(_ domain.DefaultApps, raw string) (resolvedTarget, error) {
+			return resolveRoleTarget(raw, "get")
+		},
+	)
+	roleSetCmd := newSetCmd(
+		env, detect,
+		"set <role> <app> [fallback...]",
+		"Set the default application for a built-in role",
+		completeRoleSet(env, detect),
+		func(_ domain.DefaultApps, raw string) (resolvedTarget, error) {
+			return resolveRoleTarget(raw, "set")
+		},
+	)
+	roleUnsetCmd := newUnsetCmd(
+		env, detectManager,
+		"unset <role>",
+		"Remove the user default for a built-in role",
+		func(desktop *string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+			return completeRoleUnsetTarget(detectManager, desktop)
+		},
+		func(_ domain.DefaultApps, raw string) (resolvedTarget, error) {
+			return resolveRoleTarget(raw, "unset")
+		},
+	)
+
+	var mimeListDesktop string
+	mimeListCmd := &cobra.Command{
+		Use:   "list",
+		Short: "List all configured MIME type associations",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			_, mgr, err := detectManager("listing all configured MIME types")
+			if err != nil {
+				return err
+			}
+			entries, err := mgr.ListConfigured(strings.TrimSpace(mimeListDesktop))
+			if err != nil {
+				return err
+			}
+			if env.JSONOutput {
+				return env.EmitJSON(cli.NonNilSlice(entries))
+			}
+			return printConfiguredTable(env, entries)
+		},
+	}
+	mimeListCmd.Flags().StringVar(&mimeListDesktop, "desktop", "", "Filter by desktop environment (e.g. KDE, GNOME, sway)")
+	_ = mimeListCmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
+
+	mimeGetCmd := newGetCmd(
+		env, detect,
+		"get <target>",
+		"Show the default application for an extension, scheme, wildcard, or MIME type",
+		completeMimeTarget(detect),
+		func(b domain.DefaultApps, raw string) (resolvedTarget, error) {
+			return resolveMimeTarget(b, raw, "get")
+		},
+	)
+	mimeSetCmd := newSetCmd(
+		env, detect,
+		"set <target> <app> [fallback...]",
+		"Set the default application for an extension, scheme, wildcard, or MIME type",
+		completeMimeSet(env, detect),
+		func(b domain.DefaultApps, raw string) (resolvedTarget, error) {
+			return resolveMimeTarget(b, raw, "set")
+		},
+	)
+	mimeUnsetCmd := newUnsetCmd(
+		env, detectManager,
+		"unset <target>",
+		"Remove the user default for an extension, scheme, wildcard, or MIME type",
+		func(desktop *string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+			return completeMimeUnsetTarget(detect, detectManager, desktop)
+		},
+		func(b domain.DefaultApps, raw string) (resolvedTarget, error) {
+			return resolveMimeTarget(b, raw, "unset")
+		},
+	)
+
+	mimeCmd := &cobra.Command{
+		Use:   "mime",
+		Short: "Low-level overrides for MIME types, extensions, and URI schemes",
+	}
+	mimeCmd.AddCommand(mimeListCmd, mimeGetCmd, mimeSetCmd, mimeUnsetCmd)
+
+	cmd := &cobra.Command{
+		Use:   "default-apps",
+		Short: "Manage default applications for built-in roles (see 'mime' for low-level overrides)",
+	}
+	cli.AddBackendFlag(cmd, &override, "default-apps")
+	cmd.AddCommand(listCmd, roleGetCmd, roleSetCmd, roleUnsetCmd, mimeCmd)
+	return cmd
+}
+
+func newGetCmd(
+	env *cli.Env,
+	detect func() (domain.DefaultApps, string, error),
+	use, short string,
+	validArgs func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective),
+	resolve targetResolver,
+) *cobra.Command {
 	var getDesktop string
-	getCmd := &cobra.Command{
-		Use:   "get <target>",
-		Short: "Show the default application for a role, extension, scheme, or MIME type",
-		Args:  cobra.ExactArgs(1),
+	cmd := &cobra.Command{
+		Use:               use,
+		Short:             short,
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: validArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
 			b, _, err := detect()
 			if err != nil {
 				return err
 			}
-			target, err := resolveTarget(b, args[0])
+			target, err := resolve(b, args[0])
 			if err != nil {
 				return err
 			}
@@ -181,21 +273,32 @@ func New(env *cli.Env) *cobra.Command {
 			return printGetResult(env, target, ev)
 		},
 	}
-	getCmd.Flags().StringVar(&getDesktop, "desktop", "", "Evaluate defaults for a specific desktop environment (e.g. KDE, GNOME, sway)")
+	cmd.Flags().StringVar(&getDesktop, "desktop", "", "Evaluate defaults for a specific desktop environment (e.g. KDE, GNOME, sway)")
+	_ = cmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
+	return cmd
+}
 
+func newSetCmd(
+	env *cli.Env,
+	detect func() (domain.DefaultApps, string, error),
+	use, short string,
+	validArgs func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective),
+	resolve targetResolver,
+) *cobra.Command {
 	var setDesktop string
 	var setForce bool
 	var setDryRun bool
-	setCmd := &cobra.Command{
-		Use:   "set <target> <app> [fallback...]",
-		Short: "Set the default application for a role, extension, scheme, or MIME type",
-		Args:  cobra.MinimumNArgs(2),
+	cmd := &cobra.Command{
+		Use:               use,
+		Short:             short,
+		Args:              cobra.MinimumNArgs(2),
+		ValidArgsFunction: validArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
 			b, _, err := detect()
 			if err != nil {
 				return err
 			}
-			target, err := resolveTarget(b, args[0])
+			target, err := resolve(b, args[0])
 			if err != nil {
 				return err
 			}
@@ -292,22 +395,33 @@ func New(env *cli.Env) *cobra.Command {
 			return printSetResult(env, target, primary, fallbacks, desktop)
 		},
 	}
-	setCmd.Flags().StringVar(&setDesktop, "desktop", "", "Write defaults to a desktop-specific config file (e.g. KDE, GNOME, sway)")
-	setCmd.Flags().BoolVar(&setForce, "force", false, "Allow setting an uninstalled .desktop ID")
-	setCmd.Flags().BoolVar(&setDryRun, "dry-run", false, "Preview changes without modifying config files")
+	cmd.Flags().StringVar(&setDesktop, "desktop", "", "Write defaults to a desktop-specific config file (e.g. KDE, GNOME, sway)")
+	cmd.Flags().BoolVar(&setForce, "force", false, "Allow setting an uninstalled .desktop ID")
+	cmd.Flags().BoolVar(&setDryRun, "dry-run", false, "Preview changes without modifying config files")
+	_ = cmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
+	return cmd
+}
 
+func newUnsetCmd(
+	env *cli.Env,
+	detectManager func(string) (domain.DefaultApps, domain.DefaultAppsManager, error),
+	use, short string,
+	makeValidArgs func(desktop *string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective),
+	resolve targetResolver,
+) *cobra.Command {
 	var unsetDesktop string
 	var unsetDryRun bool
-	unsetCmd := &cobra.Command{
-		Use:   "unset <target>",
-		Short: "Remove the user default for a role, extension, scheme, or MIME type",
-		Args:  cobra.ExactArgs(1),
+	cmd := &cobra.Command{
+		Use:               use,
+		Short:             short,
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: makeValidArgs(&unsetDesktop),
 		RunE: func(_ *cobra.Command, args []string) error {
 			b, mgr, err := detectManager("unsetting defaults")
 			if err != nil {
 				return err
 			}
-			target, err := resolveTarget(b, args[0])
+			target, err := resolve(b, args[0])
 			if err != nil {
 				return err
 			}
@@ -373,15 +487,9 @@ func New(env *cli.Env) *cobra.Command {
 			return err
 		},
 	}
-	unsetCmd.Flags().StringVar(&unsetDesktop, "desktop", "", "Remove defaults from a desktop-specific config file (e.g. KDE, GNOME, sway)")
-	unsetCmd.Flags().BoolVar(&unsetDryRun, "dry-run", false, "Preview removals without modifying config files")
-
-	cmd := &cobra.Command{
-		Use:   "default-apps",
-		Short: "Manage default applications for files, links, and roles",
-	}
-	cli.AddBackendFlag(cmd, &override, "default-apps")
-	cmd.AddCommand(listCmd, getCmd, setCmd, unsetCmd)
+	cmd.Flags().StringVar(&unsetDesktop, "desktop", "", "Remove defaults from a desktop-specific config file (e.g. KDE, GNOME, sway)")
+	cmd.Flags().BoolVar(&unsetDryRun, "dry-run", false, "Preview removals without modifying config files")
+	_ = cmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
 	return cmd
 }
 

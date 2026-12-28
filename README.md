@@ -68,10 +68,14 @@ conf bluetooth power toggle          # get/on/off/toggle Bluetooth
 conf notify pause toggle             # get/on/off/toggle notification pause
 conf notify close                    # close all active notifications
 
-conf default-apps list               # show default apps for common roles (or `--all`)
-conf default-apps get browser        # get default for a role, MIME type, .ext, or scheme:
-conf default-apps set browser firefox # set default app (with optional fallbacks)
-conf default-apps unset pdf          # remove user override from mimeapps.list
+conf default-apps list               # show default apps for built-in roles
+conf default-apps get browser        # get default for a built-in role
+conf default-apps set browser firefox # set default app for a role (with optional fallbacks)
+conf default-apps unset pdf          # remove role overrides from mimeapps.list
+conf default-apps mime list          # show all configured MIME defaults
+conf default-apps mime get .pdf      # get default for a MIME type, .ext, scheme:, or type/*
+conf default-apps mime set text/html firefox # set default app for a MIME type (with optional fallbacks)
+conf default-apps mime unset mailto: # remove MIME override from mimeapps.list
 ```
 
 Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`). Note that `display` and `input` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`) rather than directly on `display`/`input`.
