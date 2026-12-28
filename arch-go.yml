@@ -1,0 +1,136 @@
+version: 1
+
+threshold:
+  compliance: 100
+  coverage: 100
+
+dependenciesRules:
+  # Entrypoint: delegates directly to the composition root.
+  - package: "^conf$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/app"
+      standard:
+        - "os"
+
+  # Pure core packages: standard library only.
+  - package: "conf/internal/domain"
+    shouldNotDependsOn:
+      internal:
+        - "conf.**"
+      external:
+        - '^[\w.-]+/.+$'
+
+  - package: "conf/internal/registry"
+    shouldNotDependsOn:
+      internal:
+        - "conf.**"
+      external:
+        - '^[\w.-]+/.+$'
+
+  - package: "conf/internal/execx"
+    shouldNotDependsOn:
+      internal:
+        - "conf.**"
+      external:
+        - '^[\w.-]+/.+$'
+
+  # Leaf infrastructure packages: no internal dependencies.
+  - package: "conf/internal/term"
+    shouldNotDependsOn:
+      internal:
+        - "conf.**"
+    shouldOnlyDependsOn:
+      external:
+        - "github.com/charmbracelet/lipgloss.**"
+        - "github.com/charmbracelet/x/ansi.**"
+        - "github.com/charmbracelet/x/term.**"
+        - "github.com/muesli/termenv.**"
+
+  - package: "conf/internal/audit"
+    shouldNotDependsOn:
+      internal:
+        - "conf.**"
+    shouldOnlyDependsOn:
+      external:
+        - "github.com/gofrs/flock"
+
+  # Config depends only on domain and viper.
+  - package: "conf/internal/config"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/domain"
+      external:
+        - "github.com/spf13/viper"
+
+  # Backends implement domain interfaces, use execx for external commands (never os/exec),
+  # and register via registry. No cross-backend or CLI dependencies, no external libraries.
+  - package: "conf/internal/backends.**"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/domain"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+    shouldNotDependsOn:
+      standard:
+        - "os/exec"
+      external:
+        - '^[\w.-]+/.+$'
+
+  # Shared CLI helpers: may coordinate config/domain/execx/registry/term,
+  # but never import app or concrete backends.
+  - package: "^conf/internal/cli$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/config"
+        - "conf/internal/domain"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+        - "conf/internal/term"
+      external:
+        - "github.com/spf13/cobra"
+        - "github.com/spf13/pflag"
+    shouldNotDependsOn:
+      internal:
+        - "conf/internal/app"
+        - "conf/internal/backends.**"
+      standard:
+        - "os/exec"
+
+  # CLI subcommand groups: must not import app, backends, execx, registry, or os/exec.
+  - package: "^conf/internal/cli/.+$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/cli"
+        - "conf/internal/config"
+        - "conf/internal/domain"
+        - "conf/internal/term"
+      external:
+        - "github.com/spf13/cobra"
+        - "github.com/charmbracelet/bubbletea"
+    shouldNotDependsOn:
+      internal:
+        - "conf/internal/app"
+        - "conf/internal/backends.**"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+      standard:
+        - "os/exec"
+
+  # Composition root: wires backends, CLI groups, config, audit, execx, registry, and term.
+  - package: "conf/internal/app"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/audit"
+        - "conf/internal/backends.**"
+        - "conf/internal/cli.**"
+        - "conf/internal/config"
+        - "conf/internal/domain"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+        - "conf/internal/term"
+      external:
+        - "github.com/spf13/cobra"
+    shouldNotDependsOn:
+      standard:
+        - "os/exec"

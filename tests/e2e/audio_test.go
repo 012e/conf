@@ -212,24 +212,31 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 		}
 	}
 
-	// Headless support.null-audio-sink adapters in PipeWire may ignore Props volume/mute writes.
-	// Verify the CLI commands succeed and assert exact values only when the sink supports mutation.
+	// Volume set, up, down, and mute on / toggle / off against live PipeWire/WirePlumber.
 	v := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "set", "40%"), env...).Stdout)
-	if v["volume"] == 40 {
-		v = mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "up", "10%"), env...).Stdout)
-		if v["volume"] != 50 {
-			t.Fatalf("wpctl volume up 10%% = %d, want 50", v["volume"])
-		}
-		m := mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "on"), env...).Stdout)
-		if !m["muted"] {
-			t.Fatalf("wpctl mute on did not mute")
-		}
-		m = mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "off"), env...).Stdout)
-		if m["muted"] {
-			t.Fatalf("wpctl mute off did not unmute")
-		}
-	} else {
-		t.Logf("PipeWire sink did not persist volume change (got %d%%, likely headless support.null-audio-sink); verified command execution and sink/source switching", v["volume"])
+	if v["volume"] != 40 {
+		t.Fatalf("wpctl volume set 40%% = %d, want 40", v["volume"])
+	}
+	v = mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "up", "10%"), env...).Stdout)
+	if v["volume"] != 50 {
+		t.Fatalf("wpctl volume up 10%% = %d, want 50", v["volume"])
+	}
+	v = mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "down", "15%"), env...).Stdout)
+	if v["volume"] != 35 {
+		t.Fatalf("wpctl volume down 15%% = %d, want 35", v["volume"])
+	}
+	m := mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "on"), env...).Stdout)
+	if !m["muted"] {
+		t.Fatalf("wpctl mute on did not mute")
+	}
+	m = mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "toggle"), env...).Stdout)
+	if m["muted"] {
+		t.Fatalf("wpctl mute toggle did not unmute")
+	}
+	mustRunConf(t, append(base, "mute", "on"), env...)
+	m = mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "off"), env...).Stdout)
+	if m["muted"] {
+		t.Fatalf("wpctl mute off did not unmute")
 	}
 }
 
@@ -330,88 +337,30 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 }
 
 func TestAudioAmixerLifecycleAndFallback(t *testing.T) {
-	_, base := isolatedConfigOpts(t)
-	binDir := t.TempDir()
-	stateDir := t.TempDir()
-	volFile := filepath.Join(stateDir, "vol")
-	muteFile := filepath.Join(stateDir, "mute")
-	if err := os.WriteFile(volFile, []byte("50\n"), 0o600); err != nil {
-		t.Fatal(err)
+	requireTool(t, "amixer")
+	amixerPath, err := exec.LookPath("amixer")
+	if err != nil {
+		t.Skipf("amixer not found in PATH: %v", err)
 	}
-	if err := os.WriteFile(muteFile, []byte("on\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if err := exec.Command("amixer", "sget", "Master").Run(); err != nil {
+		t.Skipf("ALSA Master control not reachable via amixer: %v", err)
 	}
 
-	writeShim(t, binDir, "amixer", `#!/bin/sh
-vol_file="${AMIXER_VOL_FILE:?}"
-mute_file="${AMIXER_MUTE_FILE:?}"
-vol=50
-mute="on"
-[ -r "$vol_file" ] && IFS= read -r vol < "$vol_file" || true
-[ -r "$mute_file" ] && IFS= read -r mute < "$mute_file" || true
+	_, env := isolatedConfigOpts(t)
 
-print_master() {
-  printf "Simple mixer control 'Master',0\n"
-  printf "  Capabilities: pvolume pvolume-joined pswitch pswitch-joined\n"
-  printf "  Playback channels: Mono\n"
-  printf "  Limits: Playback 0 - 87\n"
-  printf "  Mono: Playback 44 [%s%%] [-32.25dB] [%s]\n" "$vol" "$mute"
-}
+	// Capture initial state and restore on cleanup.
+	origVol := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "get"}, env...).Stdout)["volume"]
+	origMute := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "mute", "get"}, env...).Stdout)["muted"]
+	t.Cleanup(func() {
+		_ = runConf(t, []string{"audio", "--backend", "amixer", "volume", "set", intStr(origVol) + "%"}, env...)
+		mode := "off"
+		if origMute {
+			mode = "on"
+		}
+		_ = runConf(t, []string{"audio", "--backend", "amixer", "mute", mode}, env...)
+	})
 
-case "${1:-}" in
-  sget)
-    print_master
-    ;;
-  sset)
-    arg="${3:-}"
-    case "$arg" in
-      mute)
-        mute="off"
-        ;;
-      unmute)
-        mute="on"
-        ;;
-      toggle)
-        if [ "$mute" = "on" ]; then mute="off"; else mute="on"; fi
-        ;;
-      *+)
-        delta="${arg%%+}"
-        delta="${delta%%%}"
-        vol=$((vol + delta))
-        [ "$vol" -gt 100 ] && vol=100
-        ;;
-      *-)
-        delta="${arg%%-}"
-        delta="${delta%%%}"
-        vol=$((vol - delta))
-        [ "$vol" -lt 0 ] && vol=0
-        ;;
-      *%)
-        vol="${arg%%%}"
-        ;;
-    esac
-    printf '%s\n' "$vol" > "$vol_file"
-    printf '%s\n' "$mute" > "$mute_file"
-    print_master
-    ;;
-  *)
-    printf 'unexpected amixer command: %s\n' "${1:-}" >&2
-    exit 1
-    ;;
-esac
-`)
-
-	env := append(append([]envOption(nil), base...),
-		withPrependedPath(binDir),
-		withEnv("AMIXER_VOL_FILE", volFile),
-		withEnv("AMIXER_MUTE_FILE", muteFile),
-	)
-
-	// Volume get/set/relative with --backend amixer
-	v0 := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "get"}, env...).Stdout)
-	if v0["volume"] != 50 {
-		t.Fatalf("amixer initial volume = %d, want 50", v0["volume"])
-	}
+	// Volume set/up/down with real amixer --backend amixer.
 	v65 := mustJSON[map[string]int](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "volume", "set", "65%"}, env...).Stdout)
 	if v65["volume"] != 65 {
 		t.Fatalf("amixer volume set 65%% = %d, want 65", v65["volume"])
@@ -425,7 +374,7 @@ esac
 		t.Fatalf("amixer volume down 15%% = %d, want 60", v60["volume"])
 	}
 
-	// Mute on / toggle / off
+	// Mute on / toggle / off.
 	if m := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "mute", "on"}, env...).Stdout); !m["muted"] {
 		t.Fatalf("amixer mute on failed")
 	}
@@ -437,7 +386,7 @@ esac
 		t.Fatalf("amixer mute off failed")
 	}
 
-	// Output list / get
+	// Output list / get.
 	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "output", "list"}, env...).Stdout)
 	if len(sinks) != 1 || sinks[0].Name != "Master" {
 		t.Fatalf("amixer output list = %+v, want [Master]", sinks)
@@ -458,11 +407,12 @@ esac
 		assertCleanJSONError(t, r, 1, "does not support switching devices or listing inputs")
 	}
 
-	// Auto-fallback to amixer when wpctl & pactl cannot reach daemons.
-	fallbackEnv := append(append([]envOption(nil), env...),
-		withEnv("PULSE_SERVER", "unix:/nonexistent/pulse.sock"),
-		withEnv("XDG_RUNTIME_DIR", t.TempDir()),
-	)
+	// Auto-fallback to real amixer when wpctl and pactl are absent from PATH.
+	fallbackBin := t.TempDir()
+	if err := os.Symlink(amixerPath, filepath.Join(fallbackBin, "amixer")); err != nil {
+		t.Fatal(err)
+	}
+	fallbackEnv := append(append([]envOption(nil), env...), withEnv("PATH", fallbackBin))
 	doc := mustJSON[struct {
 		Domains []registry.DomainReport `json:"domains"`
 	}](t, mustRunConf(t, []string{"--json", "doctor"}, fallbackEnv...).Stdout)
