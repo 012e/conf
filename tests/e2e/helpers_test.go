@@ -160,6 +160,9 @@ func requireEnv(t *testing.T, key string) string {
 	t.Helper()
 	v := strings.TrimSpace(os.Getenv(key))
 	if v == "" {
+		if os.Getenv("CONF_E2E_STRICT") == "1" {
+			t.Fatalf("%s is not set (CONF_E2E_STRICT=1)", key)
+		}
 		t.Skipf("%s is not set", key)
 	}
 	return v
@@ -168,7 +171,52 @@ func requireEnv(t *testing.T, key string) string {
 func requireTool(t *testing.T, name string) {
 	t.Helper()
 	if _, err := exec.LookPath(name); err != nil {
+		if os.Getenv("CONF_E2E_STRICT") == "1" {
+			t.Fatalf("%s not found in PATH (CONF_E2E_STRICT=1)", name)
+		}
 		t.Skipf("%s not found in PATH", name)
+	}
+}
+
+func writeShim(t *testing.T, dir, name, script string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
+		t.Fatalf("write shim %s: %v", p, err)
+	}
+	return p
+}
+
+func withPrependedPath(dir string) envOption {
+	return func(env []string) []string {
+		cur := ""
+		for _, entry := range env {
+			if v, ok := strings.CutPrefix(entry, "PATH="); ok {
+				cur = v
+				break
+			}
+		}
+		if cur == "" {
+			cur = os.Getenv("PATH")
+		}
+		next := dir
+		if cur != "" {
+			next = dir + string(os.PathListSeparator) + cur
+		}
+		return withEnv("PATH", next)(env)
+	}
+}
+
+func assertCleanJSONError(t *testing.T, res cmdResult, wantCode int, wantStderrSubstr string) {
+	t.Helper()
+	if res.Code != wantCode {
+		t.Errorf("exit code = %d, want %d\nstdout: %s\nstderr: %s", res.Code, wantCode, res.Stdout, res.Stderr)
+	}
+	if strings.TrimSpace(res.Stdout) != "" {
+		t.Errorf("expected empty stdout in JSON error mode, got %q", res.Stdout)
+	}
+	if wantStderrSubstr != "" && !strings.Contains(res.Stderr, wantStderrSubstr) {
+		t.Errorf("stderr = %q, want substring %q", res.Stderr, wantStderrSubstr)
 	}
 }
 

@@ -213,3 +213,49 @@ func TestDefaultDirsXdgUserDirsBackend(t *testing.T) {
 		t.Errorf("expected stderr to mention user-dirs, got: %s", res.Stderr)
 	}
 }
+
+func TestDefaultDirsEdgeCases(t *testing.T) {
+	home, xdgConfig, env := setupIsolatedUserDirs(t)
+	userDirsPath := filepath.Join(xdgConfig, "user-dirs.dirs")
+
+	// 1. Setting a non-existent dir without --mkdir succeeds with exists=false, created=false, and warns in text mode.
+	missingDir := filepath.Join(home, "NotCreatedYet")
+	setJSON := mustJSON[struct {
+		Exists  bool `json:"exists"`
+		Created bool `json:"created"`
+	}](t, mustRunConf(t, []string{"--json", "default-dirs", "set", "documents", missingDir}, env...).Stdout)
+	if setJSON.Exists || setJSON.Created {
+		t.Fatalf("expected exists=false, created=false without --mkdir, got %+v", setJSON)
+	}
+	setText := mustRunConf(t, []string{"default-dirs", "set", "documents", missingDir}, env...)
+	if !strings.Contains(setText.Stderr, "--mkdir") {
+		t.Errorf("expected warning mentioning --mkdir on stderr, got %q", setText.Stderr)
+	}
+
+	// 2. Idempotent unset on an already-unset key exits 0 with removed=false and does not corrupt user-dirs.dirs.
+	before, err := os.ReadFile(userDirsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsetJSON := mustJSON[struct {
+		Removed bool `json:"removed"`
+	}](t, mustRunConf(t, []string{"--json", "default-dirs", "unset", "pictures"}, env...).Stdout)
+	if unsetJSON.Removed {
+		t.Fatalf("expected removed=false for already-unset key")
+	}
+	unsetText := mustRunConf(t, []string{"default-dirs", "unset", "pictures"}, env...).Stdout
+	if !strings.Contains(unsetText, "not configured") {
+		t.Errorf("expected 'not configured' in text output, got %q", unsetText)
+	}
+	after, err := os.ReadFile(userDirsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("idempotent unset modified user-dirs.dirs")
+	}
+
+	// 3. Unknown directory key fails cleanly in JSON mode.
+	badKey := runConf(t, []string{"--json", "default-dirs", "get", "bogus-dir"}, env...)
+	assertCleanJSONError(t, badKey, 1, "")
+}
