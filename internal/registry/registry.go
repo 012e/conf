@@ -63,6 +63,18 @@ type DomainReport struct {
 type Registry[T any] struct {
 	domain    string
 	factories []Factory[T]
+	onDetect  func(domain, backend string, err error)
+}
+
+// SetOnDetect registers an optional callback invoked when Detect resolves or fails.
+func (r *Registry[T]) SetOnDetect(fn func(domain, backend string, err error)) {
+	r.onDetect = fn
+}
+
+func (r *Registry[T]) notifyDetect(domain, backend string, err error) {
+	if r.onDetect != nil {
+		r.onDetect(domain, backend, err)
+	}
 }
 
 // New creates a new Registry for the given domain name.
@@ -142,25 +154,34 @@ func (r *Registry[T]) Detect(override string) (T, string, error) {
 			if f.Name == override {
 				res := f.Probe()
 				if !res.OK {
-					return zero, "", fmt.Errorf("%s: backend %q is unavailable: %s", r.domain, override, res.Reason)
+					err := fmt.Errorf("%s: backend %q is unavailable: %s", r.domain, override, res.Reason)
+					r.notifyDetect(r.domain, f.Name, err)
+					return zero, "", err
 				}
 				inst, err := f.New()
 				if err != nil {
-					return zero, "", fmt.Errorf("%s: init backend %q: %w", r.domain, override, err)
+					wrapped := fmt.Errorf("%s: init backend %q: %w", r.domain, override, err)
+					r.notifyDetect(r.domain, f.Name, wrapped)
+					return zero, "", wrapped
 				}
+				r.notifyDetect(r.domain, f.Name, nil)
 				return inst, f.Name, nil
 			}
 		}
-		return zero, "", &UnknownBackendError{
+		err := &UnknownBackendError{
 			Domain:    r.domain,
 			Backend:   override,
 			Available: r.Names(),
 		}
+		r.notifyDetect(r.domain, "", err)
+		return zero, "", err
 	}
 
 	sorted := r.sorted()
 	if len(sorted) == 0 {
-		return zero, "", fmt.Errorf("%s: no backends registered", r.domain)
+		err := fmt.Errorf("%s: no backends registered", r.domain)
+		r.notifyDetect(r.domain, "", err)
+		return zero, "", err
 	}
 
 	var reasons []string
@@ -175,9 +196,12 @@ func (r *Registry[T]) Detect(override string) (T, string, error) {
 			reasons = append(reasons, fmt.Sprintf("%s: init failed: %v", f.Name, err))
 			continue
 		}
+		r.notifyDetect(r.domain, f.Name, nil)
 		return inst, f.Name, nil
 	}
-	return zero, "", fmt.Errorf("%s: no available backend (%s)", r.domain, strings.Join(reasons, "; "))
+	err := fmt.Errorf("%s: no available backend (%s)", r.domain, strings.Join(reasons, "; "))
+	r.notifyDetect(r.domain, "", err)
+	return zero, "", err
 }
 
 // Inspect probes every registered factory and verifies initialization of the selected candidate.

@@ -399,7 +399,7 @@ func newSetCmd(
 	cmd.Flags().BoolVar(&setForce, "force", false, "Allow setting an uninstalled .desktop ID")
 	cmd.Flags().BoolVar(&setDryRun, "dry-run", false, "Preview changes without modifying config files")
 	_ = cmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
-	return cmd
+	return cli.MarkMutating(cmd)
 }
 
 func newUnsetCmd(
@@ -490,7 +490,7 @@ func newUnsetCmd(
 	cmd.Flags().StringVar(&unsetDesktop, "desktop", "", "Remove defaults from a desktop-specific config file (e.g. KDE, GNOME, sway)")
 	cmd.Flags().BoolVar(&unsetDryRun, "dry-run", false, "Preview removals without modifying config files")
 	_ = cmd.RegisterFlagCompletionFunc("desktop", completeDesktop)
-	return cmd
+	return cli.MarkMutating(cmd)
 }
 
 func evaluateMimes(b domain.DefaultApps, mimes []string, desktop string) (targetEvaluation, error) {

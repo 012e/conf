@@ -41,6 +41,7 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 		{"default-apps", "mime", "--help"},
 		{"default-dirs", "--help"},
 		{"config", "--help"},
+		{"audit", "--help"},
 		{"doctor", "--help"},
 	} {
 		r := mustRunConf(t, args, env...)
@@ -278,7 +279,7 @@ func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
 		prev += idx
 	}
 
-	configOrder := []string{"doctor", "config"}
+	configOrder := []string{"doctor", "config", "audit"}
 	prev = configIdx
 	for _, name := range configOrder {
 		idx := strings.Index(helpOut[prev:], "\n  "+name)

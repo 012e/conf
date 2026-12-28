@@ -134,6 +134,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 			return printDeviceProp(dev, prop, val)
 		},
 	}
+	cli.MarkMutating(propSetCmd)
 	cli.AllowNegativeArgs(propSetCmd)
 
 	propCmd := &cobra.Command{
@@ -159,7 +160,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 			},
 		},
 		propSetCmd,
-		&cobra.Command{
+		cli.MarkMutating(&cobra.Command{
 			Use:   "toggle <query> <property>",
 			Short: "Toggle an on/off setting on a pointer device",
 			Args:  cobra.ExactArgs(2),
@@ -175,7 +176,7 @@ func newPointerCmd(env *cli.Env) *cobra.Command {
 				}
 				return printDeviceProp(dev, prop, val)
 			},
-		},
+		}),
 	)
 
 	pointerCmd := &cobra.Command{

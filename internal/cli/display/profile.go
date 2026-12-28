@@ -147,7 +147,7 @@ func newProfileApplyCmd(env *cli.Env, detect func() (domain.Display, error)) *co
 	c.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Preview planned display changes without applying them")
 	c.Flags().BoolVar(&opts.IgnoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
 	c.Flags().StringVar(&skip, "skip-options", "", "Comma-separated display attributes to skip when applying")
-	return c
+	return cli.MarkMutating(c)
 }
 
 func newProfileAutoCmd(env *cli.Env, detect func() (domain.Display, error)) *cobra.Command {
@@ -199,7 +199,7 @@ func newProfileAutoCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 	c.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Preview planned display changes without applying them")
 	c.Flags().BoolVar(&opts.IgnoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
 	c.Flags().StringVar(&skip, "skip-options", "", "Comma-separated display attributes to skip when applying")
-	return c
+	return cli.MarkMutating(c)
 }
 
 func parseSkipOptions(raw string) []string {
@@ -239,11 +239,11 @@ func newProfileSaveCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 	}
 	c.Flags().BoolVar(&force, "force", false, "Overwrite an existing profile")
 	c.Flags().BoolVar(&ignoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
-	return c
+	return cli.MarkMutating(c)
 }
 
 func newProfileRemoveCmd(env *cli.Env, detect func() (domain.Display, error)) *cobra.Command {
-	return &cobra.Command{
+	return cli.MarkMutating(&cobra.Command{
 		Use:   "remove <profile>",
 		Short: "Remove a saved monitor profile",
 		Args:  cobra.ExactArgs(1),
@@ -261,5 +261,5 @@ func newProfileRemoveCmd(env *cli.Env, detect func() (domain.Display, error)) *c
 			_, err = fmt.Fprintf(env.Stdout, "removed display profile: %s\n", args[0])
 			return err
 		},
-	}
+	})
 }

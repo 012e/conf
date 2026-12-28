@@ -54,6 +54,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 				return err
 			}
 			if fm, ok := finalModel.(layoutModel); ok && fm.applied {
+				env.MarkMutated()
 				_, err := fmt.Fprintln(env.Stdout, "applied display layout")
 				return err
 			}

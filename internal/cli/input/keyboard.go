@@ -142,7 +142,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 				return err
 			},
 		},
-		&cobra.Command{
+		cli.MarkMutating(&cobra.Command{
 			Use:   "set <layout> [variant]",
 			Short: "Set keyboard layout (e.g. us, fr, de)",
 			Args:  cobra.RangeArgs(1, 2),
@@ -161,7 +161,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 				}
 				return printKB(st)
 			},
-		},
+		}),
 	)
 
 	var listCategory string
@@ -250,6 +250,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printActiveOptions(updated, byName)
 		},
 	}
+	cli.MarkMutating(optionsAddCmd)
 	optionsAddCmd.Flags().BoolVar(&addForce, "force", false, "Bypass option validation")
 
 	var removeForce bool
@@ -290,6 +291,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printActiveOptions(updated, byName)
 		},
 	}
+	cli.MarkMutating(optionsRemoveCmd)
 	optionsRemoveCmd.Flags().BoolVar(&removeForce, "force", false, "Bypass option validation")
 
 	var toggleForce bool
@@ -356,6 +358,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return err
 		},
 	}
+	cli.MarkMutating(optionsToggleCmd)
 	optionsToggleCmd.Flags().BoolVar(&toggleForce, "force", false, "Bypass option validation")
 
 	var setForce bool
@@ -384,6 +387,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printActiveOptions(updated, byName)
 		},
 	}
+	cli.MarkMutating(optionsSetCmd)
 	optionsSetCmd.Flags().BoolVar(&setForce, "force", false, "Bypass option validation")
 
 	optionsCmd := &cobra.Command{
@@ -423,7 +427,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 		optionsRemoveCmd,
 		optionsToggleCmd,
 		optionsSetCmd,
-		&cobra.Command{
+		cli.MarkMutating(&cobra.Command{
 			Use:   "clear",
 			Short: "Clear all enabled keyboard options",
 			Args:  cobra.NoArgs,
@@ -442,7 +446,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 				_, err = fmt.Fprintln(env.Stdout, "no keyboard options enabled")
 				return err
 			},
-		},
+		}),
 	)
 
 	printRepeat := func(st domain.KeyboardRepeatState) error {
@@ -493,6 +497,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printRepeat(st)
 		},
 	}
+	cli.MarkMutating(repeatSetCmd)
 	cli.AllowNegativeArgs(repeatSetCmd)
 
 	repeatCmd := &cobra.Command{

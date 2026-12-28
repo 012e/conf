@@ -223,9 +223,11 @@ func assertCleanJSONError(t *testing.T, res cmdResult, wantCode int, wantStderrS
 func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 	t.Helper()
 	xdgConfig = t.TempDir()
+	xdgState := t.TempDir()
 	profileDir := filepath.Join(t.TempDir(), "autorandr")
 	opts = []envOption{
 		withEnv("XDG_CONFIG_HOME", xdgConfig),
+		withEnv("XDG_STATE_HOME", xdgState),
 		withEnv("AUTORANDR_PROFILE_FOLDER", profileDir),
 		withoutEnv(
 			"CONF_BACKENDS_AUDIO",
@@ -241,6 +243,10 @@ func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 			"CONF_BACKENDS_DEFAULT_DIRS",
 			"CONF_DEFAULTS_BACKLIGHT",
 			"CONF_DEFAULTS_TOUCHPAD",
+			"CONF_AUDIT_ENABLED",
+			"CONF_AUDIT_PATH",
+			"CONF_AUDIT_INCLUDE_READS",
+			"CONF_AUDIT_MAX_ENTRIES",
 		),
 	}
 	return xdgConfig, opts
