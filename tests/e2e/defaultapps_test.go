@@ -17,6 +17,7 @@ func setupIsolatedXDGApps(t *testing.T) (xdgConfig, xdgData string, env []envOpt
 	xdgData = t.TempDir()
 	xdgConfigDirs := t.TempDir()
 	xdgDataDirs := t.TempDir()
+	binDir := t.TempDir()
 
 	appsDir := filepath.Join(xdgData, "applications")
 	mimeDir := filepath.Join(xdgData, "mime")
@@ -25,6 +26,14 @@ func setupIsolatedXDGApps(t *testing.T) (xdgConfig, xdgData string, env []envOpt
 	}
 	if err := os.MkdirAll(mimeDir, 0o755); err != nil {
 		t.Fatal(err)
+	}
+
+	// Provide stub executables in PATH so xdg-mime's desktop_file_to_binary check
+	// treats the fixture .desktop entries as installed in minimal environments.
+	for _, bin := range []string{"firefox", "chromium", "zathura"} {
+		if err := os.WriteFile(filepath.Join(binDir, bin), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	desktopFiles := map[string]string{
@@ -58,7 +67,13 @@ MimeType=application/pdf;
 		t.Fatal(err)
 	}
 
+	pathEnv := binDir
+	if curPath := os.Getenv("PATH"); curPath != "" {
+		pathEnv = binDir + string(os.PathListSeparator) + curPath
+	}
+
 	env = append(append([]envOption(nil), base...),
+		withEnv("PATH", pathEnv),
 		withEnv("XDG_DATA_HOME", xdgData),
 		withEnv("XDG_DATA_DIRS", xdgDataDirs),
 		withEnv("XDG_CONFIG_DIRS", xdgConfigDirs),
