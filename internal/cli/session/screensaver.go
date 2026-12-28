@@ -16,11 +16,11 @@ func newScreenSaverCmd(env *cli.Env, detect func() (domain.Session, error)) *cob
 		}
 		p := env.Palette(env.Stdout)
 		if st.ScreenSaver {
-			fmt.Fprintf(env.Stdout, "screensaver: %s\n", p.OK("on"))
-		} else {
-			fmt.Fprintf(env.Stdout, "screensaver: %s\n", p.Warn("off"))
+			_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", p.OK("on"))
+			return err
 		}
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", p.Warn("off"))
+		return err
 	}
 
 	return cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{

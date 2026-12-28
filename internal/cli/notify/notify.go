@@ -15,11 +15,11 @@ func New(env *cli.Env) *cobra.Command {
 	printState := func(paused bool) error {
 		p := env.Palette(env.Stdout)
 		if paused {
-			fmt.Fprintln(env.Stdout, p.Warn("paused"))
-		} else {
-			fmt.Fprintln(env.Stdout, p.OK("active"))
+			_, err := fmt.Fprintln(env.Stdout, p.Warn("paused"))
+			return err
 		}
-		return nil
+		_, err := fmt.Fprintln(env.Stdout, p.OK("active"))
+		return err
 	}
 
 	pauseCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
@@ -74,8 +74,8 @@ func New(env *cli.Env) *cobra.Command {
 			if env.JSONOutput {
 				return env.EmitJSON(map[string]bool{"closed_all": true})
 			}
-			fmt.Fprintln(env.Stdout, "closed all notifications")
-			return nil
+			_, err = fmt.Fprintln(env.Stdout, "closed all notifications")
+			return err
 		},
 	}
 

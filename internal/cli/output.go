@@ -22,7 +22,7 @@ func (e *Env) PrintWarnings(warnings []string) {
 	}
 	p := e.Palette(e.Stderr)
 	for _, w := range warnings {
-		fmt.Fprintf(e.Stderr, "%s %s\n", p.Warn("warning:"), w)
+		_, _ = fmt.Fprintf(e.Stderr, "%s %s\n", p.Warn("warning:"), w)
 	}
 }
 

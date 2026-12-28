@@ -39,12 +39,12 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 			}
 			p := env.Palette(env.Stdout)
 			if noTUI || !isInteractiveFile(env.Stdout) || !isInteractiveFile(os.Stdin) {
-				fmt.Fprint(env.Stdout, renderStaticLayout(screens, term.TerminalWidth(env.Stdout), p))
-				return nil
+				_, err := fmt.Fprint(env.Stdout, renderStaticLayout(screens, term.TerminalWidth(env.Stdout), p))
+				return err
 			}
 			if len(screens) == 0 {
-				fmt.Fprintln(env.Stdout, "no connected monitors")
-				return nil
+				_, err := fmt.Fprintln(env.Stdout, "no connected monitors")
+				return err
 			}
 
 			m := newLayoutModel(arr, screens, ignoreLid, p)
@@ -54,7 +54,8 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 				return err
 			}
 			if fm, ok := finalModel.(layoutModel); ok && fm.applied {
-				fmt.Fprintln(env.Stdout, "applied display layout")
+				_, err := fmt.Fprintln(env.Stdout, "applied display layout")
+				return err
 			}
 			return nil
 		},

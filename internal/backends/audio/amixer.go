@@ -109,9 +109,10 @@ func (b *amixerBackend) SetMute(mode string) (bool, error) {
 		return false, err
 	}
 	arg := "toggle"
-	if norm == "1" {
+	switch norm {
+	case "1":
 		arg = "mute"
-	} else if norm == "0" {
+	case "0":
 		arg = "unmute"
 	}
 	out, err := b.r.Run("amixer", "sset", "Master", arg)

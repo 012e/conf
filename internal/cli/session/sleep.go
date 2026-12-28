@@ -16,11 +16,11 @@ func newSleepCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Com
 		}
 		p := env.Palette(env.Stdout)
 		if st.Enabled {
-			fmt.Fprintf(env.Stdout, "screen sleep: %s (standby=%ds suspend=%ds off=%ds)\n", p.OK("on"), st.StandbySec, st.SuspendSec, st.OffSec)
-		} else {
-			fmt.Fprintf(env.Stdout, "screen sleep: %s\n", p.Warn("off"))
+			_, err := fmt.Fprintf(env.Stdout, "screen sleep: %s (standby=%ds suspend=%ds off=%ds)\n", p.OK("on"), st.StandbySec, st.SuspendSec, st.OffSec)
+			return err
 		}
-		return nil
+		_, err := fmt.Fprintf(env.Stdout, "screen sleep: %s\n", p.Warn("off"))
+		return err
 	}
 
 	return cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{

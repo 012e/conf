@@ -52,7 +52,6 @@ type parsedOutput struct {
 	width         string
 	height        string
 	rotate        string
-	edid          string
 	edidChunks    []string
 	opts          map[string]string
 	transformRows []string

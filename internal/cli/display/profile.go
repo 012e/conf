@@ -62,7 +62,9 @@ func newProfileListCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 				return env.EmitJSON(cli.NonNilSlice(profiles))
 			}
 			for _, prof := range profiles {
-				fmt.Fprintln(env.Stdout, prof)
+				if _, err := fmt.Fprintln(env.Stdout, prof); err != nil {
+					return err
+				}
 			}
 			return nil
 		},
@@ -97,7 +99,8 @@ func newProfileGetCmd(env *cli.Env, detect func() (domain.Display, error)) *cobr
 			}
 			env.PrintWarnings(st.Warnings)
 			if st.ActiveProfile != "" {
-				fmt.Fprintln(env.Stdout, st.ActiveProfile)
+				_, err := fmt.Fprintln(env.Stdout, st.ActiveProfile)
+				return err
 			}
 			return nil
 		},
@@ -127,16 +130,18 @@ func newProfileApplyCmd(env *cli.Env, detect func() (domain.Display, error)) *co
 			}
 			if applyOpts.DryRun {
 				if len(res.Actions) == 0 {
-					fmt.Fprintln(env.Stdout, "no display changes needed")
-					return nil
+					_, err := fmt.Fprintln(env.Stdout, "no display changes needed")
+					return err
 				}
 				for _, action := range res.Actions {
-					fmt.Fprintln(env.Stdout, action)
+					if _, err := fmt.Fprintln(env.Stdout, action); err != nil {
+						return err
+					}
 				}
 				return nil
 			}
-			fmt.Fprintf(env.Stdout, "applied display profile: %s\n", res.Profile)
-			return nil
+			_, err = fmt.Fprintf(env.Stdout, "applied display profile: %s\n", res.Profile)
+			return err
 		},
 	}
 	c.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Preview planned display changes without applying them")
@@ -168,23 +173,25 @@ func newProfileAutoCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 			}
 			if autoOpts.DryRun && res.Changed {
 				for _, action := range res.Actions {
-					fmt.Fprintln(env.Stdout, action)
+					if _, err := fmt.Fprintln(env.Stdout, action); err != nil {
+						return err
+					}
 				}
 				return nil
 			}
 			switch {
 			case res.Profile == "":
-				fmt.Fprintln(env.Stdout, "no matching monitor profile")
+				_, err = fmt.Fprintln(env.Stdout, "no matching monitor profile")
 			case res.Changed:
 				label := "applied display profile:"
 				if res.Fallback {
 					label = "applied fallback profile:"
 				}
-				fmt.Fprintf(env.Stdout, "%s %s\n", label, res.Profile)
+				_, err = fmt.Fprintf(env.Stdout, "%s %s\n", label, res.Profile)
 			default:
-				fmt.Fprintf(env.Stdout, "display profile already active: %s\n", res.Profile)
+				_, err = fmt.Fprintf(env.Stdout, "display profile already active: %s\n", res.Profile)
 			}
-			return nil
+			return err
 		},
 	}
 	c.Flags().StringVarP(&opts.DefaultProfile, "default", "d", "", "Fallback profile when no connected layout matches")
@@ -226,8 +233,8 @@ func newProfileSaveCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 			if env.JSONOutput {
 				return env.EmitJSON(map[string]string{"saved": args[0]})
 			}
-			fmt.Fprintf(env.Stdout, "saved display profile: %s\n", args[0])
-			return nil
+			_, err = fmt.Fprintf(env.Stdout, "saved display profile: %s\n", args[0])
+			return err
 		},
 	}
 	c.Flags().BoolVar(&force, "force", false, "Overwrite an existing profile")
@@ -251,8 +258,8 @@ func newProfileRemoveCmd(env *cli.Env, detect func() (domain.Display, error)) *c
 			if env.JSONOutput {
 				return env.EmitJSON(map[string]string{"removed": args[0]})
 			}
-			fmt.Fprintf(env.Stdout, "removed display profile: %s\n", args[0])
-			return nil
+			_, err = fmt.Fprintf(env.Stdout, "removed display profile: %s\n", args[0])
+			return err
 		},
 	}
 }

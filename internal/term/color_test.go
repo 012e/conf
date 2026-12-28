@@ -82,7 +82,7 @@ func TestDetectProfileDoesNotLeakProcessEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open %s: %v", os.DevNull, err)
 	}
-	defer devNull.Close()
+	defer func() { _ = devNull.Close() }()
 
 	// Process NO_COLOR=1 must NOT affect DetectProfile when injected getenv omits NO_COLOR.
 	t.Setenv("NO_COLOR", "1")

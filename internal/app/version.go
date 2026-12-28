@@ -16,8 +16,8 @@ func (a *App) newVersionCmd() *cobra.Command {
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]string{"version": Version})
 			}
-			fmt.Fprintf(a.Stdout, "conf %s\n", Version)
-			return nil
+			_, err := fmt.Fprintf(a.Stdout, "conf %s\n", Version)
+			return err
 		},
 	}
 }

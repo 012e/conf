@@ -179,7 +179,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	if err := root.Execute(); err != nil {
 		errPal := a.Palette(stderr)
-		fmt.Fprintf(stderr, "%s %v\n", errPal.ErrBold("conf:"), err)
+		_, _ = fmt.Fprintf(stderr, "%s %v\n", errPal.ErrBold("conf:"), err)
 		if isUsageError(err) {
 			return 2
 		}
