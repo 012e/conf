@@ -205,6 +205,8 @@ func TestUsageErrorsExitCode2(t *testing.T) {
 		{"--color", "purple", "version"},
 		{"version", "extra"},
 		{"display", "brightness", "set"},
+		{"display", "brightness", "up"},
+		{"display", "brightness", "down"},
 		{"input", "keyboard", "repeat", "set", "0", "30"},
 		{"input", "keyboard", "repeat", "set", "200", "-5"},
 	}
@@ -438,10 +440,5 @@ func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 	// AllowNegativeArgs: negative numbers are passed as positional args (exit 1 validation/runtime error), not exit 2 unknown flag.
 	if r := runConf(t, []string{"input", "keyboard", "repeat", "set", "-10", "30"}, env...); r.Code != 1 {
 		t.Errorf("negative repeat delay exited %d, want 1 (stderr: %s)", r.Code, r.Stderr)
-	}
-	if entries, err := os.ReadDir("/sys/class/backlight"); err != nil || len(entries) == 0 {
-		if r := runConf(t, []string{"display", "brightness", "set", "-5%"}, env...); r.Code != 1 {
-			t.Errorf("negative brightness spec without backlight exited %d, want 1 (stderr: %s)", r.Code, r.Stderr)
-		}
 	}
 }

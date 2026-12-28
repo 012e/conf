@@ -40,6 +40,8 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"display", "profile", "remove"}, "remove"},
 		{[]string{"display", "brightness", "get"}, "get"},
 		{[]string{"display", "brightness", "set"}, "set"},
+		{[]string{"display", "brightness", "up"}, "up"},
+		{[]string{"display", "brightness", "down"}, "down"},
 		{[]string{"session", "sleep", "get"}, "get"},
 		{[]string{"session", "sleep", "on"}, "on"},
 		{[]string{"session", "sleep", "off"}, "off"},
@@ -228,8 +230,11 @@ type stubBacklight struct {
 	state domain.BrightnessState
 }
 
-func (s stubBacklight) GetBrightness() (domain.BrightnessState, error)       { return s.state, nil }
-func (s stubBacklight) SetBrightness(string) (domain.BrightnessState, error) { return s.state, nil }
+func (s stubBacklight) GetBrightness() (domain.BrightnessState, error)  { return s.state, nil }
+func (s stubBacklight) SetBrightness(int) (domain.BrightnessState, error) { return s.state, nil }
+func (s stubBacklight) AdjustBrightness(int) (domain.BrightnessState, error) {
+	return s.state, nil
+}
 
 type stubSession struct {
 	state domain.SessionState
@@ -604,6 +609,10 @@ func TestDisplayBrightnessRejectsInvalidArgs(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"display", "brightness", "set"},
+		{"display", "brightness", "up"},
+		{"display", "brightness", "down"},
+		{"display", "brightness", "set", "+10%"},
+		{"display", "brightness", "set", "-10%"},
 		{"display", "brightness", "50%", "extra"},
 		{"display", "brightness", "50%"},
 	} {
@@ -646,6 +655,43 @@ func TestAudioVolumeConsistentJSON(t *testing.T) {
 		}
 		if len(payload) != 1 || payload["volume"] != float64(55) {
 			t.Errorf("unexpected JSON payload for %v: %v", args, payload)
+		}
+	}
+}
+
+func TestDisplayBrightnessConsistentJSON(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	a := New(config.Default(), "", nil, &out, &errBuf)
+	a.Backlight = registry.New[domain.Backlight]("backlight")
+	a.Backlight.Register(registry.Factory[domain.Backlight]{
+		Name:     "sysfs",
+		Priority: 100,
+		Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
+		New: func() (domain.Backlight, error) {
+			return stubBacklight{
+				state: domain.BrightnessState{Backend: "sysfs", Device: "intel_backlight", Percent: 50, Raw: 500, Max: 1000},
+			}, nil
+		},
+	})
+
+	for _, args := range [][]string{
+		{"--json", "display", "brightness", "get"},
+		{"--json", "display", "brightness", "set", "50%"},
+		{"--json", "display", "brightness", "up", "10%"},
+		{"--json", "display", "brightness", "down", "10%"},
+	} {
+		out.Reset()
+		root := a.NewRootCmd()
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatalf("Execute(%v) failed: %v", args, err)
+		}
+		var payload domain.BrightnessState
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatalf("decode json for %v: %v", args, err)
+		}
+		if payload.Percent != 50 || payload.Device != "intel_backlight" {
+			t.Errorf("unexpected JSON payload for %v: %+v", args, payload)
 		}
 	}
 }
@@ -967,6 +1013,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 		{[]string{"audio", "mute"}, []string{"get", "on", "off", "toggle"}},
 		{[]string{"audio", "output"}, []string{"list", "get", "set"}},
 		{[]string{"display"}, []string{"monitor", "layout", "profile", "brightness"}},
+		{[]string{"display", "brightness"}, []string{"get", "set", "up", "down"}},
 		{[]string{"display", "profile"}, []string{"list", "get", "apply", "auto", "save", "remove"}},
 		{[]string{"session"}, []string{"sleep", "screensaver"}},
 		{[]string{"input"}, []string{"pointer", "keyboard"}},
