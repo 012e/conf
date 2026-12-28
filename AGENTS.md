@@ -1,0 +1,31 @@
+# AGENTS.md
+
+`conf` is a Go (1.27) desktop configuration CLI using Cobra, Viper, Lipgloss, and a generic Factory + Registry backend pattern.
+
+## Structure
+
+- `main.go` — CLI entrypoint (`app.Run`).
+- `internal/app/` — composition root (`app.go` registers all backends explicitly; no `init()` side effects).
+- `internal/domain/` — pure capability interfaces and types.
+- `internal/registry/` — generic `Registry[T]` / `Factory[T]` (`--backend` > `config.toml` > highest-priority passing `Probe()`).
+- `internal/backends/<domain>/` — backend implementations; run external commands via `execx.Runner` (not `os/exec`) so probes/commands stay testable and bounded by `execx.DefaultTimeout`.
+- `internal/cli/<group>/` — Cobra command groups sharing helpers in `internal/cli/` (`Env`, `NewBoolSwitchCmd`, `AddBackendFlag`, `AllowNegativeArgs`, `EmitJSON`, `NonNilSlice`).
+- `internal/config/`, `internal/term/`, `internal/execx/` — Viper config (`CONF_*` env overrides), TTY-aware Lipgloss palettes, command runner.
+- `tests/e2e/` — `//go:build e2e` tests (run under Docker via `Dockerfile.e2e` / `tests/e2e/run.sh`).
+
+## Conventions
+
+- **Version control**: use the GitButler CLI (`but`) for all git write operations (commit, branch, push, pull, stash, etc.) instead of `git` write commands.
+- **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()`, and register it in `internal/app/app.go`.
+- **New domain**: also update `knownDomains` in `internal/config/config.go`, `Env` + `Registries()` in `internal/cli/env.go`, and `NewRootCmd()` in `internal/app/app.go`.
+- **CLI flags & output**:
+  - Scope `--backend` to the command/subgroup owning the registry (e.g. `display brightness`, `input pointer`).
+  - Use `cli.AllowNegativeArgs` on commands accepting negative values like `-5%`.
+  - Support `--json` via `Env.EmitJSON`, wrap slices with `cli.NonNilSlice` (avoid `null`), and keep stdout clean in JSON mode.
+  - Exit codes: `0` ok, `1` runtime error, `2` usage / unknown-backend error.
+
+## Commands
+
+- Unit tests: `go test -race -count=1 ./...`
+- Lint: `golangci-lint run` (CI uses v2.16)
+- E2E tests: `docker build -f Dockerfile.e2e -t conf-e2e . && docker run --rm conf-e2e`

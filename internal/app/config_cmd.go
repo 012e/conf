@@ -80,6 +80,6 @@ func (a *App) newConfigCmd() *cobra.Command {
 		Use:   "config",
 		Short: "Inspect or initialize configuration",
 	}
-	cmd.AddCommand(pathCmd, showCmd, initCmd)
+	cmd.AddCommand(showCmd, pathCmd, initCmd)
 	return cmd
 }
