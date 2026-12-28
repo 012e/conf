@@ -44,11 +44,16 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"display", "brightness", "set"}, "set"},
 		{[]string{"display", "brightness", "up"}, "up"},
 		{[]string{"display", "brightness", "down"}, "down"},
-		{[]string{"session", "sleep", "get"}, "get"},
-		{[]string{"session", "sleep", "on"}, "on"},
-		{[]string{"session", "sleep", "off"}, "off"},
-		{[]string{"session", "sleep", "toggle"}, "toggle"},
+		{[]string{"session", "idle", "get"}, "get"},
+		{[]string{"session", "idle", "on"}, "on"},
+		{[]string{"session", "idle", "off"}, "off"},
+		{[]string{"session", "idle", "toggle"}, "toggle"},
+		{[]string{"session", "idle", "set"}, "set"},
+		{[]string{"session", "screensaver", "get"}, "get"},
+		{[]string{"session", "screensaver", "on"}, "on"},
+		{[]string{"session", "screensaver", "off"}, "off"},
 		{[]string{"session", "screensaver", "toggle"}, "toggle"},
+		{[]string{"session", "screensaver", "set"}, "set"},
 		{[]string{"input", "pointer", "list"}, "list"},
 		{[]string{"input", "pointer", "touchpad", "toggle"}, "toggle"},
 		{[]string{"input", "pointer", "prop", "get"}, "get"},
@@ -121,6 +126,8 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"display", "dpms"},
 		{"display", "screensaver"},
 		{"session", "status"},
+		{"session", "sleep"},
+		{"session", "screen-off"},
 		{"input", "list"},
 		{"input", "touchpad"},
 		{"input", "device"},
@@ -166,7 +173,7 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"display", "profile", "--help"},
 		{"display", "brightness", "--help"},
 		{"session", "--help"},
-		{"session", "sleep", "--help"},
+		{"session", "idle", "--help"},
 		{"session", "screensaver", "--help"},
 		{"input", "--help"},
 		{"input", "pointer", "--help"},
@@ -250,9 +257,32 @@ type stubSession struct {
 	state domain.SessionState
 }
 
-func (s stubSession) Status() (domain.SessionState, error)               { return s.state, nil }
-func (s stubSession) SetSleep(string) (domain.SessionState, error)       { return s.state, nil }
-func (s stubSession) SetScreenSaver(string) (domain.SessionState, error) { return s.state, nil }
+func (s stubSession) Status() (domain.SessionState, error) { return s.state, nil }
+func (s stubSession) SetSleep(string) (domain.SessionState, error) {
+	return s.state, nil
+}
+func (s stubSession) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionState, error) {
+	standby, suspend, off := s.state.StandbySec, s.state.SuspendSec, s.state.OffSec
+	if t.StandbySec != nil {
+		standby = *t.StandbySec
+	}
+	if t.SuspendSec != nil {
+		suspend = *t.SuspendSec
+	}
+	if t.OffSec != nil {
+		off = *t.OffSec
+	}
+	if err := domain.ValidateSleepTimeouts(standby, suspend, off); err != nil {
+		return s.state, err
+	}
+	return s.state, nil
+}
+func (s stubSession) SetScreenSaver(string) (domain.SessionState, error) {
+	return s.state, nil
+}
+func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
+	return s.state, nil
+}
 
 type stubKeyboard struct {
 	state domain.KeyboardState
@@ -596,12 +626,15 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 
 	out.Reset()
 	root = a.NewRootCmd()
-	root.SetArgs([]string{"session", "sleep", "get", "--backend", "xset"})
+	root.SetArgs([]string{"session", "idle", "get", "--backend", "xset"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("session sleep get failed without Display backend: %v", err)
+		t.Fatalf("session idle get failed without Display backend: %v", err)
 	}
-	if !strings.Contains(out.String(), "screen sleep:") {
-		t.Errorf("unexpected session sleep get output: %q", out.String())
+	if !strings.Contains(out.String(), "screen-sleep:") {
+		t.Errorf("unexpected session idle get output: %q", out.String())
+	}
+	if !strings.Contains(out.String(), "screensaver:") {
+		t.Errorf("unexpected session idle get output (missing screensaver): %q", out.String())
 	}
 }
 
@@ -645,7 +678,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"display", "profile"},
 		{"display", "brightness"},
 		{"session"},
-		{"session", "sleep"},
+		{"session", "idle"},
 		{"session", "screensaver"},
 		{"input"},
 		{"input", "pointer"},
@@ -968,6 +1001,29 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 	}
 }
 
+func TestSessionUsageExitCodes(t *testing.T) {
+	for _, args := range [][]string{
+		{"session", "idle", "set"},
+		{"session", "idle", "set", "10m", "--standby", "5m"},
+		{"session", "idle", "set", "--standby", "10m", "--off", "5m"},
+		{"session", "idle", "set", "soon"},
+		{"session", "screensaver", "set", "soon"},
+	} {
+		var out, errBuf bytes.Buffer
+		a := New(config.Default(), "", nil, &out, &errBuf)
+		a.Session = registry.New[domain.Session](domain.DomainSession)
+		a.Session.Register(registry.Factory[domain.Session]{
+			Name:     "xset",
+			Priority: 100,
+			Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
+			New:      func() (domain.Session, error) { return stubSession{}, nil },
+		})
+		if code := a.Execute(args); code != 2 {
+			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
+		}
+	}
+}
+
 func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
@@ -1120,7 +1176,9 @@ func TestHelpCommandOrdering(t *testing.T) {
 		{[]string{"display"}, []string{"monitor", "layout", "profile", "brightness"}},
 		{[]string{"display", "brightness"}, []string{"get", "set", "up", "down"}},
 		{[]string{"display", "profile"}, []string{"list", "get", "apply", "auto", "save", "remove"}},
-		{[]string{"session"}, []string{"sleep", "screensaver"}},
+		{[]string{"session"}, []string{"idle", "screensaver"}},
+		{[]string{"session", "idle"}, []string{"get", "on", "off", "toggle", "set"}},
+		{[]string{"session", "screensaver"}, []string{"get", "on", "off", "toggle", "set"}},
 		{[]string{"input"}, []string{"pointer", "keyboard"}},
 		{[]string{"input", "pointer"}, []string{"list", "touchpad", "prop"}},
 		{[]string{"input", "keyboard", "options"}, []string{"get", "list", "add", "remove", "toggle", "set", "clear"}},

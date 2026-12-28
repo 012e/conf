@@ -248,7 +248,7 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"display", "monitor", "list"},
-		{"session", "sleep", "get"},
+		{"session", "idle", "get"},
 		{"input", "pointer", "list"},
 		{"input", "keyboard", "layout", "get"},
 		{"notify", "pause", "get"},

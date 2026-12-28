@@ -73,6 +73,7 @@ func isUsageError(err error) bool {
 		"unknown shorthand flag: ",
 		"flag needs an argument: ",
 		"invalid argument ",
+		"invalid argument:",
 		"invalid --color mode ",
 		"accepts ",
 		"requires at least ",

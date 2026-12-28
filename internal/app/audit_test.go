@@ -392,12 +392,14 @@ func TestMutatingCommandAnnotationsComplete(t *testing.T) {
 		"notify pause on",
 		"notify pause toggle",
 		"power profile set",
+		"session idle off",
+		"session idle on",
+		"session idle set",
+		"session idle toggle",
 		"session screensaver off",
 		"session screensaver on",
+		"session screensaver set",
 		"session screensaver toggle",
-		"session sleep off",
-		"session sleep on",
-		"session sleep toggle",
 	}
 	if cmd, _, err := root.Find([]string{"display", "brightness", "up"}); err == nil && cmd != nil && cmd.Name() == "up" {
 		if !slices.Contains(want, "display brightness up") {

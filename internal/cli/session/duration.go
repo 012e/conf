@@ -11,12 +11,16 @@ import (
 )
 
 // parseTimeoutSec parses a duration string into whole non-negative seconds.
+// "off" and "never" (case-insensitive) disable the timeout (0 seconds).
 // Bare integers are treated as seconds (e.g. "300", "0"); Go duration strings
 // such as "5m", "10m30s", and "1h" are also accepted.
 func parseTimeoutSec(raw string) (int, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return 0, fmt.Errorf("invalid argument %q: timeout cannot be empty", raw)
+	}
+	if strings.EqualFold(s, "off") || strings.EqualFold(s, "never") {
+		return 0, nil
 	}
 	if secs, err := strconv.Atoi(s); err == nil {
 		if secs < 0 {
@@ -26,7 +30,7 @@ func parseTimeoutSec(raw string) (int, error) {
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil {
-		return 0, fmt.Errorf("invalid argument %q: expected seconds or duration (e.g. 300, 5m, 1h)", raw)
+		return 0, fmt.Errorf("invalid argument %q: expected seconds, duration (e.g. 300, 5m, 1h), or off/never", raw)
 	}
 	if d < 0 {
 		return 0, fmt.Errorf("invalid argument %q: timeout must be non-negative", raw)
@@ -62,12 +66,6 @@ func formatSleepSummary(st domain.SessionState, p term.Palette) string {
 	if !st.Enabled {
 		return p.Warn("off")
 	}
-	if st.StandbySec == 0 && st.SuspendSec == 0 {
-		if st.OffSec > 0 {
-			return fmt.Sprintf("%s (after %s)", p.OK("on"), formatDurationSec(st.OffSec))
-		}
-		return fmt.Sprintf("%s (no timeout)", p.OK("on"))
-	}
 	var parts []string
 	if st.StandbySec > 0 {
 		parts = append(parts, "standby "+formatDurationSec(st.StandbySec))
@@ -78,5 +76,18 @@ func formatSleepSummary(st domain.SessionState, p term.Palette) string {
 	if st.OffSec > 0 {
 		parts = append(parts, "off "+formatDurationSec(st.OffSec))
 	}
+	if len(parts) == 0 {
+		return fmt.Sprintf("%s (no timeouts)", p.OK("on"))
+	}
 	return fmt.Sprintf("%s (%s)", p.OK("on"), strings.Join(parts, ", "))
+}
+
+func formatScreenSaverSummary(st domain.SessionState, p term.Palette) string {
+	if !st.ScreenSaver {
+		return p.Warn("off")
+	}
+	if st.ScreenSaverSec > 0 {
+		return fmt.Sprintf("%s (after %s)", p.OK("on"), formatDurationSec(st.ScreenSaverSec))
+	}
+	return p.OK("on")
 }
