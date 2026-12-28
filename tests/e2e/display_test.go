@@ -161,3 +161,65 @@ func TestDisplayProfileFilesWrittenOnDisk(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayProfileAutoNoMatchFallbackAndBrightnessDefaults(t *testing.T) {
+	requireEnv(t, "DISPLAY")
+	requireTool(t, "xrandr")
+	_, env := isolatedConfigOpts(t)
+	profileDir := filepath.Join(t.TempDir(), "profiles")
+	env = append(env, withEnv("AUTORANDR_PROFILE_FOLDER", profileDir))
+
+	// Empty profile dir => auto returns empty profile, changed=false.
+	autoEmpty := mustJSON[domain.DisplayApplyResult](t, mustRunConf(t, []string{"--json", "display", "profile", "auto"}, env...).Stdout)
+	if autoEmpty.Profile != "" || autoEmpty.Changed {
+		t.Fatalf("expected empty auto result, got %+v", autoEmpty)
+	}
+	if txt := mustRunConf(t, []string{"display", "profile", "auto"}, env...).Stdout; !strings.Contains(txt, "no matching monitor profile") {
+		t.Errorf("unexpected empty auto text: %q", txt)
+	}
+
+	// Save a profile and replace its setup EDID with a non-matching EDID so it acts as a fallback-only profile.
+	screens := mustJSON[[]domain.DisplayScreen](t, mustRunConf(t, []string{"--json", "display", "layout"}, env...).Stdout)
+	if len(screens) == 0 {
+		t.Fatal("expected at least one screen from display layout")
+	}
+	mustRunConf(t, []string{"display", "profile", "save", "fallback-prof"}, env...)
+	setupPath := filepath.Join(profileDir, "fallback-prof", "setup")
+	if err := os.WriteFile(setupPath, []byte(screens[0].Name+" 0000000000000000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	noMatch := mustJSON[domain.DisplayApplyResult](t, mustRunConf(t, []string{"--json", "display", "profile", "auto"}, env...).Stdout)
+	if noMatch.Profile != "" || noMatch.Changed {
+		t.Fatalf("expected no match for HDMI-FAKE setup, got %+v", noMatch)
+	}
+
+	fb := mustJSON[domain.DisplayApplyResult](t, mustRunConf(t, []string{"--json", "display", "profile", "auto", "--default", "fallback-prof", "--force", "--dry-run"}, env...).Stdout)
+	if fb.Profile != "fallback-prof" || !fb.Fallback || !fb.DryRun || !fb.Changed {
+		t.Fatalf("unexpected fallback auto result: %+v", fb)
+	}
+
+	if missFB := runConf(t, []string{"--json", "display", "profile", "auto", "--default", "nonexistent"}, env...); missFB.Code != 1 {
+		t.Errorf("missing --default profile exited %d, want 1", missFB.Code)
+	}
+
+	// Save a matching profile and verify --skip-options --dry-run and missing remove.
+	mustRunConf(t, []string{"display", "profile", "save", "skip-test"}, env...)
+	skipRes := mustJSON[domain.DisplayApplyResult](t, mustRunConf(t, []string{"--json", "display", "profile", "apply", "--skip-options", "mode,rate", "--dry-run", "skip-test"}, env...).Stdout)
+	if !skipRes.DryRun || skipRes.Profile != "skip-test" {
+		t.Fatalf("unexpected --skip-options dry-run result: %+v", skipRes)
+	}
+	if badRem := runConf(t, []string{"display", "profile", "remove", "nonexistent"}, env...); badRem.Code != 1 {
+		t.Errorf("remove nonexistent profile exited %d, want 1", badRem.Code)
+	}
+
+	// Non-TTY `display layout` (without --no-tui) falls back to static layout.
+	pipeLayout := mustRunConf(t, []string{"display", "layout"}, env...).Stdout
+	if !strings.Contains(pipeLayout, screens[0].Name) {
+		t.Errorf("non-TTY display layout missing output %q:\n%s", screens[0].Name, pipeLayout)
+	}
+
+	// CONF_DEFAULTS_BACKLIGHT=nonexistent_bl surfaces device-not-found error cleanly in JSON mode.
+	blEnv := append(append([]envOption(nil), env...), withEnv("CONF_DEFAULTS_BACKLIGHT", "nonexistent_bl"))
+	blRes := runConf(t, []string{"--json", "display", "brightness", "get"}, blEnv...)
+	assertCleanJSONError(t, blRes, 1, "nonexistent_bl")
+}

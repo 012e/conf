@@ -330,3 +330,65 @@ func TestDefaultAppsXdgMimeBackend(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultAppsEdgeCasesAndXdgMimeGuards(t *testing.T) {
+	xdgConfig, _, env := setupIsolatedXDGApps(t)
+
+	// 1. Wildcard MIME (text/*) set/get/unset.
+	mustRunConf(t, []string{"default-apps", "mime", "set", "text/*", "firefox"}, env...)
+	getWild := mustJSON[struct {
+		Default *domain.DesktopApp `json:"default"`
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "mime", "get", "text/*"}, env...).Stdout)
+	if getWild.Default == nil || getWild.Default.ID != "org.mozilla.firefox.desktop" {
+		t.Fatalf("wildcard text/* get = %+v", getWild)
+	}
+	unsetWild := mustJSON[struct {
+		Removed []string `json:"removed"`
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "mime", "unset", "text/*"}, env...).Stdout)
+	if len(unsetWild.Removed) != 1 || unsetWild.Removed[0] != "text/html" {
+		t.Fatalf("wildcard unset = %+v, want [text/html]", unsetWild)
+	}
+
+	// 2. --force setting an uninstalled .desktop ID.
+	mustRunConf(t, []string{"default-apps", "set", "pdf", "com.example.missing.desktop", "--force"}, env...)
+	getMissingJSON := mustJSON[struct {
+		Default *domain.DesktopApp `json:"default"`
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, env...).Stdout)
+	if getMissingJSON.Default == nil || getMissingJSON.Default.ID != "com.example.missing.desktop" || getMissingJSON.Default.Installed {
+		t.Fatalf("expected installed=false for forced missing desktop ID, got %+v", getMissingJSON.Default)
+	}
+	getMissingText := mustRunConf(t, []string{"--no-color", "default-apps", "get", "pdf"}, env...).Stdout
+	if !strings.Contains(getMissingText, "missing") {
+		t.Errorf("expected 'missing' in text output, got:\n%s", getMissingText)
+	}
+
+	// 3. Multi-desktop XDG_CURRENT_DESKTOP=Ubuntu:GNOME precedence (first desktop wins).
+	mustRunConf(t, []string{"default-apps", "set", "pdf", "firefox", "--desktop", "gnome"}, env...)
+	mustRunConf(t, []string{"default-apps", "set", "pdf", "zathura", "--desktop", "ubuntu"}, env...)
+	multiEnv := append(append([]envOption(nil), env...), withEnv("XDG_CURRENT_DESKTOP", "Ubuntu:GNOME"))
+	multiGet := mustJSON[struct {
+		Default    *domain.DesktopApp `json:"default"`
+		ShadowedBy string             `json:"shadowed_by"`
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, multiEnv...).Stdout)
+	if multiGet.Default == nil || multiGet.Default.ID != "org.pwmt.zathura.desktop" {
+		t.Fatalf("expected ubuntu-mimeapps.list to win over gnome-mimeapps.list, got %+v", multiGet)
+	}
+	wantUbuntuPath := filepath.Join(xdgConfig, "ubuntu-mimeapps.list")
+	if multiGet.ShadowedBy != wantUbuntuPath {
+		t.Errorf("shadowed_by = %q, want %q", multiGet.ShadowedBy, wantUbuntuPath)
+	}
+
+	// 4. Unknown app error in JSON mode.
+	badApp := runConf(t, []string{"--json", "default-apps", "set", "pdf", "no-such-app-xyz"}, env...)
+	assertCleanJSONError(t, badApp, 1, "")
+
+	// 5. xdg-mime backend rejects --desktop and multiple fallback apps.
+	requireTool(t, "xdg-mime")
+	for _, args := range [][]string{
+		{"--json", "default-apps", "--backend", "xdg-mime", "mime", "set", "application/pdf", "zathura", "--desktop", "gnome"},
+		{"--json", "default-apps", "--backend", "xdg-mime", "mime", "set", "application/pdf", "zathura", "firefox"},
+	} {
+		r := runConf(t, args, env...)
+		assertCleanJSONError(t, r, 1, "mimeapps")
+	}
+}

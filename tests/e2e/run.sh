@@ -1,6 +1,76 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+check_deps() {
+  local missing_req=()
+  local missing_opt=()
+  local cmd
+
+  local required_cmds=(
+    mktemp
+    dbus-run-session
+    dbus-send
+    go
+    Xvfb
+    xrandr
+    xset
+    xinput
+    setxkbmap
+    xkbcomp
+    dunst
+    dunstctl
+    notify-send
+    pulseaudio
+    pactl
+    xdg-mime
+    xdg-user-dir
+    xdg-user-dirs-update
+  )
+
+  for cmd in "${required_cmds[@]}"; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+      missing_req+=("command: $cmd")
+    fi
+  done
+
+  if [[ ! -f /usr/share/X11/xkb/rules/evdev.xml && ! -f /usr/share/X11/xkb/rules/evdev.lst ]]; then
+    missing_req+=("data: /usr/share/X11/xkb/rules/evdev.xml or evdev.lst")
+  fi
+
+  local pw_cmds=(pipewire wireplumber pw-cli wpctl)
+  for cmd in "${pw_cmds[@]}"; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+      if [[ "${CONF_E2E_STRICT:-0}" == "1" ]]; then
+        missing_req+=("command: $cmd")
+      else
+        missing_opt+=("command: $cmd")
+      fi
+    fi
+  done
+
+  if ((${#missing_opt[@]} > 0)); then
+    printf 'warning: optional PipeWire e2e dependencies missing:\n' >&2
+    printf '  - %s\n' "${missing_opt[@]}" >&2
+  fi
+
+  if ((${#missing_req[@]} > 0)); then
+    printf 'error: missing required e2e dependencies:\n' >&2
+    printf '  - %s\n' "${missing_req[@]}" >&2
+    return 1
+  fi
+  return 0
+}
+
+if [[ "${1:-}" == "--check-deps" ]]; then
+  check_deps
+  exit $?
+fi
+
+if [[ "${CONF_E2E_DEPS_CHECKED:-0}" != "1" ]]; then
+  check_deps
+  export CONF_E2E_DEPS_CHECKED=1
+fi
+
 export DISPLAY="${DISPLAY:-:99}"
 export XDG_RUNTIME_DIR="$(mktemp -d /tmp/conf-e2e-runtime-XXXXXX)"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -10,6 +80,8 @@ DUNST_PID=""
 PA_PID=""
 PW_PID=""
 WP_PID=""
+PA_RUNTIME=""
+PW_RUNTIME=""
 
 cleanup() {
   local rc=$?
@@ -19,6 +91,8 @@ cleanup() {
   [[ -n "$PA_PID" ]] && kill "$PA_PID" 2>/dev/null
   [[ -n "$DUNST_PID" ]] && kill "$DUNST_PID" 2>/dev/null
   [[ -n "$XVFB_PID" ]] && kill "$XVFB_PID" 2>/dev/null
+  [[ -n "$PW_RUNTIME" ]] && rm -rf "$PW_RUNTIME"
+  [[ -n "$PA_RUNTIME" ]] && rm -rf "$PA_RUNTIME"
   rm -rf "$XDG_RUNTIME_DIR"
   exit "$rc"
 }
@@ -130,9 +204,15 @@ if command -v pipewire >/dev/null 2>&1 && command -v wireplumber >/dev/null 2>&1
     else
       echo "note: PipeWire/WirePlumber did not expose @DEFAULT_AUDIO_SINK@ (skipping wpctl e2e)" >&2
       cat /tmp/pipewire.log /tmp/wireplumber.log /tmp/pw-node.log >&2 || true
+      if [[ "${CONF_E2E_STRICT:-0}" == "1" ]]; then
+        exit 1
+      fi
     fi
   else
     echo "note: PipeWire daemon did not become ready (skipping wpctl e2e)" >&2
+    if [[ "${CONF_E2E_STRICT:-0}" == "1" ]]; then
+      exit 1
+    fi
   fi
 
   [[ -n "$WP_PID" ]] && kill "$WP_PID" 2>/dev/null || true

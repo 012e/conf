@@ -33,6 +33,7 @@ RUN go build -o /usr/local/bin/conf . && \
 
 USER tester
 ENV CONF_BIN=/usr/local/bin/conf
+ENV CONF_E2E_STRICT=1
 ENV HOME=/home/tester
 
 CMD ["/src/tests/e2e/run.sh"]

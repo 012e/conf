@@ -255,3 +255,193 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 		}
 	}
 }
+
+func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
+	_, env := isolatedConfigOpts(t)
+	helpOut := mustRunConf(t, []string{"--help"}, env...).Stdout
+
+	desktopIdx := strings.Index(helpOut, "Desktop Settings:")
+	configIdx := strings.Index(helpOut, "Configuration & Diagnostics:")
+	if desktopIdx < 0 || configIdx < 0 || desktopIdx >= configIdx {
+		t.Fatalf("expected Desktop Settings: before Configuration & Diagnostics: in --help:\n%s", helpOut)
+	}
+
+	desktopOrder := []string{"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs"}
+	prev := desktopIdx
+	for _, name := range desktopOrder {
+		idx := strings.Index(helpOut[prev:], "\n  "+name)
+		if idx < 0 {
+			t.Fatalf("command %q not found in order after offset %d:\n%s", name, prev, helpOut)
+		}
+		prev += idx
+	}
+
+	configOrder := []string{"doctor", "config"}
+	prev = configIdx
+	for _, name := range configOrder {
+		idx := strings.Index(helpOut[prev:], "\n  "+name)
+		if idx < 0 {
+			t.Fatalf("config command %q not found in order after offset %d:\n%s", name, prev, helpOut)
+		}
+		prev += idx
+	}
+}
+
+func TestConfigFormatsYAMLAndJSON(t *testing.T) {
+	_, env := isolatedConfigOpts(t)
+	dir := t.TempDir()
+
+	yamlPath := filepath.Join(dir, "config.yaml")
+	yamlBody := `backends:
+  audio: pactl
+defaults:
+  backlight: intel_backlight
+aliases:
+  audio_outputs:
+    phones: alsa_output.usb-headset
+`
+	if err := os.WriteFile(yamlPath, []byte(yamlBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	yamlCfg := mustJSON[config.Config](t, mustRunConf(t, []string{"--config", yamlPath, "--json", "config", "show"}, env...).Stdout)
+	if yamlCfg.BackendOverride("audio") != "pactl" || yamlCfg.GetDefault("backlight", "") != "intel_backlight" || yamlCfg.ResolveAlias("audio_outputs", "phones") != "alsa_output.usb-headset" {
+		t.Errorf("unexpected YAML config decode: %+v", yamlCfg)
+	}
+
+	jsonPath := filepath.Join(dir, "config.json")
+	jsonBody := `{
+  "backends": {"display": "xrandr"},
+  "defaults": {"touchpad": "ELAN06FA"},
+  "aliases": {"default_dirs": {"dl": "download"}}
+}`
+	if err := os.WriteFile(jsonPath, []byte(jsonBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	jsonCfg := mustJSON[config.Config](t, mustRunConf(t, []string{"--config", jsonPath, "--json", "config", "show"}, env...).Stdout)
+	if jsonCfg.BackendOverride("display") != "xrandr" || jsonCfg.GetDefault("touchpad", "") != "ELAN06FA" || jsonCfg.ResolveAlias("default_dirs", "dl") != "download" {
+		t.Errorf("unexpected JSON config decode: %+v", jsonCfg)
+	}
+}
+
+func TestBackendResolutionPrecedence(t *testing.T) {
+	requireTool(t, "xdg-mime")
+	requireTool(t, "xdg-user-dir")
+	requireTool(t, "xdg-user-dirs-update")
+
+	xdg, base := isolatedConfigOpts(t)
+	home := t.TempDir()
+	env := append(append([]envOption(nil), base...), withEnv("HOME", home))
+
+	selectedFor := func(domainName string, extraArgs []string, extraEnv ...envOption) string {
+		args := append([]string{"--json", "doctor"}, extraArgs...)
+		runEnv := append(append([]envOption(nil), env...), extraEnv...)
+		rep := mustJSON[struct {
+			Domains []registry.DomainReport `json:"domains"`
+		}](t, mustRunConf(t, args, runEnv...).Stdout)
+		for _, dr := range rep.Domains {
+			if dr.Domain == domainName {
+				return dr.Selected
+			}
+		}
+		return ""
+	}
+
+	// 1. Default auto-detect selects highest priority (mimeapps=100, user-dirs=100).
+	if got := selectedFor("default-apps", nil); got != "mimeapps" {
+		t.Fatalf("auto default-apps = %q, want mimeapps", got)
+	}
+	if got := selectedFor("default-dirs", nil); got != "user-dirs" {
+		t.Fatalf("auto default-dirs = %q, want user-dirs", got)
+	}
+
+	// 2. config.toml [backends] overrides auto-detect.
+	confDir := filepath.Join(xdg, "conf")
+	if err := os.MkdirAll(confDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgBody := "[backends]\ndefault-apps = \"xdg-mime\"\ndefault-dirs = \"xdg-user-dirs\"\n"
+	if err := os.WriteFile(filepath.Join(confDir, "config.toml"), []byte(cfgBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := selectedFor("default-apps", nil); got != "xdg-mime" {
+		t.Fatalf("config.toml default-apps = %q, want xdg-mime", got)
+	}
+	if got := selectedFor("default-dirs", nil); got != "xdg-user-dirs" {
+		t.Fatalf("config.toml default-dirs = %q, want xdg-user-dirs", got)
+	}
+
+	// 3. CONF_BACKENDS_* env overrides config.toml.
+	if got := selectedFor("default-apps", nil, withEnv("CONF_BACKENDS_DEFAULT_APPS", "mimeapps")); got != "mimeapps" {
+		t.Fatalf("env override default-apps = %q, want mimeapps", got)
+	}
+
+	// 4. --backend flag overrides both config.toml and CONF_BACKENDS_*.
+	if got := selectedFor("default-apps", []string{"--backend", "default-apps=xdg-mime"}, withEnv("CONF_BACKENDS_DEFAULT_APPS", "mimeapps")); got != "xdg-mime" {
+		t.Fatalf("flag override default-apps = %q, want xdg-mime", got)
+	}
+	// Live command also honors --backend over CONF_BACKENDS_DEFAULT_DIRS.
+	liveEnv := append(append([]envOption(nil), env...), withEnv("CONF_BACKENDS_DEFAULT_DIRS", "xdg-user-dirs"))
+	dlDir := filepath.Join(home, "dl-prec")
+	mustRunConf(t, []string{"default-dirs", "--backend", "user-dirs", "set", "download", dlDir, "--mkdir"}, liveEnv...)
+	gotDir := mustJSON[struct {
+		Source string `json:"source"`
+	}](t, mustRunConf(t, []string{"--json", "default-dirs", "--backend", "user-dirs", "get", "download"}, liveEnv...).Stdout)
+	if !strings.HasSuffix(gotDir.Source, "user-dirs.dirs") {
+		t.Errorf("expected user-dirs.dirs source when --backend user-dirs overrides env, got %q", gotDir.Source)
+	}
+}
+
+func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
+	_, env := isolatedConfigOpts(t)
+
+	// --backend is scoped to subgroups on display and input, so parent-level --backend exits 2.
+	for _, args := range [][]string{
+		{"display", "--backend", "xrandr"},
+		{"input", "--backend", "xinput"},
+	} {
+		if r := runConf(t, args, env...); r.Code != 2 {
+			t.Errorf("parent-level --backend %v exited %d, want 2 (stderr: %s)", args, r.Code, r.Stderr)
+		}
+	}
+
+	// config init --json returns {"created": "<path>"}.
+	initRes := mustJSON[map[string]string](t, mustRunConf(t, []string{"--json", "config", "init"}, env...).Stdout)
+	if initRes["created"] == "" {
+		t.Errorf("expected non-empty created path from config init --json, got %v", initRes)
+	}
+
+	// Bare doctor --backend pactl (without domain=).
+	bareDoc := mustJSON[struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}](t, mustRunConf(t, []string{"--json", "doctor", "--backend", "pactl"}, env...).Stdout)
+	foundOverride := false
+	for _, dr := range bareDoc.Domains {
+		if dr.Domain == "audio" {
+			for _, br := range dr.Backends {
+				if br.Name == "pactl" && br.Override {
+					foundOverride = true
+				}
+			}
+		}
+	}
+	if !foundOverride {
+		t.Errorf("expected pactl marked as override with bare --backend pactl")
+	}
+
+	// TERM=dumb disables ANSI color codes.
+	dumbEnv := append(append([]envOption(nil), env...), withEnv("TERM", "dumb"))
+	dumbOut := mustRunConf(t, []string{"doctor"}, dumbEnv...).Stdout
+	if strings.Contains(dumbOut, "\x1b[") {
+		t.Errorf("expected no ANSI codes with TERM=dumb:\n%s", dumbOut)
+	}
+
+	// AllowNegativeArgs: negative numbers are passed as positional args (exit 1 validation/runtime error), not exit 2 unknown flag.
+	if r := runConf(t, []string{"input", "keyboard", "repeat", "set", "-10", "30"}, env...); r.Code != 1 {
+		t.Errorf("negative repeat delay exited %d, want 1 (stderr: %s)", r.Code, r.Stderr)
+	}
+	if entries, err := os.ReadDir("/sys/class/backlight"); err != nil || len(entries) == 0 {
+		if r := runConf(t, []string{"display", "brightness", "set", "-5%"}, env...); r.Code != 1 {
+			t.Errorf("negative brightness spec without backlight exited %d, want 1 (stderr: %s)", r.Code, r.Stderr)
+		}
+	}
+}

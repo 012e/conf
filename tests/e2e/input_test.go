@@ -112,6 +112,23 @@ func TestInputPointerListAndProps(t *testing.T) {
 	if !tpGet.Enabled {
 		t.Fatalf("expected touchpad enabled from get")
 	}
+
+	// [aliases.input_devices] config alias resolution for prop get/set.
+	aliasCfg := filepath.Join(t.TempDir(), "alias-config.toml")
+	if err := os.WriteFile(aliasCfg, []byte("[aliases.input_devices]\nmymouse = \""+target+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	aliasProp := mustJSON[struct {
+		Device domain.InputDevice `json:"device"`
+		Value  string             `json:"value"`
+	}](t, mustRunConf(t, []string{"--config", aliasCfg, "--json", "input", "pointer", "prop", "get", "mymouse", "Device Enabled"}, env...).Stdout)
+	if aliasProp.Device.Name != target {
+		t.Fatalf("alias prop get resolved device %q, want %q", aliasProp.Device.Name, target)
+	}
+
+	// Non-boolean property toggle fails cleanly in JSON mode.
+	nonBool := runConf(t, []string{"--json", "input", "pointer", "prop", "toggle", target, "Coordinate Transformation Matrix"}, env...)
+	assertCleanJSONError(t, nonBool, 1, "not boolean")
 }
 
 func TestInputKeyboardLayoutOptionsAndRepeat(t *testing.T) {
@@ -241,6 +258,50 @@ func TestInputKeyboardLayoutOptionsAndRepeat(t *testing.T) {
 	repText := mustRunConf(t, []string{"input", "keyboard", "repeat", "get"}, env...)
 	if !strings.Contains(repText.Stdout, "delay=250ms") || !strings.Contains(repText.Stdout, "rate=35Hz") {
 		t.Errorf("unexpected repeat text: %q", repText.Stdout)
+	}
+
+	// Exclusive group conflict rejection in options set.
+	conflict := runConf(t, []string{"--json", "input", "keyboard", "options", "set", "caps:swapescape", "caps:escape"}, env...)
+	assertCleanJSONError(t, conflict, 1, "conflicting options")
+
+	// Exclusive group replacement in options add (caps:swapescape -> caps:escape).
+	mustRunConf(t, []string{"input", "keyboard", "options", "set", "caps:swapescape"}, env...)
+	repAdd := mustRunConf(t, []string{"input", "keyboard", "options", "add", "caps:escape"}, env...)
+	if !strings.Contains(repAdd.Stderr, "replaced") {
+		t.Errorf("expected 'replaced' note on stderr when replacing exclusive option, got %q", repAdd.Stderr)
+	}
+	afterReplace := mustJSON[struct {
+		Options string `json:"options"`
+	}](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "get"}, env...).Stdout)
+	if strings.Contains(afterReplace.Options, "caps:swapescape") || !strings.Contains(afterReplace.Options, "caps:escape") {
+		t.Errorf("unexpected options after exclusive replacement: %q", afterReplace.Options)
+	}
+
+	// --category filter in options list.
+	catList := mustJSON[[]domain.KeyboardOption](t, mustRunConf(t, []string{"--json", "input", "keyboard", "options", "list", "--category", "caps"}, env...).Stdout)
+	if len(catList) == 0 {
+		t.Fatalf("expected non-empty --category caps list")
+	}
+	for _, opt := range catList {
+		if opt.Group != "caps" {
+			t.Errorf("unexpected group %q in --category caps output", opt.Group)
+		}
+	}
+
+	// Removing an option that is not currently enabled exits 0 and warns on stderr.
+	notEnabledRem := mustRunConf(t, []string{"input", "keyboard", "options", "remove", "compose:ralt"}, env...)
+	if !strings.Contains(notEnabledRem.Stderr, "option not enabled") {
+		t.Errorf("expected 'option not enabled' on stderr, got %q", notEnabledRem.Stderr)
+	}
+
+	// Shell completions for options add/remove.
+	compAdd := mustRunConf(t, []string{"__complete", "input", "keyboard", "options", "add", ""}, env...).Stdout
+	if !strings.Contains(compAdd, "compose:ralt") {
+		t.Errorf("expected compose:ralt in options add completion:\n%s", compAdd)
+	}
+	compRem := mustRunConf(t, []string{"__complete", "input", "keyboard", "options", "remove", ""}, env...).Stdout
+	if !strings.Contains(compRem, "caps:escape") {
+		t.Errorf("expected caps:escape in options remove completion:\n%s", compRem)
 	}
 }
 
