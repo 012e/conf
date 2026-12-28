@@ -27,5 +27,5 @@
 ## Commands
 
 - Unit tests: `go test -race -count=1 ./...`
-- Lint: `golangci-lint run` (CI uses v2.16)
+- Lint: `golangci-lint run` (CI uses v2.16) and `go mod tidy -diff`
 - E2E tests: `docker build -f Dockerfile.e2e -t conf-e2e . && docker run --rm conf-e2e`

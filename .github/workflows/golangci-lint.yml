@@ -20,6 +20,9 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: go mod tidy check
+        run: go mod tidy -diff
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v10
         with:
