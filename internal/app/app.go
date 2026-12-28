@@ -11,6 +11,7 @@ import (
 	"conf/internal/backends/audio"
 	"conf/internal/backends/backlight"
 	"conf/internal/backends/bluetooth"
+	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/display"
 	"conf/internal/backends/keyboard"
 	"conf/internal/backends/notify"
@@ -20,6 +21,7 @@ import (
 	"conf/internal/cli"
 	cliaudio "conf/internal/cli/audio"
 	clibluetooth "conf/internal/cli/bluetooth"
+	clidefaultapps "conf/internal/cli/defaultapps"
 	clidisplay "conf/internal/cli/display"
 	cliinput "conf/internal/cli/input"
 	clinotify "conf/internal/cli/notify"
@@ -131,6 +133,10 @@ func (a *App) registerBackends() {
 	notifyReg := registry.New[domain.Notify]("notify")
 	notifyReg.Register(notify.DunstctlFactory(a.Runner))
 
+	defaultAppsReg := registry.New[domain.DefaultApps]("default-apps")
+	defaultAppsReg.Register(defaultapps.MimeappsFactory())
+	defaultAppsReg.Register(defaultapps.XdgMimeFactory(a.Runner))
+
 	a.Audio = audioReg
 	a.Display = displayReg
 	a.Backlight = backlightReg
@@ -140,6 +146,7 @@ func (a *App) registerBackends() {
 	a.Power = powerReg
 	a.Bluetooth = btReg
 	a.Notify = notifyReg
+	a.DefaultApps = defaultAppsReg
 }
 
 func skipConfigLoad(cmd *cobra.Command) bool {
@@ -200,7 +207,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, and notifications with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, and default applications with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -249,6 +256,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clipower.New(a.Env),
 		clibluetooth.New(a.Env),
 		clinotify.New(a.Env),
+		clidefaultapps.New(a.Env),
 	)
 	ensureHelpOrUnknownCmd(root)
 	return root

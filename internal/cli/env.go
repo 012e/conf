@@ -37,9 +37,10 @@ type Env struct {
 	Session   *registry.Registry[domain.Session]
 	Pointer   *registry.Registry[domain.Pointer]
 	Keyboard  *registry.Registry[domain.Keyboard]
-	Power     *registry.Registry[domain.Power]
-	Bluetooth *registry.Registry[domain.Bluetooth]
-	Notify    *registry.Registry[domain.Notify]
+	Power       *registry.Registry[domain.Power]
+	Bluetooth   *registry.Registry[domain.Bluetooth]
+	Notify      *registry.Registry[domain.Notify]
+	DefaultApps *registry.Registry[domain.DefaultApps]
 }
 
 // EffectiveColorMode resolves --no-color and --color.
@@ -100,6 +101,9 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.Notify != nil {
 		regs = append(regs, e.Notify)
+	}
+	if e.DefaultApps != nil {
+		regs = append(regs, e.DefaultApps)
 	}
 	return regs
 }
