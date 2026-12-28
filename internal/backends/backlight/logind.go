@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	logindService   = "org.freedesktop.login1"
-	logindSession   = "/org/freedesktop/login1/session/auto"
-	logindInterface = "org.freedesktop.login1.Session"
+	logindBackendName = "logind"
+	logindService     = "org.freedesktop.login1"
+	logindSession     = "/org/freedesktop/login1/session/auto"
+	logindInterface   = "org.freedesktop.login1.Session"
 )
 
 var _ domain.Backlight = (*logindBackend)(nil)
@@ -50,7 +51,7 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 		return defaultDeviceFn()
 	}
 	return registry.Factory[domain.Backlight]{
-		Name:     "logind",
+		Name:     logindBackendName,
 		Priority: 90,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, "busctl"); !ok {
@@ -130,7 +131,7 @@ func parseLogindSessionProps(out string) (bool, string, error) {
 }
 
 func (b *logindBackend) GetBrightness() (domain.BrightnessState, error) {
-	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, logindBackendName)
 	return st, err
 }
 
@@ -148,7 +149,7 @@ func (b *logindBackend) SetBrightness(percent int) (domain.BrightnessState, erro
 	if err := validateBrightnessPercent(percent); err != nil {
 		return domain.BrightnessState{}, err
 	}
-	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, logindBackendName)
 	if err != nil {
 		return st, err
 	}
@@ -160,7 +161,7 @@ func (b *logindBackend) SetBrightness(percent int) (domain.BrightnessState, erro
 }
 
 func (b *logindBackend) AdjustBrightness(delta int) (domain.BrightnessState, error) {
-	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, logindBackendName)
 	if err != nil {
 		return st, err
 	}

@@ -12,7 +12,10 @@ import (
 	"conf/internal/registry"
 )
 
-const defaultBacklightBase = "/sys/class/backlight"
+const (
+	sysfsBackendName     = "sysfs"
+	defaultBacklightBase = "/sys/class/backlight"
+)
 
 var _ domain.Backlight = (*sysfsBackend)(nil)
 
@@ -47,7 +50,7 @@ func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) reg
 		return defaultDeviceFn()
 	}
 	return registry.Factory[domain.Backlight]{
-		Name:     "sysfs",
+		Name:     sysfsBackendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			_, name, err := resolveBacklightDir(baseDir, resolveDevice())
@@ -121,7 +124,7 @@ func readSysfsBrightness(baseDir, defaultDevice, backendName string) (domain.Bri
 }
 
 func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
-	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, sysfsBackendName)
 	return st, err
 }
 
@@ -187,7 +190,7 @@ func (b *sysfsBackend) SetBrightness(percent int) (domain.BrightnessState, error
 	if err := validateBrightnessPercent(percent); err != nil {
 		return domain.BrightnessState{}, err
 	}
-	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
+	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, sysfsBackendName)
 	if err != nil {
 		return st, err
 	}
@@ -199,7 +202,7 @@ func (b *sysfsBackend) SetBrightness(percent int) (domain.BrightnessState, error
 }
 
 func (b *sysfsBackend) AdjustBrightness(delta int) (domain.BrightnessState, error) {
-	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "sysfs")
+	st, dir, err := readSysfsBrightness(b.baseDir, b.defaultDevice, sysfsBackendName)
 	if err != nil {
 		return st, err
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"conf/internal/cli"
+	"conf/internal/config"
 	"conf/internal/domain"
 )
 
@@ -77,7 +78,7 @@ func validDirNames() string {
 func resolveDirKey(env *cli.Env, raw string) (dirSpec, error) {
 	q := strings.TrimSpace(raw)
 	if env != nil {
-		q = strings.TrimSpace(env.ResolveAlias("default_dirs", q))
+		q = strings.TrimSpace(env.ResolveAlias(config.AliasDefaultDirs, q))
 	}
 	lower := strings.ToLower(q)
 	for _, spec := range builtInDirs {

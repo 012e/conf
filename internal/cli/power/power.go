@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/domain"
 	"conf/internal/term"
 )
 
@@ -36,7 +37,7 @@ func New(env *cli.Env) *cobra.Command {
 			Short: "List available power profiles",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
-				b, _, err := env.Power.Detect(env.OverrideFor("power", override))
+				b, _, err := env.Power.Detect(env.OverrideFor(domain.DomainPower, override))
 				if err != nil {
 					return err
 				}
@@ -71,7 +72,7 @@ func New(env *cli.Env) *cobra.Command {
 			Short: "Get active power profile",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
-				b, _, err := env.Power.Detect(env.OverrideFor("power", override))
+				b, _, err := env.Power.Detect(env.OverrideFor(domain.DomainPower, override))
 				if err != nil {
 					return err
 				}
@@ -92,7 +93,7 @@ func New(env *cli.Env) *cobra.Command {
 			Short: "Set active power profile",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error {
-				b, _, err := env.Power.Detect(env.OverrideFor("power", override))
+				b, _, err := env.Power.Detect(env.OverrideFor(domain.DomainPower, override))
 				if err != nil {
 					return err
 				}
@@ -110,10 +111,10 @@ func New(env *cli.Env) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "power",
+		Use:   domain.DomainPower,
 		Short: "Switch between power profiles",
 	}
-	cli.AddBackendFlag(cmd, &override, "power")
+	cli.AddBackendFlag(cmd, &override, domain.DomainPower)
 	cmd.AddCommand(
 		profileCmd,
 	)

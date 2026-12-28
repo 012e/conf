@@ -10,6 +10,11 @@ import (
 	"conf/internal/registry"
 )
 
+const (
+	amixerBackendName = "amixer"
+	amixerMasterCtrl  = "Master"
+)
+
 var (
 	reAmixerPct  = regexp.MustCompile(`\[(\d+)%\]`)
 	reAmixerMute = regexp.MustCompile(`\[(on|off)\]`)
@@ -18,13 +23,13 @@ var (
 // AmixerFactory returns the registry factory for raw ALSA amixer fallback.
 func AmixerFactory(r execx.Runner) registry.Factory[domain.Audio] {
 	return registry.Factory[domain.Audio]{
-		Name:     "amixer",
+		Name:     amixerBackendName,
 		Priority: 40,
 		Probe: func() registry.ProbeResult {
-			if ok, _ := execx.HasCommand(r, "amixer"); !ok {
+			if ok, _ := execx.HasCommand(r, amixerBackendName); !ok {
 				return registry.Fail("amixer not found in PATH")
 			}
-			if _, err := r.Run("amixer", "sget", "Master"); err != nil {
+			if _, err := r.Run(amixerBackendName, "sget", amixerMasterCtrl); err != nil {
 				return registry.Fail("amixer cannot read Master control: " + err.Error())
 			}
 			return registry.OK("amixer Master control available")
@@ -58,7 +63,7 @@ func parseAmixer(out string) (int, bool, error) {
 }
 
 func (b *amixerBackend) Status() (domain.AudioStatus, error) {
-	out, err := b.r.Run("amixer", "sget", "Master")
+	out, err := b.r.Run(amixerBackendName, "sget", amixerMasterCtrl)
 	if err != nil {
 		return domain.AudioStatus{}, err
 	}
@@ -67,11 +72,11 @@ func (b *amixerBackend) Status() (domain.AudioStatus, error) {
 		return domain.AudioStatus{}, err
 	}
 	return domain.AudioStatus{
-		Backend: "amixer",
+		Backend: amixerBackendName,
 		Volume:  vol,
 		Muted:   muted,
 		Sink: &domain.AudioDevice{
-			Name:        "Master",
+			Name:        amixerMasterCtrl,
 			Description: "ALSA Master",
 			Volume:      vol,
 			Muted:       muted,
@@ -85,7 +90,7 @@ func (b *amixerBackend) SetVolume(percent int) (int, error) {
 		return 0, err
 	}
 	arg := fmt.Sprintf("%d%%", percent)
-	out, err := b.r.Run("amixer", "sset", "Master", arg)
+	out, err := b.r.Run(amixerBackendName, "sset", amixerMasterCtrl, arg)
 	if err != nil {
 		return 0, err
 	}
@@ -100,7 +105,7 @@ func (b *amixerBackend) AdjustVolume(delta int) (int, error) {
 	} else {
 		arg = fmt.Sprintf("%d%%-", -delta)
 	}
-	out, err := b.r.Run("amixer", "sset", "Master", arg)
+	out, err := b.r.Run(amixerBackendName, "sset", amixerMasterCtrl, arg)
 	if err != nil {
 		return 0, err
 	}
@@ -120,7 +125,7 @@ func (b *amixerBackend) SetMute(mode string) (bool, error) {
 	case "0":
 		arg = "unmute"
 	}
-	out, err := b.r.Run("amixer", "sset", "Master", arg)
+	out, err := b.r.Run(amixerBackendName, "sset", amixerMasterCtrl, arg)
 	if err != nil {
 		return false, err
 	}

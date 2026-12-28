@@ -107,7 +107,7 @@ func New(cfg *config.Config, cfgPath string, runner execx.Runner, stdout, stderr
 			Runner:     runner,
 			Stdout:     stdout,
 			Stderr:     stderr,
-			ColorMode:  "auto",
+			ColorMode:  term.ColorAuto,
 		},
 	}
 	a.registerBackends()
@@ -115,44 +115,44 @@ func New(cfg *config.Config, cfgPath string, runner execx.Runner, stdout, stderr
 }
 
 func (a *App) registerBackends() {
-	audioReg := registry.New[domain.Audio]("audio")
+	audioReg := registry.New[domain.Audio](domain.DomainAudio)
 	audioReg.Register(audio.WpctlFactory(a.Runner))
 	audioReg.Register(audio.PactlFactory(a.Runner))
 	audioReg.Register(audio.AmixerFactory(a.Runner))
 
-	displayReg := registry.New[domain.Display]("display")
+	displayReg := registry.New[domain.Display](domain.DomainDisplay)
 	displayReg.Register(display.XrandrFactory(a.Runner))
 
 	backlightDefault := func() string {
-		return a.Config.GetDefault("backlight", "")
+		return a.Config.GetDefault(config.DefaultBacklight, "")
 	}
-	backlightReg := registry.New[domain.Backlight]("backlight")
+	backlightReg := registry.New[domain.Backlight](domain.DomainBacklight)
 	backlightReg.Register(backlight.LogindFactoryFunc(a.Runner, backlightDefault))
 	backlightReg.Register(backlight.SysfsFactoryFunc(backlightDefault))
 
-	sessionReg := registry.New[domain.Session]("session")
+	sessionReg := registry.New[domain.Session](domain.DomainSession)
 	sessionReg.Register(session.XsetFactory(a.Runner))
 
-	pointerReg := registry.New[domain.Pointer]("pointer")
+	pointerReg := registry.New[domain.Pointer](domain.DomainPointer)
 	pointerReg.Register(pointer.XinputFactory(a.Runner))
 
-	keyboardReg := registry.New[domain.Keyboard]("keyboard")
+	keyboardReg := registry.New[domain.Keyboard](domain.DomainKeyboard)
 	keyboardReg.Register(keyboard.SetxkbmapFactory(a.Runner))
 
-	powerReg := registry.New[domain.Power]("power")
+	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
 
-	btReg := registry.New[domain.Bluetooth]("bluetooth")
+	btReg := registry.New[domain.Bluetooth](domain.DomainBluetooth)
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
-	notifyReg := registry.New[domain.Notify]("notify")
+	notifyReg := registry.New[domain.Notify](domain.DomainNotify)
 	notifyReg.Register(notify.DunstctlFactory(a.Runner))
 
-	defaultAppsReg := registry.New[domain.DefaultApps]("default-apps")
+	defaultAppsReg := registry.New[domain.DefaultApps](domain.DomainDefaultApps)
 	defaultAppsReg.Register(defaultapps.MimeappsFactory())
 	defaultAppsReg.Register(defaultapps.XdgMimeFactory(a.Runner))
 
-	defaultDirsReg := registry.New[domain.DefaultDirs]("default-dirs")
+	defaultDirsReg := registry.New[domain.DefaultDirs](domain.DomainDefaultDirs)
 	defaultDirsReg.Register(defaultdirs.UserDirsFactory())
 	defaultDirsReg.Register(defaultdirs.XdgUserDirsFactory(a.Runner))
 
@@ -194,7 +194,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			Stdout:     stdout,
 			Stderr:     stderr,
 			ConfigPath: config.DefaultPath(),
-			ColorMode:  "auto",
+			ColorMode:  term.ColorAuto,
 		},
 		autoLoadConfig: true,
 	}
@@ -272,11 +272,11 @@ func shouldSkipAuditInvocation(cmd *cobra.Command, err error) bool {
 func deriveDomainFromCommandPath(commandPath string) string {
 	switch {
 	case strings.HasPrefix(commandPath, "display brightness"):
-		return "backlight"
+		return domain.DomainBacklight
 	case strings.HasPrefix(commandPath, "input pointer"):
-		return "pointer"
+		return domain.DomainPointer
 	case strings.HasPrefix(commandPath, "input keyboard"):
-		return "keyboard"
+		return domain.DomainKeyboard
 	}
 	if first, _, _ := strings.Cut(commandPath, " "); first != "" {
 		return first
@@ -316,10 +316,10 @@ func (a *App) recordAudit(cmd *cobra.Command, args []string, detectedDomain, det
 		dom = deriveDomainFromCommandPath(commandPath)
 	}
 
-	status := "ok"
+	status := audit.StatusOK
 	errMsg := ""
 	if execErr != nil {
-		status = "error"
+		status = audit.StatusError
 		errMsg = execErr.Error()
 	}
 
@@ -357,7 +357,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 		a.ConfigPath = config.DefaultPath()
 	}
 	if a.ColorMode == "" {
-		a.ColorMode = "auto"
+		a.ColorMode = term.ColorAuto
 	}
 
 	root := &cobra.Command{

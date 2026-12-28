@@ -32,7 +32,7 @@ func (a *App) newAuditCmd() *cobra.Command {
 				return usageError{err: fmt.Errorf("invalid --limit %d: must be >= 0", limit)}
 			}
 			normStatus := strings.ToLower(strings.TrimSpace(status))
-			if normStatus != "" && normStatus != "ok" && normStatus != "error" {
+			if normStatus != "" && normStatus != audit.StatusOK && normStatus != audit.StatusError {
 				return usageError{err: fmt.Errorf("invalid --status %q (expected ok or error)", status)}
 			}
 
@@ -89,9 +89,9 @@ func (a *App) newAuditCmd() *cobra.Command {
 				if backendLabel == "" {
 					backendLabel = "-"
 				}
-				statusLabel := p.OK("ok")
-				if e.Status != "ok" {
-					statusLabel = p.Err("error")
+				statusLabel := p.OK(audit.StatusOK)
+				if e.Status != audit.StatusOK {
+					statusLabel = p.Err(audit.StatusError)
 				}
 				durLabel := fmt.Sprintf("%dms", e.DurationMs)
 				argsLabel := strings.Join(e.Args, " ")

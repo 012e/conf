@@ -324,7 +324,7 @@ func BuildApplyCommands(target, current map[string]*XrandrOutput, skipOpts []str
 }
 
 func runXrandrWithRetry(ctx context.Context, r execx.Runner, args []string, retryDelay time.Duration) error {
-	_, err := execx.RunContext(ctx, r, "xrandr", args...)
+	_, err := execx.RunContext(ctx, r, xrandrBackendName, args...)
 	if err == nil {
 		return nil
 	}
@@ -340,14 +340,14 @@ func runXrandrWithRetry(ctx context.Context, r execx.Runner, args []string, retr
 		case <-timer.C:
 		}
 	}
-	_, retryErr := execx.RunContext(ctx, r, "xrandr", args...)
+	_, retryErr := execx.RunContext(ctx, r, xrandrBackendName, args...)
 	return retryErr
 }
 
 // FormatXrandrCommand formats an xrandr invocation for dry-run display.
 func FormatXrandrCommand(args []string) string {
 	parts := make([]string, 0, len(args)+1)
-	parts = append(parts, "xrandr")
+	parts = append(parts, xrandrBackendName)
 	for _, a := range args {
 		if strings.ContainsAny(a, " \t\n'\"") {
 			parts = append(parts, strconv.Quote(a))

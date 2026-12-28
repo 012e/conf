@@ -22,7 +22,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 		Short: "Visually arrange connected monitors",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			b, _, err := env.Display.Detect(env.OverrideFor("display", override))
+			b, _, err := env.Display.Detect(env.OverrideFor(domain.DomainDisplay, override))
 			if err != nil {
 				return err
 			}
@@ -61,7 +61,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 			return nil
 		},
 	}
-	cli.AddLocalBackendFlag(cmd, &override, "display")
+	cli.AddLocalBackendFlag(cmd, &override, domain.DomainDisplay)
 	cmd.Flags().BoolVar(&ignoreLid, "ignore-lid", false, "Treat laptop lid panel as connected even when closed")
 	cmd.Flags().BoolVar(&noTUI, "no-tui", false, "Disable interactive TUI and print static layout")
 	return cmd

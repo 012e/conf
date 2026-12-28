@@ -12,7 +12,7 @@ import (
 func newBrightnessCmd(env *cli.Env) *cobra.Command {
 	var brightnessOverride string
 	detect := func() (domain.Backlight, error) {
-		b, _, err := env.Backlight.Detect(env.OverrideFor("backlight", brightnessOverride))
+		b, _, err := env.Backlight.Detect(env.OverrideFor(domain.DomainBacklight, brightnessOverride))
 		return b, err
 	}
 
@@ -20,7 +20,7 @@ func newBrightnessCmd(env *cli.Env) *cobra.Command {
 		Use:   "brightness",
 		Short: "Get, set, or adjust screen brightness",
 	}
-	cli.AddBackendFlag(brightnessCmd, &brightnessOverride, "backlight")
+	cli.AddBackendFlag(brightnessCmd, &brightnessOverride, domain.DomainBacklight)
 
 	printBrightness := func(br domain.BrightnessState) error {
 		if env.JSONOutput {
@@ -115,9 +115,9 @@ func newBrightnessCmd(env *cli.Env) *cobra.Command {
 
 	brightnessCmd.AddCommand(
 		brightnessGetCmd,
-		brightnessSetCmd,
-		brightnessUpCmd,
-		brightnessDownCmd,
+		cli.MarkMutating(brightnessSetCmd),
+		cli.MarkMutating(brightnessUpCmd),
+		cli.MarkMutating(brightnessDownCmd),
 	)
 
 	return brightnessCmd

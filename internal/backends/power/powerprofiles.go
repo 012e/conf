@@ -8,16 +8,18 @@ import (
 	"conf/internal/registry"
 )
 
+const backendName = "powerprofilesctl"
+
 // PowerProfilesFactory returns the registry factory for power-profiles-daemon (powerprofilesctl).
 func PowerProfilesFactory(r execx.Runner) registry.Factory[domain.Power] {
 	return registry.Factory[domain.Power]{
-		Name:     "powerprofilesctl",
+		Name:     backendName,
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
-			if ok, _ := execx.HasCommand(r, "powerprofilesctl"); !ok {
+			if ok, _ := execx.HasCommand(r, backendName); !ok {
 				return registry.Fail("powerprofilesctl not found in PATH")
 			}
-			if _, err := r.Run("powerprofilesctl", "get"); err != nil {
+			if _, err := r.Run(backendName, "get"); err != nil {
 				return registry.Fail("power-profiles-daemon unavailable: " + err.Error())
 			}
 			return registry.OK("power-profiles-daemon active")
@@ -35,15 +37,15 @@ type powerProfilesBackend struct {
 var _ domain.Power = (*powerProfilesBackend)(nil)
 
 func (b *powerProfilesBackend) Status() (domain.PowerStatus, error) {
-	cur, err := b.r.Run("powerprofilesctl", "get")
+	cur, err := b.r.Run(backendName, "get")
 	if err != nil {
 		return domain.PowerStatus{}, err
 	}
 	st := domain.PowerStatus{
-		Backend: "powerprofilesctl",
+		Backend: backendName,
 		Profile: strings.TrimSpace(cur),
 	}
-	if out, err := b.r.Run("powerprofilesctl", "list"); err != nil {
+	if out, err := b.r.Run(backendName, "list"); err != nil {
 		st.Warnings = append(st.Warnings, "failed to list power profiles: "+err.Error())
 	} else {
 		for _, line := range strings.Split(out, "\n") {
@@ -58,10 +60,10 @@ func (b *powerProfilesBackend) Status() (domain.PowerStatus, error) {
 
 func (b *powerProfilesBackend) SetProfile(profile string) (string, error) {
 	profile = strings.TrimSpace(profile)
-	if _, err := b.r.Run("powerprofilesctl", "set", profile); err != nil {
+	if _, err := b.r.Run(backendName, "set", profile); err != nil {
 		return "", err
 	}
-	cur, err := b.r.Run("powerprofilesctl", "get")
+	cur, err := b.r.Run(backendName, "get")
 	if err != nil {
 		return profile, err
 	}

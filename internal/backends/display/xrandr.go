@@ -14,6 +14,8 @@ import (
 	"conf/internal/registry"
 )
 
+const xrandrBackendName = "xrandr"
+
 var (
 	reXrandrOutput = regexp.MustCompile(`^(\S+)\s+(connected|disconnected)\s*(primary)?\s*(\d+x\d+\+\d+\+\d+)?`)
 	reXrandrMode   = regexp.MustCompile(`^\s*(\d+x\d+)\s+(?:[^*\n]*\s)?([0-9.]+)\*`)
@@ -32,13 +34,13 @@ func XrandrFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.F
 		getenv = os.Getenv
 	}
 	return registry.Factory[domain.Display]{
-		Name:     "xrandr",
+		Name:     xrandrBackendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if getenv("DISPLAY") == "" {
 				return registry.Fail("DISPLAY is unset (not in an X11 session)")
 			}
-			if ok, _ := execx.HasCommand(r, "xrandr"); !ok {
+			if ok, _ := execx.HasCommand(r, xrandrBackendName); !ok {
 				return registry.Fail("xrandr not found in PATH")
 			}
 			if getenv("WAYLAND_DISPLAY") != "" {
@@ -99,7 +101,7 @@ func ParseXrandrOutputs(out string) []domain.DisplayOutput {
 }
 
 func (b *xrandrBackend) ListOutputs() ([]domain.DisplayOutput, error) {
-	out, err := b.r.Run("xrandr", "--query")
+	out, err := b.r.Run(xrandrBackendName, "--query")
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +128,7 @@ func (b *xrandrBackend) queryVerbose(ignoreLid bool) (map[string]*XrandrOutput, 
 }
 
 func (b *xrandrBackend) queryVerboseOrdered(ignoreLid bool) (map[string]*XrandrOutput, []string, error) {
-	out, err := b.r.Run("xrandr", "-q", "--verbose")
+	out, err := b.r.Run(xrandrBackendName, "-q", "--verbose")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -342,14 +344,14 @@ func (b *xrandrBackend) Status() (domain.DisplayStatus, error) {
 			return domain.DisplayStatus{}, fmt.Errorf("query display status: %w (fallback --query failed: %v)", err, qErr)
 		}
 		return domain.DisplayStatus{
-			Backend:  "xrandr",
+			Backend:  xrandrBackendName,
 			Outputs:  outputs,
 			Warnings: []string{fmt.Sprintf("query active profile: %v", err)},
 		}, nil
 	}
 	activeProfile, warnings := b.matchActiveProfile(cur)
 	return domain.DisplayStatus{
-		Backend:       "xrandr",
+		Backend:       xrandrBackendName,
 		Outputs:       toDisplayOutputs(cur, order),
 		ActiveProfile: activeProfile,
 		Warnings:      warnings,

@@ -34,7 +34,7 @@ func New(env *cli.Env) *cobra.Command {
 		OffDesc: "Turn Bluetooth off",
 		TogDesc: "Toggle Bluetooth power",
 		Get: func() error {
-			b, _, err := env.Bluetooth.Detect(env.OverrideFor("bluetooth", override))
+			b, _, err := env.Bluetooth.Detect(env.OverrideFor(domain.DomainBluetooth, override))
 			if err != nil {
 				return err
 			}
@@ -45,7 +45,7 @@ func New(env *cli.Env) *cobra.Command {
 			return printBT(st)
 		},
 		Set: func(mode string) error {
-			b, _, err := env.Bluetooth.Detect(env.OverrideFor("bluetooth", override))
+			b, _, err := env.Bluetooth.Detect(env.OverrideFor(domain.DomainBluetooth, override))
 			if err != nil {
 				return err
 			}
@@ -58,10 +58,10 @@ func New(env *cli.Env) *cobra.Command {
 	})
 
 	cmd := &cobra.Command{
-		Use:   "bluetooth",
+		Use:   domain.DomainBluetooth,
 		Short: "Turn Bluetooth on/off and check its status",
 	}
-	cli.AddBackendFlag(cmd, &override, "bluetooth")
+	cli.AddBackendFlag(cmd, &override, domain.DomainBluetooth)
 	cmd.AddCommand(
 		powerCmd,
 	)

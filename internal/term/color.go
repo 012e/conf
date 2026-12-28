@@ -10,6 +10,13 @@ import (
 	"github.com/muesli/termenv"
 )
 
+// Canonical --color mode values.
+const (
+	ColorAuto   = "auto"
+	ColorAlways = "always"
+	ColorNever  = "never"
+)
+
 // ProfileName returns a human-readable name for a termenv color profile.
 func ProfileName(p termenv.Profile) string {
 	switch p {
@@ -29,7 +36,7 @@ func ProfileName(p termenv.Profile) string {
 // off/false/0 alias never.
 func ValidateColorMode(mode string) error {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "auto", "always", "never", "on", "off", "true", "false", "1", "0":
+	case ColorAuto, ColorAlways, ColorNever, "on", "off", "true", "false", "1", "0":
 		return nil
 	default:
 		return fmt.Errorf("invalid --color mode %q (expected auto, always, or never)", mode)
@@ -44,11 +51,11 @@ func DetectProfile(w io.Writer, getenv func(string) string, mode string) termenv
 		getenv = os.Getenv
 	}
 	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "never", "off", "false", "0":
+	case ColorNever, "off", "false", "0":
 		return termenv.Ascii
-	case "always", "on", "true", "1":
+	case ColorAlways, "on", "true", "1":
 		return detectCapability(getenv)
-	default: // "auto"
+	default: // ColorAuto
 		if !isTTY(w, getenv) {
 			return termenv.Ascii
 		}

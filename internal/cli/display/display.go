@@ -4,12 +4,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/domain"
 )
 
 // New builds the display command tree.
 func New(env *cli.Env) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "display",
+		Use:   domain.DomainDisplay,
 		Short: "Manage monitors, profiles, and brightness",
 	}
 	brightnessCmd := newBrightnessCmd(env)

@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/domain"
 )
 
 // New builds the notify command group.
@@ -30,7 +31,7 @@ func New(env *cli.Env) *cobra.Command {
 		OffDesc: "Resume notifications",
 		TogDesc: "Toggle notification pause state",
 		Get: func() error {
-			b, _, err := env.Notify.Detect(env.OverrideFor("notify", override))
+			b, _, err := env.Notify.Detect(env.OverrideFor(domain.DomainNotify, override))
 			if err != nil {
 				return err
 			}
@@ -44,7 +45,7 @@ func New(env *cli.Env) *cobra.Command {
 			return printState(st.Paused)
 		},
 		Set: func(mode string) error {
-			b, _, err := env.Notify.Detect(env.OverrideFor("notify", override))
+			b, _, err := env.Notify.Detect(env.OverrideFor(domain.DomainNotify, override))
 			if err != nil {
 				return err
 			}
@@ -64,7 +65,7 @@ func New(env *cli.Env) *cobra.Command {
 		Short: "Close all active notifications",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			b, _, err := env.Notify.Detect(env.OverrideFor("notify", override))
+			b, _, err := env.Notify.Detect(env.OverrideFor(domain.DomainNotify, override))
 			if err != nil {
 				return err
 			}
@@ -80,10 +81,10 @@ func New(env *cli.Env) *cobra.Command {
 	})
 
 	cmd := &cobra.Command{
-		Use:   "notify",
+		Use:   domain.DomainNotify,
 		Short: "Pause, resume, or clear notifications",
 	}
-	cli.AddBackendFlag(cmd, &override, "notify")
+	cli.AddBackendFlag(cmd, &override, domain.DomainNotify)
 	cmd.AddCommand(
 		pauseCmd,
 		closeCmd,

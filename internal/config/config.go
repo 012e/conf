@@ -10,10 +10,50 @@ import (
 	"strings"
 
 	"github.com/spf13/viper"
+
+	"conf/internal/domain"
 )
 
 // DefaultAuditMaxEntries is the default maximum number of entries retained in the audit log.
 const DefaultAuditMaxEntries = 1000
+
+// Config file and environment variable settings.
+const (
+	EnvPrefix        = "CONF"
+	appDirName       = "conf"
+	configFileName   = "config.toml"
+	fallbackFileName = "conf.toml"
+	configTypeTOML   = "toml"
+	envXDGConfigHome = "XDG_CONFIG_HOME"
+)
+
+// Alias scope names used under [aliases.<scope>].
+const (
+	AliasAudioOutputs = "audio_outputs"
+	AliasAudioInputs  = "audio_inputs"
+	AliasInputDevices = "input_devices"
+	AliasDefaultApps  = "default_apps"
+	AliasDefaultDirs  = "default_dirs"
+)
+
+// Default setting keys used under [defaults].
+const (
+	DefaultTouchpad  = "touchpad"
+	DefaultBacklight = "backlight"
+)
+
+// Audit configuration keys and environment variable overrides.
+const (
+	keyAuditEnabled      = "audit.enabled"
+	keyAuditPath         = "audit.path"
+	keyAuditIncludeReads = "audit.include_reads"
+	keyAuditMaxEntries   = "audit.max_entries"
+
+	envAuditEnabled      = "CONF_AUDIT_ENABLED"
+	envAuditPath         = "CONF_AUDIT_PATH"
+	envAuditIncludeReads = "CONF_AUDIT_INCLUDE_READS"
+	envAuditMaxEntries   = "CONF_AUDIT_MAX_ENTRIES"
+)
 
 // AuditConfig controls command-level audit logging.
 type AuditConfig struct {
@@ -52,14 +92,14 @@ func Default() *Config {
 
 // DefaultPath returns the XDG config file path for conf.
 func DefaultPath() string {
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "conf", "config.toml")
+	if xdg := os.Getenv(envXDGConfigHome); xdg != "" {
+		return filepath.Join(xdg, appDirName, configFileName)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(".", "conf.toml")
+		return filepath.Join(".", fallbackFileName)
 	}
-	return filepath.Join(home, ".config", "conf", "config.toml")
+	return filepath.Join(home, ".config", appDirName, configFileName)
 }
 
 // BackendOverride returns the configured backend override for a domain, if any.
@@ -119,8 +159,20 @@ func (c *Config) GetDefault(key, fallback string) string {
 }
 
 // knownDomains lists the canonical domain names registered by internal/app.
-var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps", "default-dirs"}
-var knownDefaults = []string{"touchpad", "backlight"}
+var knownDomains = []string{
+	domain.DomainAudio,
+	domain.DomainDisplay,
+	domain.DomainBacklight,
+	domain.DomainSession,
+	domain.DomainPointer,
+	domain.DomainKeyboard,
+	domain.DomainPower,
+	domain.DomainBluetooth,
+	domain.DomainNotify,
+	domain.DomainDefaultApps,
+	domain.DomainDefaultDirs,
+}
+var knownDefaults = []string{DefaultTouchpad, DefaultBacklight}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
 func KnownDomains() []string {
@@ -138,14 +190,14 @@ type LoadOptions struct {
 
 func newViper(domains, defaults []string) *viper.Viper {
 	v := viper.New()
-	v.SetEnvPrefix("CONF")
+	v.SetEnvPrefix(EnvPrefix)
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 	v.AutomaticEnv()
-	v.SetDefault("audit.enabled", true)
-	v.SetDefault("audit.path", "")
-	v.SetDefault("audit.include_reads", false)
-	v.SetDefault("audit.max_entries", DefaultAuditMaxEntries)
-	for _, key := range []string{"audit.enabled", "audit.path", "audit.include_reads", "audit.max_entries"} {
+	v.SetDefault(keyAuditEnabled, true)
+	v.SetDefault(keyAuditPath, "")
+	v.SetDefault(keyAuditIncludeReads, false)
+	v.SetDefault(keyAuditMaxEntries, DefaultAuditMaxEntries)
+	for _, key := range []string{keyAuditEnabled, keyAuditPath, keyAuditIncludeReads, keyAuditMaxEntries} {
 		_ = v.BindEnv(key)
 	}
 	for _, d := range domains {
@@ -213,7 +265,7 @@ func LoadWithOptions(path string, opts LoadOptions) (*Config, error) {
 	v := newViper(opts.Domains, defaults)
 	v.SetConfigFile(path)
 	if filepath.Ext(path) == "" {
-		v.SetConfigType("toml")
+		v.SetConfigType(configTypeTOML)
 	}
 
 	if err := v.ReadInConfig(); err != nil {
@@ -229,7 +281,7 @@ func LoadWithOptions(path string, opts LoadOptions) (*Config, error) {
 // Parse reads TOML config content from r via Viper.
 func Parse(r io.Reader) (*Config, error) {
 	v := newViper(knownDomains, knownDefaults)
-	v.SetConfigType("toml")
+	v.SetConfigType(configTypeTOML)
 	if err := v.ReadConfig(r); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
@@ -245,20 +297,20 @@ func ParseString(src string) (*Config, error) {
 // Useful when config file loading is skipped (e.g. conf config init).
 func ApplyAuditEnv(base AuditConfig) AuditConfig {
 	out := base
-	if v, ok := os.LookupEnv("CONF_AUDIT_ENABLED"); ok {
+	if v, ok := os.LookupEnv(envAuditEnabled); ok {
 		if b, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
 			out.Enabled = b
 		}
 	}
-	if v, ok := os.LookupEnv("CONF_AUDIT_PATH"); ok {
+	if v, ok := os.LookupEnv(envAuditPath); ok {
 		out.Path = v
 	}
-	if v, ok := os.LookupEnv("CONF_AUDIT_INCLUDE_READS"); ok {
+	if v, ok := os.LookupEnv(envAuditIncludeReads); ok {
 		if b, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
 			out.IncludeReads = b
 		}
 	}
-	if v, ok := os.LookupEnv("CONF_AUDIT_MAX_ENTRIES"); ok {
+	if v, ok := os.LookupEnv(envAuditMaxEntries); ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
 			out.MaxEntries = n
 		}
