@@ -41,6 +41,7 @@ type Env struct {
 	Bluetooth   *registry.Registry[domain.Bluetooth]
 	Notify      *registry.Registry[domain.Notify]
 	DefaultApps *registry.Registry[domain.DefaultApps]
+	DefaultDirs *registry.Registry[domain.DefaultDirs]
 }
 
 // EffectiveColorMode resolves --no-color and --color.
@@ -104,6 +105,9 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.DefaultApps != nil {
 		regs = append(regs, e.DefaultApps)
+	}
+	if e.DefaultDirs != nil {
+		regs = append(regs, e.DefaultDirs)
 	}
 	return regs
 }

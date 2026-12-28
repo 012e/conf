@@ -71,6 +71,10 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"default-apps", "mime", "get"}, "get"},
 		{[]string{"default-apps", "mime", "set"}, "set"},
 		{[]string{"default-apps", "mime", "unset"}, "unset"},
+		{[]string{"default-dirs", "list"}, "list"},
+		{[]string{"default-dirs", "get"}, "get"},
+		{[]string{"default-dirs", "set"}, "set"},
+		{[]string{"default-dirs", "unset"}, "unset"},
 	}
 
 	for _, tc := range valid {
@@ -180,6 +184,11 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"default-apps", "mime", "get", "--help"},
 		{"default-apps", "mime", "set", "--help"},
 		{"default-apps", "mime", "unset", "--help"},
+		{"default-dirs", "--help"},
+		{"default-dirs", "list", "--help"},
+		{"default-dirs", "get", "--help"},
+		{"default-dirs", "set", "--help"},
+		{"default-dirs", "unset", "--help"},
 	}
 
 	for _, args := range cmds {
@@ -350,8 +359,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 10 {
-			t.Fatalf("expected 10 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 11 {
+			t.Fatalf("expected 11 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -547,6 +556,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"notify", "pause"},
 		{"default-apps"},
 		{"default-apps", "mime"},
+		{"default-dirs"},
 	}
 
 	for _, args := range cmds {
@@ -562,6 +572,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
 		a.Notify = registry.New[domain.Notify]("notify")
 		a.DefaultApps = registry.New[domain.DefaultApps]("default-apps")
+		a.DefaultDirs = registry.New[domain.DefaultDirs]("default-dirs")
 
 		root := a.NewRootCmd()
 		root.SetOut(&out)

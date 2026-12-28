@@ -5,9 +5,9 @@ Centralized desktop configuration CLI in Go with extensible **Factory + Registry
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`, `defaultapps`).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -76,6 +76,11 @@ conf default-apps mime list          # show all configured MIME defaults
 conf default-apps mime get .pdf      # get default for a MIME type, .ext, scheme:, or type/*
 conf default-apps mime set text/html firefox # set default app for a MIME type (with optional fallbacks)
 conf default-apps mime unset mailto: # remove MIME override from mimeapps.list
+
+conf default-dirs list               # show XDG user directories
+conf default-dirs get download       # print path for a user directory
+conf default-dirs set download ~/dl --mkdir  # set user directory (creating if missing)
+conf default-dirs unset download     # remove override from user-dirs.dirs
 ```
 
 Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`). Note that `display` and `input` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`) rather than directly on `display`/`input`.

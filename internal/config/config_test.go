@@ -261,3 +261,52 @@ zathura = "org.pwmt.zathura.desktop"
 		}
 	})
 }
+
+func TestDefaultDirsConfig(t *testing.T) {
+	if !slices.Contains(config.KnownDomains(), "default-dirs") {
+		t.Fatalf("expected KnownDomains() to include default-dirs, got %v", config.KnownDomains())
+	}
+
+	t.Run("env override", func(t *testing.T) {
+		t.Setenv("CONF_BACKENDS_DEFAULT_DIRS", "xdg-user-dirs")
+		cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+		if err != nil {
+			t.Fatalf("Load failed: %v", err)
+		}
+		if got := cfg.BackendOverride("default-dirs"); got != "xdg-user-dirs" {
+			t.Fatalf("expected default-dirs=xdg-user-dirs from env, got %q", got)
+		}
+	})
+
+	t.Run("toml hyphenated and underscored backend key", func(t *testing.T) {
+		cfg, err := config.ParseString("[backends]\ndefault-dirs = \"user-dirs\"\n")
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if got := cfg.BackendOverride("default-dirs"); got != "user-dirs" {
+			t.Fatalf("expected default-dirs=user-dirs, got %q", got)
+		}
+
+		cfgUnder, err := config.ParseString("[backends]\ndefault_dirs = \"xdg-user-dirs\"\n")
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if got := cfgUnder.BackendOverride("default-dirs"); got != "xdg-user-dirs" {
+			t.Fatalf("expected default-dirs=xdg-user-dirs, got %q", got)
+		}
+	})
+
+	t.Run("aliases default_dirs", func(t *testing.T) {
+		src := `
+[aliases.default_dirs]
+dl = "download"
+`
+		cfg, err := config.ParseString(src)
+		if err != nil {
+			t.Fatalf("ParseString failed: %v", err)
+		}
+		if got := cfg.ResolveAlias("default_dirs", "dl"); got != "download" {
+			t.Fatalf("expected dl alias, got %q", got)
+		}
+	})
+}
