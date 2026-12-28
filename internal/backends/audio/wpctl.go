@@ -196,20 +196,24 @@ func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
 	return st, nil
 }
 
-func (b *wpctlBackend) SetVolume(spec string) (int, error) {
-	vs, err := ParseVolumeSpec(spec)
-	if err != nil {
+func (b *wpctlBackend) SetVolume(percent int) (int, error) {
+	if err := validateVolumePercent(percent); err != nil {
 		return 0, err
 	}
+	arg := fmt.Sprintf("%d%%", percent)
+	if _, err := b.r.Run("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", arg); err != nil {
+		return 0, err
+	}
+	vol, _, err := b.getVolume("@DEFAULT_AUDIO_SINK@")
+	return vol, err
+}
+
+func (b *wpctlBackend) AdjustVolume(delta int) (int, error) {
 	var arg string
-	if vs.Relative {
-		if vs.Percent >= 0 {
-			arg = fmt.Sprintf("%d%%+", vs.Percent)
-		} else {
-			arg = fmt.Sprintf("%d%%-", -vs.Percent)
-		}
+	if delta >= 0 {
+		arg = fmt.Sprintf("%d%%+", delta)
 	} else {
-		arg = fmt.Sprintf("%d%%", vs.Percent)
+		arg = fmt.Sprintf("%d%%-", -delta)
 	}
 	if _, err := b.r.Run("wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", arg); err != nil {
 		return 0, err

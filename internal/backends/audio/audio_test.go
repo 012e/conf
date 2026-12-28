@@ -23,55 +23,6 @@ func (f *fakeRunner) Run(name string, args ...string) (string, error) {
 	return f.run(name, args...)
 }
 
-func TestParseVolumeSpec(t *testing.T) {
-	cases := []struct {
-		in        string
-		pct       int
-		rel       bool
-		fail      bool
-		errSubstr string
-	}{
-		{"50%", 50, false, false, ""},
-		{"60", 60, false, false, ""},
-		{"1", 1, false, false, ""},
-		{"0.45", 45, false, false, ""},
-		{"0.5", 50, false, false, ""},
-		{"1.0", 100, false, false, ""},
-		{"1.5", 150, false, false, ""},
-		{"50.5%", 51, false, false, ""},
-		{"+5%", 5, true, false, ""},
-		{"-10%", -10, true, false, ""},
-		{"+0.5%", 1, true, false, ""},
-		{"-0.5%", -1, true, false, ""},
-		{"1.6", 0, false, true, "ambiguous decimal volume"},
-		{"50.5", 0, false, true, "ambiguous decimal volume"},
-		{"+0.5", 0, false, true, "ambiguous relative decimal volume"},
-		{"-0.5", 0, false, true, "ambiguous relative decimal volume"},
-		{"200%", 0, false, true, "exceeds max 150%"},
-		{"abc", 0, false, true, "invalid volume"},
-	}
-	for _, tc := range cases {
-		got, err := audio.ParseVolumeSpec(tc.in)
-		if tc.fail {
-			if err == nil {
-				t.Errorf("ParseVolumeSpec(%q) expected error", tc.in)
-				continue
-			}
-			if tc.errSubstr != "" && !strings.Contains(err.Error(), tc.errSubstr) {
-				t.Errorf("ParseVolumeSpec(%q) error = %q, want substring %q", tc.in, err.Error(), tc.errSubstr)
-			}
-			continue
-		}
-		if err != nil {
-			t.Errorf("ParseVolumeSpec(%q) unexpected error: %v", tc.in, err)
-			continue
-		}
-		if got.Percent != tc.pct || got.Relative != tc.rel {
-			t.Errorf("ParseVolumeSpec(%q) = %+v, want pct=%d rel=%v", tc.in, got, tc.pct, tc.rel)
-		}
-	}
-}
-
 func TestParseWpctlStatusAndVolume(t *testing.T) {
 	sample := `PipeWire 'pipewire-0' [1.6.2]
 Audio
@@ -151,16 +102,129 @@ func TestWpctlImplementsAudioSwitcherAndSetVolumeLimit(t *testing.T) {
 	if _, ok := b.(domain.AudioSwitcher); !ok {
 		t.Fatalf("wpctlBackend must implement domain.AudioSwitcher")
 	}
-	vol, err := b.SetVolume("120%")
+	vol, err := b.SetVolume(120)
 	if err != nil {
-		t.Fatalf("SetVolume(120%%) error: %v", err)
+		t.Fatalf("SetVolume(120) error: %v", err)
 	}
 	if vol != 120 {
-		t.Fatalf("SetVolume(120%%) = %d, want 120", vol)
+		t.Fatalf("SetVolume(120) = %d, want 120", vol)
 	}
 	if len(r.calls) == 0 || r.calls[0] != "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 120%" {
 		t.Fatalf("expected wpctl set-volume -l 1.5, got calls: %v", r.calls)
 	}
+}
+
+func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
+	t.Run("wpctl", func(t *testing.T) {
+		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
+			cmd := strings.Join(append([]string{name}, args...), " ")
+			switch cmd {
+			case "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+":
+				return "", nil
+			case "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 10%-":
+				return "", nil
+			case "wpctl get-volume @DEFAULT_AUDIO_SINK@":
+				return "Volume: 0.55\n", nil
+			default:
+				t.Errorf("unexpected command: %q", cmd)
+				return "", errors.New("unexpected command")
+			}
+		}}
+		b, err := audio.WpctlFactory(r).New()
+		if err != nil {
+			t.Fatalf("WpctlFactory.New() error: %v", err)
+		}
+		if _, err := b.SetVolume(-1); err == nil {
+			t.Fatalf("SetVolume(-1) expected error")
+		}
+		if _, err := b.SetVolume(151); err == nil {
+			t.Fatalf("SetVolume(151) expected error")
+		}
+		if vol, err := b.AdjustVolume(5); err != nil || vol != 55 {
+			t.Fatalf("AdjustVolume(5) = (%d, %v), want (55, nil)", vol, err)
+		}
+		if vol, err := b.AdjustVolume(-10); err != nil || vol != 55 {
+			t.Fatalf("AdjustVolume(-10) = (%d, %v), want (55, nil)", vol, err)
+		}
+	})
+
+	t.Run("pactl", func(t *testing.T) {
+		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
+			cmd := strings.Join(append([]string{name}, args...), " ")
+			switch cmd {
+			case "pactl set-sink-volume @DEFAULT_SINK@ 50%",
+				"pactl set-sink-volume @DEFAULT_SINK@ +5%",
+				"pactl set-sink-volume @DEFAULT_SINK@ -15%":
+				return "", nil
+			case "pactl get-default-sink":
+				return "alsa_output.speaker\n", nil
+			case "pactl --format=json list sinks":
+				return `[{"index":1,"name":"alsa_output.speaker","description":"Speaker","mute":false,"volume":{"front-left":{"value_percent":"50%"}}}]`, nil
+			case "pactl get-default-source":
+				return "", nil
+			case "pactl --format=json list sources":
+				return `[]`, nil
+			default:
+				t.Errorf("unexpected command: %q", cmd)
+				return "", errors.New("unexpected command")
+			}
+		}}
+		b, err := audio.PactlFactory(r).New()
+		if err != nil {
+			t.Fatalf("PactlFactory.New() error: %v", err)
+		}
+		if _, err := b.SetVolume(-1); err == nil {
+			t.Fatalf("SetVolume(-1) expected error")
+		}
+		if _, err := b.SetVolume(151); err == nil {
+			t.Fatalf("SetVolume(151) expected error")
+		}
+		if vol, err := b.SetVolume(50); err != nil || vol != 50 {
+			t.Fatalf("SetVolume(50) = (%d, %v), want (50, nil)", vol, err)
+		}
+		if vol, err := b.AdjustVolume(5); err != nil || vol != 50 {
+			t.Fatalf("AdjustVolume(5) = (%d, %v), want (50, nil)", vol, err)
+		}
+		if vol, err := b.AdjustVolume(-15); err != nil || vol != 50 {
+			t.Fatalf("AdjustVolume(-15) = (%d, %v), want (50, nil)", vol, err)
+		}
+	})
+
+	t.Run("amixer", func(t *testing.T) {
+		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
+			cmd := strings.Join(append([]string{name}, args...), " ")
+			switch cmd {
+			case "amixer sset Master 65%":
+				return "Mono: Playback 44 [65%] [on]\n", nil
+			case "amixer sset Master 5%+":
+				return "Mono: Playback 48 [70%] [on]\n", nil
+			case "amixer sset Master 10%-":
+				return "Mono: Playback 40 [60%] [on]\n", nil
+			default:
+				t.Errorf("unexpected command: %q", cmd)
+				return "", errors.New("unexpected command")
+			}
+		}}
+		b, err := audio.AmixerFactory(r).New()
+		if err != nil {
+			t.Fatalf("AmixerFactory.New() error: %v", err)
+		}
+		if _, err := b.SetVolume(-1); err == nil {
+			t.Fatalf("SetVolume(-1) expected error")
+		}
+		if _, err := b.SetVolume(151); err == nil {
+			t.Fatalf("SetVolume(151) expected error")
+		}
+		if vol, err := b.SetVolume(65); err != nil || vol != 65 {
+			t.Fatalf("SetVolume(65) = (%d, %v), want (65, nil)", vol, err)
+		}
+		if vol, err := b.AdjustVolume(5); err != nil || vol != 70 {
+			t.Fatalf("AdjustVolume(5) = (%d, %v), want (70, nil)", vol, err)
+		}
+		if vol, err := b.AdjustVolume(-10); err != nil || vol != 60 {
+			t.Fatalf("AdjustVolume(-10) = (%d, %v), want (60, nil)", vol, err)
+		}
+	})
 }
 
 func TestWpctlStatusSingleCallAndEnrichDefaultsOnly(t *testing.T) {

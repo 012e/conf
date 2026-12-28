@@ -2,77 +2,19 @@ package audio
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"conf/internal/domain"
 )
 
-// VolumeSpec represents a parsed absolute or relative volume change in percent (0..150).
-type VolumeSpec struct {
-	Percent  int
-	Relative bool
-}
-
-// ParseVolumeSpec parses specs like "50", "50%", "+5%", "-10%", "+5", "-5", or "0.5".
-// Integers are interpreted as percent; absolute decimals without "%" in 0.0-1.5 are
-// interpreted as ratios (e.g. "0.5" -> 50%, "1.5" -> 150%). Ambiguous decimals without "%"
-// above 1.5 or with a relative sign return an error.
-func ParseVolumeSpec(spec string) (VolumeSpec, error) {
-	s := strings.TrimSpace(spec)
-	if s == "" {
-		return VolumeSpec{}, fmt.Errorf("empty volume value")
+func validateVolumePercent(percent int) error {
+	if percent < 0 {
+		return fmt.Errorf("invalid volume %d%%: must be non-negative", percent)
 	}
-
-	relative := false
-	sign := 1
-	if strings.HasPrefix(s, "+") {
-		relative = true
-		s = s[1:]
-	} else if strings.HasPrefix(s, "-") {
-		relative = true
-		sign = -1
-		s = s[1:]
+	if percent > domain.MaxVolumePercent {
+		return fmt.Errorf("volume %d%% exceeds max %d%%", percent, domain.MaxVolumePercent)
 	}
-
-	isPercent := strings.HasSuffix(s, "%")
-	if isPercent {
-		s = strings.TrimSuffix(s, "%")
-	}
-	s = strings.TrimSpace(s)
-
-	val, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return VolumeSpec{}, fmt.Errorf("invalid volume %q", spec)
-	}
-	if val < 0 {
-		return VolumeSpec{}, fmt.Errorf("invalid volume %q: must be non-negative", spec)
-	}
-
-	var pct int
-	if !isPercent && strings.Contains(s, ".") {
-		if relative {
-			prefix := "+"
-			if sign < 0 {
-				prefix = "-"
-			}
-			return VolumeSpec{}, fmt.Errorf("ambiguous relative decimal volume %q (use %s%s%% for percent)", spec, prefix, s)
-		}
-		if val > 1.5 {
-			return VolumeSpec{}, fmt.Errorf("ambiguous decimal volume %q (use %s%% for percent or 0.0-1.5 for ratio)", spec, s)
-		}
-		pct = int(val*100 + 0.5)
-	} else {
-		pct = int(val + 0.5)
-	}
-
-	if relative {
-		return VolumeSpec{Percent: sign * pct, Relative: true}, nil
-	}
-	if pct > 150 {
-		return VolumeSpec{}, fmt.Errorf("volume %d%% exceeds max 150%%", pct)
-	}
-	return VolumeSpec{Percent: pct}, nil
+	return nil
 }
 
 // MatchDevice resolves a device by exact ID, exact Name, or case-insensitive substring of Name/Description.

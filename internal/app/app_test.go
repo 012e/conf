@@ -23,6 +23,8 @@ func TestCanonicalCommandTree(t *testing.T) {
 	}{
 		{[]string{"audio", "volume", "get"}, "get"},
 		{[]string{"audio", "volume", "set"}, "set"},
+		{[]string{"audio", "volume", "up"}, "up"},
+		{[]string{"audio", "volume", "down"}, "down"},
 		{[]string{"audio", "mute", "toggle"}, "toggle"},
 		{[]string{"audio", "output", "list"}, "list"},
 		{[]string{"audio", "output", "get"}, "get"},
@@ -217,8 +219,9 @@ type stubAudioNoSwitch struct {
 }
 
 func (s stubAudioNoSwitch) Status() (domain.AudioStatus, error) { return s.status, nil }
-func (s stubAudioNoSwitch) SetVolume(string) (int, error)       { return s.status.Volume, nil }
-func (s stubAudioNoSwitch) SetMute(string) (bool, error)        { return s.status.Muted, nil }
+func (s stubAudioNoSwitch) SetVolume(int) (int, error)         { return s.status.Volume, nil }
+func (s stubAudioNoSwitch) AdjustVolume(int) (int, error)      { return s.status.Volume, nil }
+func (s stubAudioNoSwitch) SetMute(string) (bool, error)       { return s.status.Muted, nil }
 func (s stubAudioNoSwitch) ListSinks() ([]domain.AudioDevice, error) {
 	if s.status.Sink == nil {
 		return nil, nil
@@ -642,6 +645,8 @@ func TestAudioVolumeConsistentJSON(t *testing.T) {
 	for _, args := range [][]string{
 		{"--json", "audio", "volume", "get"},
 		{"--json", "audio", "volume", "set", "55%"},
+		{"--json", "audio", "volume", "up", "5%"},
+		{"--json", "audio", "volume", "down", "5%"},
 	} {
 		out.Reset()
 		root := a.NewRootCmd()
@@ -1010,6 +1015,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 	}{
 		{[]string{"config"}, []string{"show", "path", "init"}},
 		{[]string{"audio"}, []string{"volume", "mute", "output", "input"}},
+		{[]string{"audio", "volume"}, []string{"get", "set", "up", "down"}},
 		{[]string{"audio", "mute"}, []string{"get", "on", "off", "toggle"}},
 		{[]string{"audio", "output"}, []string{"list", "get", "set"}},
 		{[]string{"display"}, []string{"monitor", "layout", "profile", "brightness"}},
