@@ -1,0 +1,153 @@
+package backlight
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"conf/internal/domain"
+	"conf/internal/execx"
+	"conf/internal/registry"
+)
+
+const (
+	logindService   = "org.freedesktop.login1"
+	logindSession   = "/org/freedesktop/login1/session/auto"
+	logindInterface = "org.freedesktop.login1.Session"
+)
+
+var _ domain.Backlight = (*logindBackend)(nil)
+
+// LogindFactory returns the registry factory for systemd-logind backlight control via busctl.
+func LogindFactory(r execx.Runner, defaultDevice string) registry.Factory[domain.Backlight] {
+	return LogindFactoryWithBase(r, defaultBacklightBase, defaultDevice)
+}
+
+// LogindFactoryFunc returns the registry factory for systemd-logind backlight control via busctl,
+// resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
+func LogindFactoryFunc(r execx.Runner, defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
+	return LogindFactoryWithBaseFunc(r, defaultBacklightBase, defaultDeviceFn)
+}
+
+// LogindFactoryWithBase returns the systemd-logind backlight factory reading sysfs state from baseDir.
+func LogindFactoryWithBase(r execx.Runner, baseDir, defaultDevice string) registry.Factory[domain.Backlight] {
+	return LogindFactoryWithBaseFunc(r, baseDir, func() string { return defaultDevice })
+}
+
+// LogindFactoryWithBaseFunc returns the systemd-logind backlight factory reading sysfs state from baseDir,
+// resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
+func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
+	if r == nil {
+		r = execx.Default
+	}
+	if baseDir == "" {
+		baseDir = defaultBacklightBase
+	}
+	resolveDevice := func() string {
+		if defaultDeviceFn == nil {
+			return ""
+		}
+		return defaultDeviceFn()
+	}
+	return registry.Factory[domain.Backlight]{
+		Name:     "logind",
+		Priority: 90,
+		Probe: func() registry.ProbeResult {
+			if ok, _ := execx.HasCommand(r, "busctl"); !ok {
+				return registry.Fail("busctl not found in PATH")
+			}
+			_, name, err := resolveBacklightDir(baseDir, resolveDevice())
+			if err != nil {
+				return registry.Fail(err.Error())
+			}
+			out, err := r.Run("busctl", "get-property", logindService, logindSession, logindInterface, "Active", "Seat")
+			if err != nil {
+				return registry.Fail("systemd-logind session unavailable: " + err.Error())
+			}
+			active, seat, err := parseLogindSessionProps(out)
+			if err != nil {
+				return registry.Fail("systemd-logind session probe failed: " + err.Error())
+			}
+			if !active {
+				return registry.Fail("systemd-logind session is not active")
+			}
+			if seat == "" {
+				return registry.Fail("systemd-logind session has no seat")
+			}
+			return registry.OK(fmt.Sprintf("systemd-logind backlight device %s (%s)", name, seat))
+		},
+		New: func() (domain.Backlight, error) {
+			return &logindBackend{
+				r:             r,
+				baseDir:       baseDir,
+				defaultDevice: resolveDevice(),
+			}, nil
+		},
+	}
+}
+
+type logindBackend struct {
+	r             execx.Runner
+	baseDir       string
+	defaultDevice string
+}
+
+func parseLogindSessionProps(out string) (bool, string, error) {
+	var lines []string
+	for _, raw := range strings.Split(out, "\n") {
+		if s := strings.TrimSpace(raw); s != "" {
+			lines = append(lines, s)
+		}
+	}
+	if len(lines) < 2 {
+		return false, "", fmt.Errorf("unexpected busctl output %q", strings.TrimSpace(out))
+	}
+
+	var active bool
+	switch lines[0] {
+	case "b true":
+		active = true
+	case "b false":
+		active = false
+	default:
+		return false, "", fmt.Errorf("unexpected Active property %q", lines[0])
+	}
+
+	if !strings.HasPrefix(lines[1], "(so)") {
+		return false, "", fmt.Errorf("unexpected Seat property %q", lines[1])
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(lines[1], "(so)"))
+	start := strings.IndexByte(rest, '"')
+	if start < 0 {
+		return false, "", fmt.Errorf("unexpected Seat property %q", lines[1])
+	}
+	end := strings.IndexByte(rest[start+1:], '"')
+	if end < 0 {
+		return false, "", fmt.Errorf("unexpected Seat property %q", lines[1])
+	}
+	seat := rest[start+1 : start+1+end]
+	return active, seat, nil
+}
+
+func (b *logindBackend) GetBrightness() (domain.BrightnessState, error) {
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
+	return st, err
+}
+
+func (b *logindBackend) SetBrightness(spec string) (domain.BrightnessState, error) {
+	st, _, err := readSysfsBrightness(b.baseDir, b.defaultDevice, "logind")
+	if err != nil {
+		return st, err
+	}
+	target, err := ComputeBrightness(spec, st.Raw, st.Max)
+	if err != nil {
+		return st, err
+	}
+	if _, err := b.r.Run(
+		"busctl", "call", logindService, logindSession, logindInterface,
+		"SetBrightness", "ssu", "backlight", st.Device, strconv.Itoa(target),
+	); err != nil {
+		return st, fmt.Errorf("systemd-logind SetBrightness failed: %w", err)
+	}
+	return b.GetBrightness()
+}
