@@ -12,6 +12,7 @@ import (
 	"conf/internal/backends/backlight"
 	"conf/internal/backends/bluetooth"
 	"conf/internal/backends/defaultapps"
+	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
 	"conf/internal/backends/keyboard"
 	"conf/internal/backends/notify"
@@ -22,6 +23,7 @@ import (
 	cliaudio "conf/internal/cli/audio"
 	clibluetooth "conf/internal/cli/bluetooth"
 	clidefaultapps "conf/internal/cli/defaultapps"
+	clidefaultdirs "conf/internal/cli/defaultdirs"
 	clidisplay "conf/internal/cli/display"
 	cliinput "conf/internal/cli/input"
 	clinotify "conf/internal/cli/notify"
@@ -137,6 +139,10 @@ func (a *App) registerBackends() {
 	defaultAppsReg.Register(defaultapps.MimeappsFactory())
 	defaultAppsReg.Register(defaultapps.XdgMimeFactory(a.Runner))
 
+	defaultDirsReg := registry.New[domain.DefaultDirs]("default-dirs")
+	defaultDirsReg.Register(defaultdirs.UserDirsFactory())
+	defaultDirsReg.Register(defaultdirs.XdgUserDirsFactory(a.Runner))
+
 	a.Audio = audioReg
 	a.Display = displayReg
 	a.Backlight = backlightReg
@@ -147,6 +153,7 @@ func (a *App) registerBackends() {
 	a.Bluetooth = btReg
 	a.Notify = notifyReg
 	a.DefaultApps = defaultAppsReg
+	a.DefaultDirs = defaultDirsReg
 }
 
 func skipConfigLoad(cmd *cobra.Command) bool {
@@ -207,7 +214,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, and default applications with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, default applications, and default user directories with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -257,6 +264,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clibluetooth.New(a.Env),
 		clinotify.New(a.Env),
 		clidefaultapps.New(a.Env),
+		clidefaultdirs.New(a.Env),
 	)
 	ensureHelpOrUnknownCmd(root)
 	return root

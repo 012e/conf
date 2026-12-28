@@ -97,7 +97,7 @@ func (c *Config) GetDefault(key, fallback string) string {
 }
 
 // knownDomains lists the canonical domain names registered by internal/app.
-var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps"}
+var knownDomains = []string{"audio", "display", "backlight", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps", "default-dirs"}
 var knownDefaults = []string{"touchpad", "backlight"}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
@@ -228,6 +228,7 @@ func Template() string {
 # bluetooth = "bluetoothctl"
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
+# default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
 
 [defaults]
 touchpad = "touchpad"
@@ -248,5 +249,8 @@ touchpad = "touchpad"
 [aliases.default_apps]
 # zen = "app.zen_browser.zen.desktop"
 # zathura = "org.pwmt.zathura.desktop"
+
+[aliases.default_dirs]
+# dl = "download"
 `
 }
