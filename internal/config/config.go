@@ -40,6 +40,7 @@ const (
 const (
 	DefaultTouchpad  = "touchpad"
 	DefaultBacklight = "backlight"
+	DefaultBattery   = "battery"
 )
 
 // Audit configuration keys and environment variable overrides.
@@ -167,12 +168,13 @@ var knownDomains = []string{
 	domain.DomainPointer,
 	domain.DomainKeyboard,
 	domain.DomainPower,
+	domain.DomainBattery,
 	domain.DomainBluetooth,
 	domain.DomainNotify,
 	domain.DomainDefaultApps,
 	domain.DomainDefaultDirs,
 }
-var knownDefaults = []string{DefaultTouchpad, DefaultBacklight}
+var knownDefaults = []string{DefaultTouchpad, DefaultBacklight, DefaultBattery}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
 func KnownDomains() []string {
@@ -331,6 +333,7 @@ func Template() string {
 # pointer = "xinput"          # xinput
 # keyboard = "setxkbmap"      # setxkbmap
 # power = "powerprofilesctl"
+# battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluetoothctl"
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
@@ -339,6 +342,7 @@ func Template() string {
 [defaults]
 touchpad = "touchpad"
 # backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
+# battery = "BAT0"               # default battery name for 'power battery get'
 
 [aliases.audio_outputs]
 # speakers / headphones

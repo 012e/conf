@@ -31,6 +31,7 @@ func New(env *cli.Env) *cobra.Command {
 		Use:   "profile",
 		Short: "List, get, or set the power profile",
 	}
+	cli.AddBackendFlag(profileCmd, &override, domain.DomainPower)
 	profileCmd.AddCommand(
 		&cobra.Command{
 			Use:   "list",
@@ -112,11 +113,11 @@ func New(env *cli.Env) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   domain.DomainPower,
-		Short: "Switch between power profiles",
+		Short: "Manage power profiles and battery status",
 	}
-	cli.AddBackendFlag(cmd, &override, domain.DomainPower)
 	cmd.AddCommand(
 		profileCmd,
+		newBatteryCmd(env),
 	)
 	return cmd
 }

@@ -22,8 +22,8 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
 - **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -88,6 +88,8 @@ conf input keyboard repeat set 200 30 # set auto-repeat delay (ms) and rate (Hz)
 
 conf power profile list              # list available power profiles
 conf power profile get               # active power profile (or `set <name>`)
+conf power battery get               # show current battery level and status (or `get <name>`)
+conf power battery list              # list detected system batteries
 conf bluetooth power toggle          # get/on/off/toggle Bluetooth
 conf notify pause toggle             # get/on/off/toggle notification pause
 conf notify close                    # close all active notifications
@@ -107,7 +109,7 @@ conf default-dirs set download ~/dl --mkdir  # set user directory (creating if m
 conf default-dirs unset download     # remove override from user-dirs.dirs
 ```
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`). Note that `display` and `input` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`) rather than directly on `display`/`input`.
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`, `conf power battery --backend upower get`). Note that `display`, `input`, and `power` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`, `power profile`/`battery`) rather than directly on the parent group.
 
 ## Color output
 

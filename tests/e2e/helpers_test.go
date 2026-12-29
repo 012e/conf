@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"conf/internal/backends/backlight"
+	"conf/internal/backends/battery"
 )
 
 var (
@@ -239,12 +240,15 @@ func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 			"CONF_BACKENDS_POINTER",
 			"CONF_BACKENDS_KEYBOARD",
 			"CONF_BACKENDS_POWER",
+			"CONF_BACKENDS_BATTERY",
 			"CONF_BACKENDS_BLUETOOTH",
 			"CONF_BACKENDS_NOTIFY",
 			"CONF_BACKENDS_DEFAULT_APPS",
 			"CONF_BACKENDS_DEFAULT_DIRS",
 			"CONF_DEFAULTS_BACKLIGHT",
 			backlight.EnvBacklightSysfsDir,
+			"CONF_DEFAULTS_BATTERY",
+			battery.EnvBatterySysfsDir,
 			"CONF_DEFAULTS_TOUCHPAD",
 			"CONF_AUDIT_ENABLED",
 			"CONF_AUDIT_PATH",

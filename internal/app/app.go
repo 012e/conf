@@ -14,6 +14,7 @@ import (
 
 	"conf/internal/backends/audio"
 	"conf/internal/backends/backlight"
+	"conf/internal/backends/battery"
 	"conf/internal/backends/bluetooth"
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
@@ -144,6 +145,10 @@ func (a *App) registerBackends() {
 	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
 
+	batteryReg := registry.New[domain.Battery](domain.DomainBattery)
+	batteryReg.Register(battery.SysfsFactory())
+	batteryReg.Register(battery.UpowerFactory(a.Runner))
+
 	btReg := registry.New[domain.Bluetooth](domain.DomainBluetooth)
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
@@ -165,6 +170,7 @@ func (a *App) registerBackends() {
 	a.Pointer = pointerReg
 	a.Keyboard = keyboardReg
 	a.Power = powerReg
+	a.Battery = batteryReg
 	a.Bluetooth = btReg
 	a.Notify = notifyReg
 	a.DefaultApps = defaultAppsReg
@@ -279,6 +285,8 @@ func deriveDomainFromCommandPath(commandPath string) string {
 		return domain.DomainPointer
 	case strings.HasPrefix(commandPath, "input keyboard"):
 		return domain.DomainKeyboard
+	case strings.HasPrefix(commandPath, "power battery"):
+		return domain.DomainBattery
 	}
 	if first, _, _ := strings.Cut(commandPath, " "); first != "" {
 		return first
