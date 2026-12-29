@@ -131,9 +131,23 @@ func Run(cfg Config, output io.Writer) (bool, error) {
 	p := tea.NewProgram(m, opts...)
 	final, err := p.Run()
 	if fm, ok := final.(Model); ok {
+		fm.Close()
 		return fm.Mutated(), err
 	}
+	m.Close()
 	return false, err
+}
+
+// Close releases resources held by initialized tabs implementing CloserTab.
+func (m Model) Close() {
+	for i, tab := range m.tabs {
+		if !m.initialized[i] {
+			continue
+		}
+		if ct, ok := tab.(CloserTab); ok {
+			_ = ct.Close()
+		}
+	}
 }
 
 // ActiveTab returns the currently selected tab.

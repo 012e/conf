@@ -30,17 +30,22 @@ func TestTUICmdRejectsUnknownTab(t *testing.T) {
 	if !strings.Contains(errBuf.String(), "display") {
 		t.Errorf("expected stderr to list available tab \"display\", got %q", errBuf.String())
 	}
+	if !strings.Contains(errBuf.String(), "bluetooth") {
+		t.Errorf("expected stderr to list available tab \"bluetooth\", got %q", errBuf.String())
+	}
 }
 
 func TestTUICmdRequiresInteractiveTerminal(t *testing.T) {
-	var out, errBuf bytes.Buffer
-	a := New(config.Default(), "", nil, &out, &errBuf)
-	code := a.Execute([]string{"tui", "--tab", "display"})
-	if code != 1 {
-		t.Fatalf("Execute(tui --tab display) exit code = %d, want 1 (stderr: %s)", code, errBuf.String())
-	}
-	if !strings.Contains(errBuf.String(), "interactive terminal") {
-		t.Errorf("expected stderr to mention interactive terminal, got %q", errBuf.String())
+	for _, tabID := range []string{"display", "bluetooth"} {
+		var out, errBuf bytes.Buffer
+		a := New(config.Default(), "", nil, &out, &errBuf)
+		code := a.Execute([]string{"tui", "--tab", tabID})
+		if code != 1 {
+			t.Fatalf("Execute(tui --tab %s) exit code = %d, want 1 (stderr: %s)", tabID, code, errBuf.String())
+		}
+		if !strings.Contains(errBuf.String(), "interactive terminal") {
+			t.Errorf("expected stderr to mention interactive terminal for %s, got %q", tabID, errBuf.String())
+		}
 	}
 }
 
@@ -53,5 +58,8 @@ func TestTUICmdTabCompletion(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "display") {
 		t.Errorf("expected tab completion output to include \"display\", got %q", out.String())
+	}
+	if !strings.Contains(out.String(), "bluetooth") {
+		t.Errorf("expected tab completion output to include \"bluetooth\", got %q", out.String())
 	}
 }

@@ -43,6 +43,12 @@ type MouseOriginAware interface {
 	SetContentOrigin(x, y int)
 }
 
+// CloserTab is implemented by tabs that hold background resources (such as
+// D-Bus connections or discovery sessions) that should be released on exit.
+type CloserTab interface {
+	Close() error
+}
+
 // MutatedMsg notifies the shell that a tab mutated persistent system state.
 type MutatedMsg struct {
 	Domain string

@@ -65,7 +65,7 @@ dependenciesRules:
 
   # Backends implement domain interfaces, use execx for external commands (never os/exec),
   # and register via registry. No cross-backend or CLI dependencies, no external libraries.
-  - package: "conf/internal/backends.**"
+  - package: "^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$"
     shouldOnlyDependsOn:
       internal:
         - "conf/internal/domain"
@@ -76,6 +76,20 @@ dependenciesRules:
         - "os/exec"
       external:
         - '^[\w.-]+/.+$'
+
+  # Bluetooth backend may additionally use pure-Go godbus/dbus for native BlueZ D-Bus access.
+  - package: "^conf/internal/backends/bluetooth$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/domain"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+      external:
+        - "github.com/godbus/dbus/v5"
+        - "github.com/godbus/dbus/v5.**"
+    shouldNotDependsOn:
+      standard:
+        - "os/exec"
 
   # Shared CLI helpers: may coordinate config/domain/execx/registry/term,
   # but never import app or concrete backends.
@@ -166,6 +180,7 @@ dependenciesRules:
         - "github.com/charmbracelet/bubbletea"
         - "github.com/charmbracelet/lipgloss.**"
         - "github.com/charmbracelet/x/ansi.**"
+        - "github.com/muesli/termenv.**"
     shouldNotDependsOn:
       internal:
         - "conf/internal/app"

@@ -29,6 +29,7 @@ type stubTab struct {
 	keys       []string
 	asyncTexts []string
 	mouseCalls int
+	closed     int
 }
 
 func (t *stubTab) ID() string        { return t.id }
@@ -58,6 +59,7 @@ func (t *stubTab) SetFocused(focused bool)    { t.focused = focused }
 func (t *stubTab) CapturesKeys() bool         { return t.modal }
 func (t *stubTab) Refresh() tea.Cmd           { t.refreshed++; return nil }
 func (t *stubTab) SetContentOrigin(x, y int)  { t.originX = x; t.originY = y }
+func (t *stubTab) Close() error               { t.closed++; return nil }
 
 func keyMsg(s string) tea.KeyMsg {
 	switch s {
@@ -427,5 +429,24 @@ func TestWidgets(t *testing.T) {
 	}
 	if got := PadRight("abcdef", 4); got != "abcdef" {
 		t.Fatalf("expected unclipped string when already wider, got %q", got)
+	}
+}
+
+func TestCloseCallsOnlyInitializedTabs(t *testing.T) {
+	t1 := &stubTab{id: "one", title: "One"}
+	t2 := &stubTab{id: "two", title: "Two"}
+	t3 := &stubTab{id: "three", title: "Three"}
+	m, err := New(Config{Tabs: []Tab{t1, t2, t3}, Palette: term.Plain()})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	_ = m.Init()
+	m, _ = updateModel(t, m, keyMsg("j"))
+	m.Close()
+
+	if t1.closed != 1 || t2.closed != 1 || t3.closed != 0 {
+		t.Fatalf("expected initialized tabs closed once (1/1/0), got %d/%d/%d",
+			t1.closed, t2.closed, t3.closed)
 	}
 }

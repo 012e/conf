@@ -337,7 +337,7 @@ func Template() string {
 # session = "xset"            # xset
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
-# bluetooth = "bluetoothctl"
+# bluetooth = "bluez"         # bluez | bluetoothctl
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs

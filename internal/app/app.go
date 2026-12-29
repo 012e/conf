@@ -146,6 +146,7 @@ func (a *App) registerBackends() {
 	batteryReg.Register(battery.UpowerFactory(a.Runner))
 
 	btReg := registry.New[domain.Bluetooth](domain.DomainBluetooth)
+	btReg.Register(bluetooth.BluezFactory())
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
 	notifyReg := registry.New[domain.Notify](domain.DomainNotify)

@@ -8,13 +8,14 @@ import (
 
 	"conf/internal/term"
 	"conf/internal/tui"
+	bluetoothtab "conf/internal/tui/tabs/bluetooth"
 	displaytab "conf/internal/tui/tabs/display"
 )
 
 func (a *App) buildTUITabs(p term.Palette) []tui.Tab {
 	return []tui.Tab{
 		displaytab.New(a.Env, p),
-		// Additional tabs register here.
+		bluetoothtab.New(a.Env, p),
 	}
 }
 
