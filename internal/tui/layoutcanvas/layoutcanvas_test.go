@@ -157,6 +157,39 @@ func TestStandaloneMouseSelectDragAndOffTray(t *testing.T) {
 	}
 }
 
+func TestNudgeMovesPastEdge(t *testing.T) {
+	arr := &fakeArranger{screens: sampleScreens()}
+	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
+
+	// Select DP-1 (flush against eDP-1's right edge at X=1920).
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m = updated.(Model)
+	if m.selected != 1 {
+		t.Fatalf("expected DP-1 (idx 1) selected, got %d", m.selected)
+	}
+
+	// Nudge left by moveStep (80px): must move to X=1840 and flag overlap,
+	// rather than snapping back to 1920.
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	m = updated.(Model)
+	if m.screens[1].X != 1840 {
+		t.Fatalf("expected DP-1 X=1840 after left nudge, got %d", m.screens[1].X)
+	}
+	if len(m.proj.overlap) == 0 {
+		t.Fatalf("expected overlap detected after nudging DP-1 into eDP-1")
+	}
+
+	// Nudge right by moveStep (80px): returns to X=1920 with no overlap.
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+	m = updated.(Model)
+	if m.screens[1].X != 1920 {
+		t.Fatalf("expected DP-1 X=1920 after right nudge, got %d", m.screens[1].X)
+	}
+	if len(m.proj.overlap) != 0 {
+		t.Fatalf("expected no overlap after returning DP-1 to X=1920, got %v", m.proj.overlap)
+	}
+}
+
 func TestConfirmTimeoutReverts(t *testing.T) {
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})

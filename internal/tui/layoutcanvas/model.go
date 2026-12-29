@@ -412,7 +412,6 @@ func (m *Model) nudge(dx, dy int) {
 	}
 	m.screens[m.selected].X += dx
 	m.screens[m.selected].Y += dy
-	SnapScreen(m.screens, m.selected, DefaultSnap)
 	NormalizeOrigin(m.screens)
 	m.reproject()
 	m.status = ""
