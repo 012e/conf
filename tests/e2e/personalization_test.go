@@ -91,7 +91,7 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 	_, base := isolatedConfigOpts(t)
 	env := append(append([]envOption(nil), base...), withEnv("HOME", home))
 
-	// set --mode fill creates ~/.fehbg, get reads it back, restore succeeds.
+	// set --mode fill creates ~/.fehbg, get reads it back.
 	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "feh", "set", wall, "--mode", "fill"}, env...)
 	fehbgPath := filepath.Join(home, ".fehbg")
 	fehbgBefore, err := os.ReadFile(fehbgPath)
@@ -102,7 +102,6 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 	if got.Backend != "feh" || len(got.Entries) != 1 || got.Entries[0].Path != wall || got.Entries[0].Mode != domain.BackgroundModeFill {
 		t.Fatalf("unexpected feh background state: %+v", got)
 	}
-	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "feh", "restore"}, env...)
 
 	// --no-save leaves ~/.fehbg unchanged.
 	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "feh", "set", altWall, "--mode", "fit", "--bg-color", "#1e1e2e", "--no-save"}, env...)
@@ -130,7 +129,7 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 		t.Errorf("--dry-run modified ~/.fehbg:\nbefore: %s\nafter:  %s", string(fehbgBefore), string(fehbgAfterDry))
 	}
 
-	// Solid color via real xsetroot -solid + state-file fallback when ~/.fehbg is absent + restore.
+	// Solid color via real xsetroot -solid + state-file fallback when ~/.fehbg is absent.
 	if err := os.Remove(fehbgPath); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +138,6 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 	if solid.Backend != "feh" || len(solid.Entries) != 1 || solid.Entries[0].Color != "#223344" || solid.Entries[0].Path != "" {
 		t.Fatalf("unexpected feh solid color state: %+v", solid)
 	}
-	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "feh", "restore"}, env...)
 }
 
 func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
@@ -166,15 +164,14 @@ func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 		t.Fatal("no connected monitor found on Xvfb")
 	}
 
-	// set --mode fit, get, restore.
+	// set --mode fit and get.
 	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "set", wall, "--mode", "fit"}, env...)
 	got := mustJSON[domain.BackgroundState](t, mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "get"}, env...).Stdout)
 	if got.Backend != "xwallpaper" || len(got.Entries) != 1 || got.Entries[0].Path != wall || got.Entries[0].Mode != domain.BackgroundModeFit {
 		t.Fatalf("unexpected xwallpaper background state: %+v", got)
 	}
-	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "restore"}, env...)
 
-	// Per-output set, get, restore.
+	// Per-output set and get.
 	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "set", altWall, "--output", liveOutput, "--mode", "center"}, env...)
 	gotOut := mustJSON[domain.BackgroundState](t, mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "get"}, env...).Stdout)
 	foundOutput := false
@@ -186,7 +183,6 @@ func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 	if !foundOutput {
 		t.Fatalf("expected output %q entry in xwallpaper state: %+v", liveOutput, gotOut)
 	}
-	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "restore"}, env...)
 
 	// --dry-run does not overwrite saved state.
 	dryRes := mustJSON[struct {
@@ -200,13 +196,12 @@ func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 		t.Errorf("--dry-run altered xwallpaper saved state: before=%+v after=%+v", gotOut, afterDry)
 	}
 
-	// Solid color via real xsetroot -solid + get + restore.
+	// Solid color via real xsetroot -solid + get.
 	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "set", "--bg-color", "#112233"}, env...)
 	solid := mustJSON[domain.BackgroundState](t, mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "get"}, env...).Stdout)
 	if len(solid.Entries) != 1 || solid.Entries[0].Color != "#112233" || solid.Entries[0].Path != "" {
 		t.Fatalf("unexpected xwallpaper solid color state: %+v", solid)
 	}
-	mustRunConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "restore"}, env...)
 
 	// Unsupported span mode fails cleanly with exit 1.
 	spanRes := runConf(t, []string{"--json", "personalization", "background", "--backend", "xwallpaper", "set", wall, "--mode", "span"}, env...)

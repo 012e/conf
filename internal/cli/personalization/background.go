@@ -163,39 +163,13 @@ func newBackgroundCmd(env *cli.Env) *cobra.Command {
 	setCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview changes without applying")
 	_ = setCmd.RegisterFlagCompletionFunc("mode", completeBackgroundMode)
 
-	restoreCmd := &cobra.Command{
-		Use:   "restore",
-		Short: "Re-apply the saved desktop background",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			b, name, err := detect()
-			if err != nil {
-				return err
-			}
-			restorer, ok := b.(domain.BackgroundRestorer)
-			if !ok {
-				return fmt.Errorf("background tool %q does not support restore", name)
-			}
-			st, err := restorer.RestoreBackground()
-			if err != nil {
-				return err
-			}
-			st.Entries = cli.NonNilSlice(st.Entries)
-			if env.JSONOutput {
-				return env.EmitJSON(st)
-			}
-			return printBackgroundState(env, st, false)
-		},
-	}
-	cli.MarkMutating(restoreCmd)
-
 	cmd := &cobra.Command{
 		Use:   domain.DomainBackground,
-		Short: "Get, set, or restore the desktop background",
+		Short: "Get or set the desktop background",
 	}
 	cli.AddBackendFlag(cmd, &override, domain.DomainBackground)
 	_ = cmd.RegisterFlagCompletionFunc("backend", completeBackgroundBackend(env))
-	cmd.AddCommand(getCmd, setCmd, restoreCmd)
+	cmd.AddCommand(getCmd, setCmd)
 	return cmd
 }
 

@@ -13,10 +13,7 @@ import (
 
 const xwallpaperBackendName = "xwallpaper"
 
-var (
-	_ domain.Background         = (*xwallpaperBackend)(nil)
-	_ domain.BackgroundRestorer = (*xwallpaperBackend)(nil)
-)
+var _ domain.Background = (*xwallpaperBackend)(nil)
 
 // XwallpaperFactory returns the registry factory for setting X11 wallpapers via xwallpaper.
 func XwallpaperFactory(r execx.Runner) registry.Factory[domain.Background] {
@@ -139,36 +136,6 @@ func (b *xwallpaperBackend) SetBackground(opts domain.BackgroundSetOptions) (dom
 		Backend: xwallpaperBackendName,
 		Entries: entries,
 		Source:  source,
-	}, nil
-}
-
-func (b *xwallpaperBackend) RestoreBackground() (domain.BackgroundState, error) {
-	statePath, err := b.env.stateFilePath()
-	if err != nil {
-		return domain.BackgroundState{}, err
-	}
-	ps, err := loadStateFile(statePath)
-	if err != nil || len(ps.Entries) == 0 {
-		return domain.BackgroundState{}, errors.New("no saved background found to restore")
-	}
-
-	applied := make([]domain.BackgroundEntry, 0, len(ps.Entries))
-	for _, e := range ps.Entries {
-		if _, err := b.SetBackground(domain.BackgroundSetOptions{
-			Path:   e.Path,
-			Color:  e.Color,
-			Mode:   e.Mode,
-			Output: e.Output,
-			Save:   false,
-		}); err != nil {
-			return domain.BackgroundState{}, err
-		}
-		applied = append(applied, e)
-	}
-	return domain.BackgroundState{
-		Backend: xwallpaperBackendName,
-		Entries: applied,
-		Source:  statePath,
 	}, nil
 }
 

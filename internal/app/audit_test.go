@@ -391,7 +391,6 @@ func TestMutatingCommandAnnotationsComplete(t *testing.T) {
 		"notify pause off",
 		"notify pause on",
 		"notify pause toggle",
-		"personalization background restore",
 		"personalization background set",
 		"personalization cursor set",
 		"power profile set",

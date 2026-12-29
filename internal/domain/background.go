@@ -104,8 +104,3 @@ type Background interface {
 	GetBackground() (BackgroundState, error)
 	SetBackground(opts BackgroundSetOptions) (BackgroundState, error)
 }
-
-// BackgroundRestorer is an optional capability for backends that can re-apply a persisted background.
-type BackgroundRestorer interface {
-	RestoreBackground() (BackgroundState, error)
-}

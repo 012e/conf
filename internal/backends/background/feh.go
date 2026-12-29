@@ -13,10 +13,7 @@ import (
 
 const fehBackendName = "feh"
 
-var (
-	_ domain.Background         = (*fehBackend)(nil)
-	_ domain.BackgroundRestorer = (*fehBackend)(nil)
-)
+var _ domain.Background = (*fehBackend)(nil)
 
 // FehFactory returns the registry factory for setting X11 wallpapers via feh.
 func FehFactory(r execx.Runner) registry.Factory[domain.Background] {
@@ -150,48 +147,6 @@ func (b *fehBackend) SetBackground(opts domain.BackgroundSetOptions) (domain.Bac
 		Entries: []domain.BackgroundEntry{entry},
 		Source:  source,
 	}, nil
-}
-
-func (b *fehBackend) RestoreBackground() (domain.BackgroundState, error) {
-	if fehbg, err := b.env.fehbgPath(); err == nil {
-		if data, err := os.ReadFile(fehbg); err == nil {
-			if entries := ParseFehbg(string(data)); len(entries) > 0 {
-				e := entries[0]
-				st, err := b.SetBackground(domain.BackgroundSetOptions{
-					Path:  e.Path,
-					Color: e.Color,
-					Mode:  e.Mode,
-					Save:  false,
-				})
-				if err != nil {
-					return domain.BackgroundState{}, err
-				}
-				st.Source = fehbg
-				return st, nil
-			}
-		}
-	}
-
-	statePath, err := b.env.stateFilePath()
-	if err != nil {
-		return domain.BackgroundState{}, err
-	}
-	ps, err := loadStateFile(statePath)
-	if err != nil || len(ps.Entries) == 0 {
-		return domain.BackgroundState{}, errors.New("no saved background found to restore")
-	}
-	e := ps.Entries[0]
-	st, err := b.SetBackground(domain.BackgroundSetOptions{
-		Path:  e.Path,
-		Color: e.Color,
-		Mode:  e.Mode,
-		Save:  false,
-	})
-	if err != nil {
-		return domain.BackgroundState{}, err
-	}
-	st.Source = statePath
-	return st, nil
 }
 
 func fehArgsForMode(mode domain.BackgroundMode) ([]string, error) {

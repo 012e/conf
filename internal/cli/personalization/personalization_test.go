@@ -18,7 +18,6 @@ import (
 type stubBG struct {
 	state    domain.BackgroundState
 	lastOpts domain.BackgroundSetOptions
-	restored bool
 	setCalls int
 }
 
@@ -30,10 +29,6 @@ func (s *stubBG) SetBackground(opts domain.BackgroundSetOptions) (domain.Backgro
 		Backend: "stub-bg",
 		Entries: []domain.BackgroundEntry{{Output: opts.Output, Path: opts.Path, Color: opts.Color, Mode: opts.Mode}},
 	}
-	return s.state, nil
-}
-func (s *stubBG) RestoreBackground() (domain.BackgroundState, error) {
-	s.restored = true
 	return s.state, nil
 }
 
@@ -132,17 +127,6 @@ func TestBackgroundCommands(t *testing.T) {
 	}
 	if bg.setCalls != 1 || bg.lastOpts.Mode != domain.BackgroundModeCenter || bg.lastOpts.Save {
 		t.Errorf("unexpected SetBackground opts: calls=%d opts=%+v", bg.setCalls, bg.lastOpts)
-	}
-
-	// Restore.
-	out.Reset()
-	cmd = personalization.New(env)
-	cmd.SetArgs([]string{"background", "restore"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("restore failed: %v", err)
-	}
-	if !bg.restored {
-		t.Error("expected RestoreBackground called")
 	}
 
 	// Validation errors.

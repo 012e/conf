@@ -158,7 +158,7 @@ func TestFehBackend(t *testing.T) {
 		t.Errorf("expected state file fallback, got %+v", st)
 	}
 
-	// Restore prefers ~/.fehbg when present.
+	// Get prefers ~/.fehbg when present.
 	fehbgPath := filepath.Join(home, ".fehbg")
 	if err := os.WriteFile(fehbgPath, []byte("#!/bin/sh\nfeh --no-fehbg --bg-center '/tmp/saved.png'\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -169,14 +169,6 @@ func TestFehBackend(t *testing.T) {
 	}
 	if st.Source != fehbgPath || len(st.Entries) != 1 || st.Entries[0].Path != "/tmp/saved.png" || st.Entries[0].Mode != domain.BackgroundModeCenter {
 		t.Errorf("unexpected GetBackground from .fehbg: %+v", st)
-	}
-	runner.calls = nil
-	restorer := b.(domain.BackgroundRestorer)
-	if _, err := restorer.RestoreBackground(); err != nil {
-		t.Fatalf("RestoreBackground failed: %v", err)
-	}
-	if len(runner.calls) != 1 || !slices.Equal(runner.calls[0].args, []string{"--bg-center", "--no-fehbg", "/tmp/saved.png"}) {
-		t.Errorf("restore calls = %+v", runner.calls)
 	}
 }
 
@@ -205,7 +197,7 @@ func TestXwallpaperBackend(t *testing.T) {
 		t.Error("expected span mode error")
 	}
 
-	// Multi-output save and restore.
+	// Multi-output save and get.
 	if _, err := b.SetBackground(domain.BackgroundSetOptions{Path: "/tmp/a.png", Mode: domain.BackgroundModeFill, Output: "DP-1", Save: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -219,20 +211,6 @@ func TestXwallpaperBackend(t *testing.T) {
 	}
 	if len(st.Entries) != 2 {
 		t.Fatalf("expected 2 entries, got %+v", st.Entries)
-	}
-
-	runner.calls = nil
-	if _, err := b.(domain.BackgroundRestorer).RestoreBackground(); err != nil {
-		t.Fatal(err)
-	}
-	if len(runner.calls) != 2 {
-		t.Fatalf("expected 2 restore calls, got %+v", runner.calls)
-	}
-	if !slices.Equal(runner.calls[0].args, []string{"--output", "DP-1", "--zoom", "/tmp/a.png"}) {
-		t.Errorf("restore call 0 = %+v", runner.calls[0])
-	}
-	if !slices.Equal(runner.calls[1].args, []string{"--output", "HDMI-1", "--maximize", "/tmp/b.png"}) {
-		t.Errorf("restore call 1 = %+v", runner.calls[1])
 	}
 }
 

@@ -111,7 +111,6 @@ conf default-dirs unset download     # remove override from user-dirs.dirs
 conf personalization background get                        # show current wallpaper / color / mode
 conf personalization background set ~/Pictures/wall.png    # set wallpaper (--mode, --output, --bg-color, --no-save, --dry-run)
 conf personalization background set --bg-color '#1e1e2e'   # set solid background color
-conf personalization background restore                    # re-apply saved background
 conf personalization cursor list                           # list installed cursor themes
 conf personalization cursor get                            # show active cursor theme, size, and target sync status
 conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor theme and/or size (--force, --dry-run)
