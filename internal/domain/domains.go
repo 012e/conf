@@ -9,6 +9,7 @@ const (
 	DomainPointer     = "pointer"
 	DomainKeyboard    = "keyboard"
 	DomainPower       = "power"
+	DomainBattery     = "battery"
 	DomainBluetooth   = "bluetooth"
 	DomainNotify      = "notify"
 	DomainDefaultApps = "default-apps"

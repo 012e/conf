@@ -311,6 +311,24 @@ dl = "download"
 	})
 }
 
+func TestBatteryConfig(t *testing.T) {
+	if !slices.Contains(config.KnownDomains(), "battery") {
+		t.Fatalf("expected KnownDomains() to include battery, got %v", config.KnownDomains())
+	}
+	t.Setenv("CONF_BACKENDS_BATTERY", "upower")
+	t.Setenv("CONF_DEFAULTS_BATTERY", "BAT1")
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if got := cfg.BackendOverride("battery"); got != "upower" {
+		t.Fatalf("expected battery=upower from env, got %q", got)
+	}
+	if got := cfg.GetDefault(config.DefaultBattery, ""); got != "BAT1" {
+		t.Fatalf("expected battery default BAT1 from env, got %q", got)
+	}
+}
+
 func TestAuditConfig(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		cfg := config.Default()

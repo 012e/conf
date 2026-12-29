@@ -134,8 +134,8 @@ func TestDoctorAndOverrides(t *testing.T) {
 		ConfigPath string                  `json:"config_path"`
 		Domains    []registry.DomainReport `json:"domains"`
 	}](t, res.Stdout)
-	if len(report.Domains) != 11 {
-		t.Fatalf("expected 11 domains in doctor report, got %d", len(report.Domains))
+	if len(report.Domains) != 12 {
+		t.Fatalf("expected 12 domains in doctor report, got %d", len(report.Domains))
 	}
 
 	// Text table output works and respects --color=never / --color=always
@@ -397,10 +397,11 @@ func TestBackendResolutionPrecedence(t *testing.T) {
 func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 	_, env := isolatedConfigOpts(t)
 
-	// --backend is scoped to subgroups on display and input, so parent-level --backend exits 2.
+	// --backend is scoped to subgroups on display, input, and power, so parent-level --backend exits 2.
 	for _, args := range [][]string{
 		{"display", "--backend", "xrandr"},
 		{"input", "--backend", "xinput"},
+		{"power", "--backend", "powerprofilesctl"},
 	} {
 		if r := runConf(t, args, env...); r.Code != 2 {
 			t.Errorf("parent-level --backend %v exited %d, want 2 (stderr: %s)", args, r.Code, r.Stderr)

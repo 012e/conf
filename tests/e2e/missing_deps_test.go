@@ -42,6 +42,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		"xinput":           true,
 		"setxkbmap":        true,
 		"powerprofilesctl": true,
+		"upower":           true,
 		"bluetoothctl":     true,
 		"dunstctl":         true,
 		"xdg-mime":         true,
@@ -98,6 +99,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "audio", "--backend", "wpctl", "volume", "get"},
 		{"--json", "display", "brightness", "--backend", "logind", "get"},
 		{"--json", "display", "brightness", "--backend", "xrandr", "get"},
+		{"--json", "power", "battery", "--backend", "upower", "get"},
 		{"--json", "default-apps", "--backend", "xdg-mime", "mime", "get", "application/pdf"},
 		{"--json", "default-dirs", "--backend", "xdg-user-dirs", "get", "download"},
 	} {
@@ -109,7 +111,8 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 	for _, args := range [][]string{
 		{"--json", "audio", "--backend", "nope", "volume", "get"},
 		{"--json", "display", "brightness", "--backend", "nope", "get"},
-		{"--json", "power", "--backend", "nope", "profile", "get"},
+		{"--json", "power", "profile", "--backend", "nope", "get"},
+		{"--json", "power", "battery", "--backend", "nope", "get"},
 		{"--json", "bluetooth", "--backend", "nope", "power", "get"},
 		{"--json", "default-apps", "--backend", "nope", "list"},
 		{"--json", "default-dirs", "--backend", "nope", "list"},

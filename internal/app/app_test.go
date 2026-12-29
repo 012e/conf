@@ -68,6 +68,8 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"power", "profile", "list"}, "list"},
 		{[]string{"power", "profile", "get"}, "get"},
 		{[]string{"power", "profile", "set"}, "set"},
+		{[]string{"power", "battery", "get"}, "get"},
+		{[]string{"power", "battery", "list"}, "list"},
 		{[]string{"bluetooth", "power", "toggle"}, "toggle"},
 		{[]string{"notify", "pause", "toggle"}, "toggle"},
 		{[]string{"notify", "close"}, "close"},
@@ -184,6 +186,7 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"input", "keyboard", "options", "--help"},
 		{"power", "--help"},
 		{"power", "profile", "--help"},
+		{"power", "battery", "--help"},
 		{"notify", "--help"},
 		{"notify", "pause", "--help"},
 		{"bluetooth", "--help"},
@@ -404,8 +407,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 11 {
-			t.Fatalf("expected 11 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 12 {
+			t.Fatalf("expected 12 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -665,6 +668,43 @@ func TestInputKeyboardDecoupledFromPointer(t *testing.T) {
 	}
 }
 
+type stubBattery struct {
+	status domain.BatteryStatus
+}
+
+func (s stubBattery) Status() (domain.BatteryStatus, error) { return s.status, nil }
+
+func TestPowerBatteryDecoupledFromPower(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	a := New(config.Default(), "", nil, &out, &errBuf)
+	a.Power = registry.New[domain.Power](domain.DomainPower)
+	a.Battery = registry.New[domain.Battery](domain.DomainBattery)
+	a.Battery.Register(registry.Factory[domain.Battery]{
+		Name:     "sysfs",
+		Priority: 100,
+		Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
+		New: func() (domain.Battery, error) {
+			return stubBattery{
+				status: domain.BatteryStatus{
+					Backend:     "sysfs",
+					PowerSource: domain.PowerSourceAC,
+					Percent:     95,
+					State:       domain.BatteryCharging,
+				},
+			}, nil
+		},
+	})
+
+	root := a.NewRootCmd()
+	root.SetArgs([]string{"power", "battery", "get"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("power battery get failed without Power backend: %v", err)
+	}
+	if !strings.Contains(out.String(), "95% (charging)") {
+		t.Errorf("unexpected output: %q", out.String())
+	}
+}
+
 func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 	cmds := [][]string{
 		{"config"},
@@ -689,6 +729,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"input", "keyboard", "options"},
 		{"power"},
 		{"power", "profile"},
+		{"power", "battery"},
 		{"bluetooth"},
 		{"bluetooth", "power"},
 		{"notify"},
@@ -709,6 +750,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Pointer = registry.New[domain.Pointer]("pointer")
 		a.Keyboard = registry.New[domain.Keyboard]("keyboard")
 		a.Power = registry.New[domain.Power]("power")
+		a.Battery = registry.New[domain.Battery]("battery")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
 		a.Notify = registry.New[domain.Notify]("notify")
 		a.DefaultApps = registry.New[domain.DefaultApps]("default-apps")
@@ -1182,6 +1224,8 @@ func TestHelpCommandOrdering(t *testing.T) {
 		{[]string{"input"}, []string{"pointer", "keyboard"}},
 		{[]string{"input", "pointer"}, []string{"list", "touchpad", "prop"}},
 		{[]string{"input", "keyboard", "options"}, []string{"get", "list", "add", "remove", "toggle", "set", "clear"}},
+		{[]string{"power"}, []string{"profile", "battery"}},
+		{[]string{"power", "battery"}, []string{"get", "list"}},
 		{[]string{"notify"}, []string{"pause", "close"}},
 		{[]string{"default-apps"}, []string{"list", "get", "set", "unset", "mime"}},
 		{[]string{"default-apps", "mime"}, []string{"list", "get", "set", "unset"}},
