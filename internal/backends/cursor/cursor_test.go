@@ -250,3 +250,153 @@ func TestGsettingsCursorBackend(t *testing.T) {
 		t.Errorf("expected 4 gsettings calls, got %+v", runner.calls)
 	}
 }
+
+func TestXcursorSetUsesXcfAndSyncsOptionalTargets(t *testing.T) {
+	home, cfgHome, dataHome, getenv, homeFn := setupCursorEnv(t)
+
+	// Install Banana theme with a real cursors/left_ptr file in XDG_DATA_HOME/icons.
+	createTheme(t, filepath.Join(dataHome, "icons"), "Banana", "Banana", "Banana cursor")
+	leftPtr := filepath.Join(dataHome, "icons", "Banana", "cursors", "left_ptr")
+	if err := os.WriteFile(leftPtr, []byte("xcursor"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed existing xsettingsd.conf and .gtkrc-2.0 with unrelated settings and old values.
+	xsDir := filepath.Join(cfgHome, "xsettingsd")
+	if err := os.MkdirAll(xsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	xsPath := filepath.Join(xsDir, "xsettingsd.conf")
+	if err := os.WriteFile(xsPath, []byte("# comment\nNet/ThemeName \"Adwaita-dark\"\nGtk/CursorThemeName \"OldTheme\"\nGtk/CursorThemeSize 16\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gtk2Path := filepath.Join(home, ".gtkrc-2.0")
+	if err := os.WriteFile(gtk2Path, []byte("# gtk2 comment\ninclude \"/home/user/.gtkrc-2.0.mine\"\ngtk-theme-name=\"Adwaita-dark\"\ngtk-cursor-theme-name=\"OldTheme\"\ngtk-cursor-theme-size=16\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := &fakeRunner{
+		bins: map[string]bool{"xrdb": true, "xsetroot": true, "pkill": true, "gsettings": true},
+		handler: func(name string, args ...string) (string, error) {
+			if name == "gsettings" && slices.Equal(args, []string{"list-schemas"}) {
+				return "org.gnome.desktop.interface\n", nil
+			}
+			return "", nil
+		},
+	}
+
+	b, err := XcursorFactoryWithEnv(runner, getenv, homeFn).New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.SetCursor(domain.CursorSetOptions{Theme: "Banana", Size: 32}); err != nil {
+		t.Fatal(err)
+	}
+
+	wantCall := func(name string, args ...string) bool {
+		for _, c := range runner.calls {
+			if c.name == name && slices.Equal(c.args, args) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if !wantCall("xsetroot", "-xcf", leftPtr, "32") {
+		t.Errorf("expected xsetroot -xcf %s 32, got %+v", leftPtr, runner.calls)
+	}
+	if !wantCall("pkill", "-HUP", "-x", "xsettingsd") {
+		t.Errorf("expected pkill -HUP -x xsettingsd, got %+v", runner.calls)
+	}
+	if !wantCall("gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", "Banana") {
+		t.Errorf("expected gsettings cursor-theme Banana, got %+v", runner.calls)
+	}
+	if !wantCall("gsettings", "set", "org.gnome.desktop.interface", "cursor-size", "32") {
+		t.Errorf("expected gsettings cursor-size 32, got %+v", runner.calls)
+	}
+
+	xsData, err := os.ReadFile(xsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# comment", "Net/ThemeName \"Adwaita-dark\"", "Gtk/CursorThemeName \"Banana\"", "Gtk/CursorThemeSize 32"} {
+		if !strings.Contains(string(xsData), want) {
+			t.Errorf("xsettingsd.conf missing %q:\n%s", want, string(xsData))
+		}
+	}
+
+	gtk2Data, err := os.ReadFile(gtk2Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# gtk2 comment", "include \"/home/user/.gtkrc-2.0.mine\"", "gtk-theme-name=\"Adwaita-dark\"", "gtk-cursor-theme-name=\"Banana\"", "gtk-cursor-theme-size=32"} {
+		if !strings.Contains(string(gtk2Data), want) {
+			t.Errorf(".gtkrc-2.0 missing %q:\n%s", want, string(gtk2Data))
+		}
+	}
+}
+
+func TestXcursorSetXcfFallbackAndOptionalSkip(t *testing.T) {
+	home, cfgHome, dataHome, getenv, homeFn := setupCursorEnv(t)
+
+	createTheme(t, filepath.Join(dataHome, "icons"), "Banana", "Banana", "Banana cursor")
+	leftPtr := filepath.Join(dataHome, "icons", "Banana", "cursors", "left_ptr")
+	if err := os.WriteFile(leftPtr, []byte("xcursor"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := &fakeRunner{
+		bins: map[string]bool{"xrdb": true, "xsetroot": true, "pkill": true, "gsettings": true},
+		handler: func(name string, args ...string) (string, error) {
+			if name == "xsetroot" && len(args) > 0 && args[0] == "-xcf" {
+				return "", errors.New("xcf failed")
+			}
+			if name == "gsettings" && slices.Equal(args, []string{"list-schemas"}) {
+				return "org.gnome.desktop.interface\n", nil
+			}
+			if name == "gsettings" && len(args) > 0 && args[0] == "set" {
+				return "", errors.New("no dconf")
+			}
+			return "", nil
+		},
+	}
+
+	b, err := XcursorFactoryWithEnv(runner, getenv, homeFn).New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := b.SetCursor(domain.CursorSetOptions{Theme: "Banana", Size: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range st.Warnings {
+		if strings.Contains(w, "xsetroot") || strings.Contains(w, "gsettings") {
+			t.Errorf("unexpected warning: %q", w)
+		}
+	}
+
+	sawFallback := false
+	for _, c := range runner.calls {
+		if c.name == "xsetroot" && slices.Equal(c.args, []string{"-cursor_name", "left_ptr"}) {
+			sawFallback = true
+		}
+		if c.name == "pkill" {
+			t.Errorf("expected pkill not to be called when no xsettingsd config exists, got %+v", runner.calls)
+		}
+	}
+	if !sawFallback {
+		t.Errorf("expected fallback xsetroot -cursor_name left_ptr, got %+v", runner.calls)
+	}
+
+	for _, absent := range []string{
+		filepath.Join(cfgHome, "xsettingsd", "xsettingsd.conf"),
+		filepath.Join(home, ".xsettingsd"),
+		filepath.Join(home, ".gtkrc-2.0"),
+	} {
+		if _, err := os.Stat(absent); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("expected optional file %s not to be created", absent)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"conf/internal/domain"
 	"conf/internal/execx"
@@ -58,10 +59,13 @@ type xcursorBackend struct {
 }
 
 type xcursorPaths struct {
-	xresources   string
-	iconsDefault string
-	gtk3         string
-	gtk4         string
+	xresources       string
+	iconsDefault     string
+	gtk3             string
+	gtk4             string
+	gtk2             string
+	xsettingsd       string
+	xsettingsdLegacy string
 }
 
 func (b *xcursorBackend) paths() (xcursorPaths, error) {
@@ -74,10 +78,13 @@ func (b *xcursorBackend) paths() (xcursorPaths, error) {
 		return xcursorPaths{}, err
 	}
 	return xcursorPaths{
-		xresources:   filepath.Join(home, ".Xresources"),
-		iconsDefault: filepath.Join(home, ".icons", "default", "index.theme"),
-		gtk3:         filepath.Join(cfgHome, "gtk-3.0", "settings.ini"),
-		gtk4:         filepath.Join(cfgHome, "gtk-4.0", "settings.ini"),
+		xresources:       filepath.Join(home, ".Xresources"),
+		iconsDefault:     filepath.Join(home, ".icons", "default", "index.theme"),
+		gtk3:             filepath.Join(cfgHome, "gtk-3.0", "settings.ini"),
+		gtk4:             filepath.Join(cfgHome, "gtk-4.0", "settings.ini"),
+		gtk2:             filepath.Join(home, ".gtkrc-2.0"),
+		xsettingsd:       filepath.Join(cfgHome, "xsettingsd", "xsettingsd.conf"),
+		xsettingsdLegacy: filepath.Join(home, ".xsettingsd"),
 	}, nil
 }
 
@@ -178,6 +185,27 @@ func (b *xcursorBackend) SetCursor(opts domain.CursorSetOptions) (domain.CursorS
 			return domain.CursorState{}, err
 		}
 
+		if exists, err := fileExists(paths.gtk2); err != nil {
+			warnings = append(warnings, fmt.Sprintf("stat %s failed: %v", paths.gtk2, err))
+		} else if exists {
+			if err := writeGTK2Settings(paths.gtk2, theme, size); err != nil {
+				warnings = append(warnings, fmt.Sprintf("update %s failed: %v", paths.gtk2, err))
+			}
+		}
+
+		updatedXsettingsd := false
+		for _, p := range []string{paths.xsettingsd, paths.xsettingsdLegacy} {
+			if exists, err := fileExists(p); err != nil {
+				warnings = append(warnings, fmt.Sprintf("stat %s failed: %v", p, err))
+			} else if exists {
+				if err := writeXsettingsd(p, theme, size); err != nil {
+					warnings = append(warnings, fmt.Sprintf("update %s failed: %v", p, err))
+				} else {
+					updatedXsettingsd = true
+				}
+			}
+		}
+
 		if b.r != nil && b.env.getenv(envDisplay) != "" {
 			if ok, _ := execx.HasCommand(b.r, "xrdb"); ok {
 				if _, err := b.r.Run("xrdb", "-merge", paths.xresources); err != nil {
@@ -185,8 +213,28 @@ func (b *xcursorBackend) SetCursor(opts domain.CursorSetOptions) (domain.CursorS
 				}
 			}
 			if ok, _ := execx.HasCommand(b.r, "xsetroot"); ok {
-				if _, err := b.r.Run("xsetroot", "-cursor_name", "left_ptr"); err != nil {
+				if cursorFile := resolveCursorFile(b.env, theme); cursorFile != "" {
+					if _, err := b.r.Run("xsetroot", "-xcf", cursorFile, strconv.Itoa(size)); err != nil {
+						if _, fbErr := b.r.Run("xsetroot", "-cursor_name", "left_ptr"); fbErr != nil {
+							warnings = append(warnings, fmt.Sprintf("xsetroot cursor refresh failed: %v", fbErr))
+						}
+					}
+				} else if _, err := b.r.Run("xsetroot", "-cursor_name", "left_ptr"); err != nil {
 					warnings = append(warnings, fmt.Sprintf("xsetroot cursor refresh failed: %v", err))
+				}
+			}
+			if updatedXsettingsd {
+				if ok, _ := execx.HasCommand(b.r, "pkill"); ok {
+					_, _ = b.r.Run("pkill", "-HUP", "-x", "xsettingsd")
+				}
+			}
+		}
+
+		if b.r != nil {
+			if ok, _ := execx.HasCommand(b.r, gsettingsBackendName); ok {
+				if found, err := hasGsettingsSchema(b.r, gnomeInterfaceSchema); err == nil && found {
+					_, _ = b.r.Run(gsettingsBackendName, "set", gnomeInterfaceSchema, "cursor-theme", theme)
+					_, _ = b.r.Run(gsettingsBackendName, "set", gnomeInterfaceSchema, "cursor-size", strconv.Itoa(size))
 				}
 			}
 		}

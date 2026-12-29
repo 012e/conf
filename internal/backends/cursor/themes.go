@@ -137,6 +137,21 @@ func listInstalledThemes(env cursorEnv, activeTheme string) ([]domain.CursorThem
 	return themes, nil
 }
 
+func resolveCursorFile(env cursorEnv, theme string) string {
+	if theme == "" {
+		return ""
+	}
+	for _, base := range env.iconSearchDirs() {
+		for _, name := range []string{"left_ptr", "default"} {
+			candidate := filepath.Join(base, theme, "cursors", name)
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return candidate
+			}
+		}
+	}
+	return ""
+}
+
 func readThemeMetadata(indexPath string) (displayName, description string) {
 	data, err := os.ReadFile(indexPath)
 	if err != nil {

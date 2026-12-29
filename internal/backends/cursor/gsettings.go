@@ -40,14 +40,12 @@ func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn 
 			if !isGNOMEDesktop(env.getenv) {
 				return registry.Fail("not a GNOME/GTK desktop session")
 			}
-			out, err := r.Run(gsettingsBackendName, "list-schemas")
+			found, err := hasGsettingsSchema(r, gnomeInterfaceSchema)
 			if err != nil {
 				return registry.Fail("gsettings unavailable: " + err.Error())
 			}
-			for _, line := range strings.Split(out, "\n") {
-				if strings.TrimSpace(line) == gnomeInterfaceSchema {
-					return registry.OK("GNOME interface schema available")
-				}
+			if found {
+				return registry.OK("GNOME interface schema available")
 			}
 			return registry.Fail(gnomeInterfaceSchema + " schema not found")
 		},
@@ -137,6 +135,19 @@ func (b *gsettingsBackend) ListCursorThemes() ([]domain.CursorTheme, error) {
 		active = st.Theme
 	}
 	return listInstalledThemes(b.env, active)
+}
+
+func hasGsettingsSchema(r execx.Runner, schema string) (bool, error) {
+	out, err := r.Run(gsettingsBackendName, "list-schemas")
+	if err != nil {
+		return false, err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) == schema {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func unquoteGsettings(raw string) string {

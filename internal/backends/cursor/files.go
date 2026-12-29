@@ -291,3 +291,102 @@ func writeXresources(path, theme string, size int) error {
 	content := strings.Join(lines, "\n") + "\n"
 	return writeFileAtomic(path, []byte(content))
 }
+
+func fileExists(path string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return !info.IsDir(), nil
+}
+
+func writeXsettingsd(path, theme string, size int) error {
+	var raw string
+	if data, err := os.ReadFile(path); err == nil {
+		raw = string(data)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	var lines []string
+	if raw != "" {
+		lines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
+	}
+
+	wroteTheme := false
+	wroteSize := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		fields := strings.Fields(trimmed)
+		if len(fields) == 0 {
+			continue
+		}
+		switch fields[0] {
+		case "Gtk/CursorThemeName":
+			lines[i] = "Gtk/CursorThemeName " + strconv.Quote(theme)
+			wroteTheme = true
+		case "Gtk/CursorThemeSize":
+			lines[i] = "Gtk/CursorThemeSize " + strconv.Itoa(size)
+			wroteSize = true
+		}
+	}
+	if !wroteTheme {
+		lines = append(lines, "Gtk/CursorThemeName "+strconv.Quote(theme))
+	}
+	if !wroteSize {
+		lines = append(lines, "Gtk/CursorThemeSize "+strconv.Itoa(size))
+	}
+
+	content := strings.Join(lines, "\n") + "\n"
+	return writeFileAtomic(path, []byte(content))
+}
+
+func writeGTK2Settings(path, theme string, size int) error {
+	var raw string
+	if data, err := os.ReadFile(path); err == nil {
+		raw = string(data)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	var lines []string
+	if raw != "" {
+		lines = strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
+	}
+
+	wroteTheme := false
+	wroteSize := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		k, _, ok := strings.Cut(trimmed, "=")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(k) {
+		case "gtk-cursor-theme-name":
+			lines[i] = "gtk-cursor-theme-name=" + strconv.Quote(theme)
+			wroteTheme = true
+		case "gtk-cursor-theme-size":
+			lines[i] = "gtk-cursor-theme-size=" + strconv.Itoa(size)
+			wroteSize = true
+		}
+	}
+	if !wroteTheme {
+		lines = append(lines, "gtk-cursor-theme-name="+strconv.Quote(theme))
+	}
+	if !wroteSize {
+		lines = append(lines, "gtk-cursor-theme-size="+strconv.Itoa(size))
+	}
+
+	content := strings.Join(lines, "\n") + "\n"
+	return writeFileAtomic(path, []byte(content))
+}
