@@ -1,4 +1,4 @@
-package input
+package keyboard
 
 import (
 	"fmt"
@@ -11,7 +11,8 @@ import (
 	"conf/internal/domain"
 )
 
-func newKeyboardCmd(env *cli.Env) *cobra.Command {
+// New builds the keyboard command group.
+func New(env *cli.Env) *cobra.Command {
 	var override string
 
 	detect := func() (domain.Keyboard, error) {
@@ -29,6 +30,14 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return nil, nil
 		}
 		return opts, indexCatalog(opts)
+	}
+
+	loadLayouts := func(b domain.Keyboard) ([]domain.KeyboardLayout, error) {
+		cat, ok := b.(domain.KeyboardLayoutCatalog)
+		if !ok {
+			return nil, fmt.Errorf("keyboard layout list is unavailable with this backend")
+		}
+		return cat.ListKeyboardLayouts()
 	}
 
 	printKB := func(st domain.KeyboardState) error {
@@ -109,11 +118,103 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 		}
 	}
 
+	completeLayoutNames := func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		b, err := detect()
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		layouts, err := loadLayouts(b)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		prefix := strings.ToLower(toComplete)
+		var comps []string
+		for _, l := range layouts {
+			if prefix != "" && !strings.HasPrefix(strings.ToLower(l.Name), prefix) {
+				continue
+			}
+			if l.Description != "" {
+				comps = append(comps, l.Name+"\t"+l.Description)
+			} else {
+				comps = append(comps, l.Name)
+			}
+		}
+		return comps, cobra.ShellCompDirectiveNoFileComp
+	}
+
+	completeLayoutSet := func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == 0 {
+			return completeLayoutNames(cmd, args, toComplete)
+		}
+		if len(args) > 1 {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		b, err := detect()
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		layouts, err := loadLayouts(b)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		target := strings.ToLower(strings.TrimSpace(args[0]))
+		prefix := strings.ToLower(toComplete)
+		var comps []string
+		for _, l := range layouts {
+			if strings.ToLower(l.Name) != target {
+				continue
+			}
+			for _, v := range l.Variants {
+				if prefix != "" && !strings.HasPrefix(strings.ToLower(v.Name), prefix) {
+					continue
+				}
+				if v.Description != "" {
+					comps = append(comps, v.Name+"\t"+v.Description)
+				} else {
+					comps = append(comps, v.Name)
+				}
+			}
+			break
+		}
+		return comps, cobra.ShellCompDirectiveNoFileComp
+	}
+
+	var listLayoutFilter string
+	var listVariants bool
+	layoutListCmd := &cobra.Command{
+		Use:   "list [query]",
+		Short: "List available keyboard layouts and variants",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			b, err := detect()
+			if err != nil {
+				return err
+			}
+			layouts, err := loadLayouts(b)
+			if err != nil {
+				return err
+			}
+			query := ""
+			if len(args) == 1 {
+				query = args[0]
+			}
+			filtered := filterKeyboardLayouts(layouts, listLayoutFilter, query)
+			if env.JSONOutput {
+				return env.EmitJSON(cli.NonNilSlice(filtered))
+			}
+			return printKeyboardLayoutsTable(env, filtered, listVariants || strings.TrimSpace(listLayoutFilter) != "")
+		},
+	}
+	layoutListCmd.Flags().StringVar(&listLayoutFilter, "layout", "", "Filter to a specific layout and show its variants")
+	layoutListCmd.Flags().BoolVar(&listVariants, "variants", false, "Show layout variants in table output")
+	_ = layoutListCmd.RegisterFlagCompletionFunc("layout", completeLayoutNames)
+
 	layoutCmd := &cobra.Command{
 		Use:   "layout",
-		Short: "Get or set keyboard layout (e.g. us, fr, de)",
+		Short: "List, get, or set keyboard layout (e.g. us, fr, de)",
 	}
 	layoutCmd.AddCommand(
+		layoutListCmd,
 		&cobra.Command{
 			Use:   "get",
 			Short: "Get active keyboard layout and variant",
@@ -143,9 +244,10 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			},
 		},
 		cli.MarkMutating(&cobra.Command{
-			Use:   "set <layout> [variant]",
-			Short: "Set keyboard layout (e.g. us, fr, de)",
-			Args:  cobra.RangeArgs(1, 2),
+			Use:               "set <layout> [variant]",
+			Short:             "Set keyboard layout (e.g. us, fr, de)",
+			Args:              cobra.RangeArgs(1, 2),
+			ValidArgsFunction: completeLayoutSet,
 			RunE: func(_ *cobra.Command, args []string) error {
 				b, err := detect()
 				if err != nil {
@@ -166,8 +268,8 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 
 	var listCategory string
 	var listEnabled bool
-	optionsListCmd := &cobra.Command{
-		Use:   "list [query]",
+	optionAvailableCmd := &cobra.Command{
+		Use:   "available [query]",
 		Short: "Browse or search available keyboard options",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -190,9 +292,9 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printKeyboardOptionsTable(env, filtered, true)
 		},
 	}
-	optionsListCmd.Flags().StringVar(&listCategory, "category", "", "Filter by category name or short prefix")
-	optionsListCmd.Flags().BoolVar(&listEnabled, "enabled", false, "Only show currently enabled options")
-	_ = optionsListCmd.RegisterFlagCompletionFunc("category", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	optionAvailableCmd.Flags().StringVar(&listCategory, "category", "", "Filter by category name or short prefix")
+	optionAvailableCmd.Flags().BoolVar(&listEnabled, "enabled", false, "Only show currently enabled options")
+	_ = optionAvailableCmd.RegisterFlagCompletionFunc("category", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		b, err := detect()
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
@@ -219,7 +321,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 	})
 
 	var addForce bool
-	optionsAddCmd := &cobra.Command{
+	optionAddCmd := &cobra.Command{
 		Use:               "add <option>...",
 		Short:             "Enable one or more keyboard options without clearing others",
 		Args:              cobra.MinimumNArgs(1),
@@ -250,11 +352,11 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printActiveOptions(updated, byName)
 		},
 	}
-	cli.MarkMutating(optionsAddCmd)
-	optionsAddCmd.Flags().BoolVar(&addForce, "force", false, "Bypass option validation")
+	cli.MarkMutating(optionAddCmd)
+	optionAddCmd.Flags().BoolVar(&addForce, "force", false, "Bypass option validation")
 
 	var removeForce bool
-	optionsRemoveCmd := &cobra.Command{
+	optionRemoveCmd := &cobra.Command{
 		Use:               "remove <option>...",
 		Aliases:           []string{"rm"},
 		Short:             "Disable one or more keyboard options while keeping others",
@@ -291,11 +393,11 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printActiveOptions(updated, byName)
 		},
 	}
-	cli.MarkMutating(optionsRemoveCmd)
-	optionsRemoveCmd.Flags().BoolVar(&removeForce, "force", false, "Bypass option validation")
+	cli.MarkMutating(optionRemoveCmd)
+	optionRemoveCmd.Flags().BoolVar(&removeForce, "force", false, "Bypass option validation")
 
 	var toggleForce bool
-	optionsToggleCmd := &cobra.Command{
+	optionToggleCmd := &cobra.Command{
 		Use:               "toggle <option>",
 		Short:             "Turn a keyboard option on or off",
 		Args:              cobra.ExactArgs(1),
@@ -358,11 +460,11 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return err
 		},
 	}
-	cli.MarkMutating(optionsToggleCmd)
-	optionsToggleCmd.Flags().BoolVar(&toggleForce, "force", false, "Bypass option validation")
+	cli.MarkMutating(optionToggleCmd)
+	optionToggleCmd.Flags().BoolVar(&toggleForce, "force", false, "Bypass option validation")
 
 	var setForce bool
-	optionsSetCmd := &cobra.Command{
+	optionSetCmd := &cobra.Command{
 		Use:               "set <option>...",
 		Short:             "Replace all active keyboard options",
 		Args:              cobra.MinimumNArgs(1),
@@ -387,17 +489,17 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 			return printActiveOptions(updated, byName)
 		},
 	}
-	cli.MarkMutating(optionsSetCmd)
-	optionsSetCmd.Flags().BoolVar(&setForce, "force", false, "Bypass option validation")
+	cli.MarkMutating(optionSetCmd)
+	optionSetCmd.Flags().BoolVar(&setForce, "force", false, "Bypass option validation")
 
-	optionsCmd := &cobra.Command{
-		Use:   "options",
-		Short: "Browse, add, remove, or change keyboard options",
+	optionCmd := &cobra.Command{
+		Use:   "option",
+		Short: "List, browse, add, remove, or change keyboard options",
 	}
-	optionsCmd.AddCommand(
+	optionCmd.AddCommand(
 		&cobra.Command{
-			Use:   "get",
-			Short: "Show enabled keyboard options",
+			Use:   "list",
+			Short: "List enabled keyboard options",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				b, err := detect()
@@ -422,11 +524,11 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 				return printKeyboardOptionsTable(env, items, false)
 			},
 		},
-		optionsListCmd,
-		optionsAddCmd,
-		optionsRemoveCmd,
-		optionsToggleCmd,
-		optionsSetCmd,
+		optionAvailableCmd,
+		optionAddCmd,
+		optionRemoveCmd,
+		optionToggleCmd,
+		optionSetCmd,
 		cli.MarkMutating(&cobra.Command{
 			Use:   "clear",
 			Short: "Clear all enabled keyboard options",
@@ -531,7 +633,7 @@ func newKeyboardCmd(env *cli.Env) *cobra.Command {
 	cli.AddBackendFlag(kbCmd, &override, domain.DomainKeyboard)
 	kbCmd.AddCommand(
 		layoutCmd,
-		optionsCmd,
+		optionCmd,
 		repeatCmd,
 	)
 	return kbCmd

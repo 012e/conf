@@ -48,6 +48,7 @@ type setxkbmapBackend struct {
 var (
 	_ domain.Keyboard              = (*setxkbmapBackend)(nil)
 	_ domain.KeyboardOptionCatalog = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardLayoutCatalog = (*setxkbmapBackend)(nil)
 	_ domain.KeyboardRepeat        = (*setxkbmapBackend)(nil)
 )
 
@@ -149,6 +150,47 @@ func (b *setxkbmapBackend) SetKeyboardOptions(options string) (domain.KeyboardSt
 		return domain.KeyboardState{}, err
 	}
 	return b.GetKeyboard()
+}
+
+func (b *setxkbmapBackend) ListKeyboardLayouts() ([]domain.KeyboardLayout, error) {
+	st, err := b.GetKeyboard()
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := LoadLayoutCatalog(b.rulesDir, st.Rules)
+	if err != nil {
+		return nil, err
+	}
+	layouts := strings.Split(st.Layout, ",")
+	variants := strings.Split(st.Variant, ",")
+	activeLayout := map[string]bool{}
+	activePair := map[string]bool{}
+	for i, rawLayout := range layouts {
+		l := strings.TrimSpace(rawLayout)
+		if l == "" {
+			continue
+		}
+		activeLayout[l] = true
+		v := ""
+		if i < len(variants) {
+			v = strings.TrimSpace(variants[i])
+		}
+		if v != "" {
+			activePair[l+":"+v] = true
+		}
+	}
+	for i := range catalog {
+		if !activeLayout[catalog[i].Name] {
+			continue
+		}
+		catalog[i].Active = true
+		for j := range catalog[i].Variants {
+			if activePair[catalog[i].Name+":"+catalog[i].Variants[j].Name] {
+				catalog[i].Variants[j].Active = true
+			}
+		}
+	}
+	return catalog, nil
 }
 
 func (b *setxkbmapBackend) ListKeyboardOptions() ([]domain.KeyboardOption, error) {

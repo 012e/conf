@@ -19,7 +19,7 @@
 - **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()`, and register it in `internal/app/app.go`.
 - **New domain**: also update `knownDomains` in `internal/config/config.go`, `Env` + `Registries()` in `internal/cli/env.go`, and `NewRootCmd()` in `internal/app/app.go`.
 - **CLI flags & output**:
-  - Scope `--backend` to the command/subgroup owning the registry (e.g. `display brightness`, `input pointer`).
+  - Scope `--backend` to the command/subgroup owning the registry (e.g. `display brightness`, `power battery`).
   - Use `cli.AllowNegativeArgs` on commands accepting negative values like `-5%`.
   - Support `--json` via `Env.EmitJSON`, wrap slices with `cli.NonNilSlice` (avoid `null`), and keep stdout clean in JSON mode.
   - Exit codes: `0` ok, `1` runtime error, `2` usage / unknown-backend error.

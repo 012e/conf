@@ -100,14 +100,17 @@ func TestExecuteAuditLoggingAndFiltering(t *testing.T) {
 	// 2. Mutating command with AllowNegativeArgs records raw args and detected backend.
 	out.Reset()
 	errBuf.Reset()
-	if code := a.Execute([]string{"input", "pointer", "prop", "set", "touchpad", "libinput Accel Speed", "-0.5"}); code != 0 {
-		t.Fatalf("pointer prop set -0.5 exited %d: %s", code, errBuf.String())
+	if code := a.Execute([]string{"pointer", "option", "set", "touchpad", "libinput Accel Speed", "-0.5"}); code != 0 {
+		t.Fatalf("pointer option set -0.5 exited %d: %s", code, errBuf.String())
 	}
 
-	// 3. Dry-run mutating command is NOT logged when include_reads=false.
+	// 3. Dry-run mutating commands are NOT logged when include_reads=false.
 	tmpTarget := filepath.Join(t.TempDir(), "dl")
 	if code := a.Execute([]string{"default-dirs", "set", "download", tmpTarget, "--dry-run"}); code != 0 {
 		t.Fatalf("default-dirs set --dry-run exited %d: %s", code, errBuf.String())
+	}
+	if code := a.Execute([]string{"config", "init", "--dry-run"}); code != 0 {
+		t.Fatalf("config init --dry-run exited %d: %s", code, errBuf.String())
 	}
 
 	// 4. Failed mutating command records error status and exit code 1.
@@ -152,10 +155,10 @@ func TestExecuteAuditLoggingAndFiltering(t *testing.T) {
 		t.Fatalf("expected 3 audit entries, got %d: %+v", len(entries), entries)
 	}
 
-	if entries[0].Command != "input pointer prop set" || entries[0].Domain != "pointer" || entries[0].Backend != "xinput" || !entries[0].Mutating || entries[0].Status != "ok" || entries[0].ExitCode != 0 {
+	if entries[0].Command != "pointer option set" || entries[0].Domain != "pointer" || entries[0].Backend != "xinput" || !entries[0].Mutating || entries[0].Status != "ok" || entries[0].ExitCode != 0 {
 		t.Errorf("unexpected entry 0: %+v", entries[0])
 	}
-	if !slices.Equal(entries[0].Args, []string{"input", "pointer", "prop", "set", "touchpad", "libinput Accel Speed", "-0.5"}) {
+	if !slices.Equal(entries[0].Args, []string{"pointer", "option", "set", "touchpad", "libinput Accel Speed", "-0.5"}) {
 		t.Errorf("unexpected entry 0 args: %v", entries[0].Args)
 	}
 	if entries[1].Command != "audio mute toggle" || entries[1].Domain != "audio" || entries[1].Backend != "" || entries[1].Status != "error" || entries[1].ExitCode != 1 || !strings.Contains(entries[1].Error, "daemon unavailable") {
@@ -268,8 +271,8 @@ func TestAuditSubcommands(t *testing.T) {
 	if code := a.Execute([]string{"audio", "volume", "set", "40%"}); code != 0 {
 		t.Fatalf("audio volume set exited %d", code)
 	}
-	if code := a.Execute([]string{"input", "pointer", "prop", "set", "touchpad", "libinput Accel Speed", "-0.5"}); code != 0 {
-		t.Fatalf("pointer prop set exited %d", code)
+	if code := a.Execute([]string{"pointer", "option", "set", "touchpad", "libinput Accel Speed", "-0.5"}); code != 0 {
+		t.Fatalf("pointer option set exited %d", code)
 	}
 
 	// Text table
@@ -278,7 +281,7 @@ func TestAuditSubcommands(t *testing.T) {
 	if code := a.Execute([]string{"audit", "list"}); code != 0 {
 		t.Fatalf("audit list exited %d: %s", code, errBuf.String())
 	}
-	if !strings.Contains(out.String(), "COMMAND") || !strings.Contains(out.String(), "audio volume set") || !strings.Contains(out.String(), "input pointer prop set") {
+	if !strings.Contains(out.String(), "COMMAND") || !strings.Contains(out.String(), "audio volume set") || !strings.Contains(out.String(), "pointer option set") {
 		t.Errorf("unexpected audit list table:\n%s", out.String())
 	}
 
@@ -350,22 +353,22 @@ func TestMutatingCommandAnnotationsComplete(t *testing.T) {
 	slices.Sort(got)
 
 	want := []string{
-		"audio input set",
+		"audio mic set",
 		"audio mute off",
 		"audio mute on",
 		"audio mute toggle",
-		"audio output set",
+		"audio speaker set",
 		"audio volume down",
 		"audio volume set",
 		"audio volume up",
-		"bluetooth power off",
-		"bluetooth power on",
-		"bluetooth power toggle",
+		"bluetooth off",
+		"bluetooth on",
+		"bluetooth toggle",
 		"config init",
 		"default-apps mime set",
 		"default-apps mime unset",
-		"default-apps set",
-		"default-apps unset",
+		"default-apps role set",
+		"default-apps role unset",
 		"default-dirs set",
 		"default-dirs unset",
 		"display brightness down",
@@ -375,24 +378,24 @@ func TestMutatingCommandAnnotationsComplete(t *testing.T) {
 		"display profile auto",
 		"display profile remove",
 		"display profile save",
-		"input keyboard layout set",
-		"input keyboard options add",
-		"input keyboard options clear",
-		"input keyboard options remove",
-		"input keyboard options set",
-		"input keyboard options toggle",
-		"input keyboard repeat set",
-		"input pointer prop set",
-		"input pointer prop toggle",
-		"input pointer touchpad off",
-		"input pointer touchpad on",
-		"input pointer touchpad toggle",
-		"notify close",
-		"notify pause off",
-		"notify pause on",
-		"notify pause toggle",
+		"keyboard layout set",
+		"keyboard option add",
+		"keyboard option clear",
+		"keyboard option remove",
+		"keyboard option set",
+		"keyboard option toggle",
+		"keyboard repeat set",
+		"notify clear",
+		"notify pause",
+		"notify resume",
+		"notify toggle",
 		"personalization background set",
 		"personalization cursor set",
+		"pointer option set",
+		"pointer option toggle",
+		"pointer touchpad off",
+		"pointer touchpad on",
+		"pointer touchpad toggle",
 		"power profile set",
 		"session idle off",
 		"session idle on",

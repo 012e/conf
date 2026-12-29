@@ -21,7 +21,7 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`, `personalization`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`, `personalization`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
 - **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`, `background.go`, `cursor.go`).
 - **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`, `background`, `cursor`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
@@ -37,28 +37,30 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 conf doctor                          # check which system tools conf detected
 conf doctor --backend audio=pactl    # inspect with a specific domain backend override
 conf doctor --backend audio=pactl --backend display=xrandr  # repeatable overrides
-conf config init                     # create ~/.config/conf/config.toml template
+conf config init                     # create ~/.config/conf/config.toml template (supports --force, --dry-run)
+conf config show                     # show effective merged configuration
+conf config show --raw               # show raw config file contents
 
 conf audio volume get                # read volume
 conf audio volume set 50%            # set volume
 conf audio volume up 5%              # increase volume
 conf audio volume down 5%            # decrease volume
 conf audio mute toggle               # get/on/off/toggle mute
-conf audio output list               # list speakers and headphones
-conf audio output get                # show default speaker/headphone output
-conf audio output set headset        # switch speaker/headphone output
-conf audio input list                # list microphones
-conf audio input get                 # show default microphone input
-conf audio input set mic             # switch microphone input
+conf audio speaker list              # list speakers and headphones
+conf audio speaker get               # show default speaker/headphone output
+conf audio speaker set headset       # switch speaker/headphone output
+conf audio mic list                  # list microphones
+conf audio mic get                   # show default microphone input
+conf audio mic set mic               # switch microphone input
 
 conf display monitor list            # list monitors
-conf display layout                  # interactive monitor layout TUI (use --no-tui for static output)
+conf display arrange                 # interactive monitor layout TUI (use --no-tui for static output)
 conf display profile list            # list saved monitor profiles
 conf display profile get             # show active monitor profile
 conf display profile apply desk      # apply a saved monitor profile
 conf display profile auto            # apply the matching monitor profile
 conf display profile save desk       # save the current monitor layout
-conf display profile remove desk     # remove a saved monitor profile
+conf display profile remove desk     # remove a saved monitor profile (alias: rm)
 conf display brightness get          # read screen brightness
 conf display brightness set 50%      # set screen brightness
 conf display brightness up 10%       # increase screen brightness
@@ -71,33 +73,41 @@ conf session idle toggle             # get/on/off/toggle screen sleep
 conf session screensaver toggle      # get/on/off/toggle screensaver
 conf session screensaver set 10m     # set screensaver timeout (or `0`/`off`/`never`)
 
-conf input pointer list              # list pointer devices
-conf input pointer touchpad toggle   # get/on/off/toggle touchpad
-conf input pointer prop get touchpad "libinput Tapping Enabled"
-conf input pointer prop set touchpad "libinput Tapping Enabled" on
-conf input pointer prop toggle touchpad "libinput Tapping Enabled"
-conf input keyboard layout set us    # set keyboard layout (or `get` to read)
-conf input keyboard options get      # show enabled options with readable descriptions
-conf input keyboard options list     # browse or search available options (e.g. `list swap`)
-conf input keyboard options add caps:swapescape
-conf input keyboard options remove caps:swapescape
-conf input keyboard options toggle compose:ralt
-conf input keyboard options set caps:swapescape altwin:swap_lalt_lwin
-conf input keyboard repeat get       # show keyboard auto-repeat delay and rate
-conf input keyboard repeat set 200 30 # set auto-repeat delay (ms) and rate (Hz)
+conf pointer list                    # list pointer devices
+conf pointer touchpad toggle         # get/on/off/toggle touchpad
+conf pointer option list touchpad    # list options for a pointer device
+conf pointer option get touchpad "libinput Tapping Enabled"
+conf pointer option set touchpad "libinput Tapping Enabled" on
+conf pointer option toggle touchpad "libinput Tapping Enabled"
+
+conf keyboard layout list            # list available keyboard layouts
+conf keyboard layout get             # show active keyboard layout
+conf keyboard layout set us          # set keyboard layout
+conf keyboard option list            # show enabled options with readable descriptions
+conf keyboard option available       # browse or search available options (e.g. `available swap`)
+conf keyboard option add caps:swapescape
+conf keyboard option remove caps:swapescape
+conf keyboard option toggle compose:ralt
+conf keyboard option set caps:swapescape altwin:swap_lalt_lwin
+conf keyboard option clear           # clear all enabled keyboard options
+conf keyboard repeat get             # show keyboard auto-repeat delay and rate
+conf keyboard repeat set 200 30      # set auto-repeat delay (ms) and rate (Hz)
 
 conf power profile list              # list available power profiles
 conf power profile get               # active power profile (or `set <name>`)
 conf power battery get               # show current battery level and status (or `get <name>`)
 conf power battery list              # list detected system batteries
-conf bluetooth power toggle          # get/on/off/toggle Bluetooth
-conf notify pause toggle             # get/on/off/toggle notification pause
-conf notify close                    # close all active notifications
+conf bluetooth toggle                # get/on/off/toggle Bluetooth
+conf notify get                      # show notification pause state
+conf notify pause                    # pause notifications
+conf notify resume                   # resume notifications
+conf notify toggle                   # toggle notification pause
+conf notify clear                    # clear all active notifications
 
-conf default-apps list               # show default apps for built-in roles
-conf default-apps get browser        # get default for a built-in role
-conf default-apps set browser firefox # set default app for a role (with optional fallbacks)
-conf default-apps unset pdf          # remove role overrides from mimeapps.list
+conf default-apps role list          # show default apps for built-in roles
+conf default-apps role get browser   # get default for a built-in role
+conf default-apps role set browser firefox # set default app for a role (with optional fallbacks)
+conf default-apps role unset pdf     # remove role overrides from mimeapps.list
 conf default-apps mime list          # show all configured MIME defaults
 conf default-apps mime get .pdf      # get default for a MIME type, .ext, scheme:, or type/*
 conf default-apps mime set text/html firefox # set default app for a MIME type (with optional fallbacks)
@@ -116,7 +126,7 @@ conf personalization cursor get                            # show active cursor 
 conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor theme and/or size (--force, --dry-run)
 ```
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `input`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`, `power profile`/`battery`, `personalization background`/`cursor`) rather than directly on the parent group.
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf pointer --backend xinput list`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`), while `pointer` and `keyboard` accept `--backend` directly at the top level.
 
 ## Color output
 

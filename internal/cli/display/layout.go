@@ -18,7 +18,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 	var noTUI bool
 
 	cmd := &cobra.Command{
-		Use:   "layout",
+		Use:   "arrange",
 		Short: "Visually arrange connected monitors",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {

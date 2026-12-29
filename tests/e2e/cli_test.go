@@ -33,7 +33,8 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 		{"audio", "--help"},
 		{"display", "--help"},
 		{"session", "--help"},
-		{"input", "--help"},
+		{"pointer", "--help"},
+		{"keyboard", "--help"},
 		{"power", "--help"},
 		{"bluetooth", "--help"},
 		{"notify", "--help"},
@@ -76,19 +77,36 @@ func TestConfigLifecycleAndEnvOverrides(t *testing.T) {
 		t.Fatalf("config path JSON = %v, want %q", pathJSON, wantPath)
 	}
 
-	// Missing default config: text errors with hint, JSON returns defaults + env overrides
-	res = runConf(t, []string{"config", "show"}, env...)
-	if res.Code != 1 || !strings.Contains(res.Stderr, "conf config init") {
-		t.Errorf("missing config show: code=%d stderr=%q", res.Code, res.Stderr)
-	}
+	// Missing default config: effective show succeeds (defaults + env overrides); --raw errors with hint
 	envWithOverride := append(append([]envOption(nil), env...), withEnv("CONF_BACKENDS_AUDIO", "pactl"))
+	effText := mustRunConf(t, []string{"config", "show"}, envWithOverride...).Stdout
+	if !strings.Contains(effText, "pactl") {
+		t.Errorf("effective config show TOML missing env override pactl:\n%s", effText)
+	}
 	res = mustRunConf(t, []string{"--json", "config", "show"}, envWithOverride...)
 	cfg := mustJSON[config.Config](t, res.Stdout)
 	if cfg.BackendOverride("audio") != "pactl" {
 		t.Errorf("CONF_BACKENDS_AUDIO override = %q, want pactl", cfg.BackendOverride("audio"))
 	}
+	rawMiss := runConf(t, []string{"config", "show", "--raw"}, env...)
+	if rawMiss.Code != 1 || !strings.Contains(rawMiss.Stderr, "conf config init") {
+		t.Errorf("missing config show --raw: code=%d stderr=%q", rawMiss.Code, rawMiss.Stderr)
+	}
 
-	// config init creates file and refuses overwrite
+	// config init --dry-run does not create file
+	dryInit := mustJSON[struct {
+		Created   string `json:"created"`
+		Overwrite bool   `json:"overwrite"`
+		DryRun    bool   `json:"dry_run"`
+	}](t, mustRunConf(t, []string{"--json", "config", "init", "--dry-run"}, env...).Stdout)
+	if dryInit.Created != wantPath || !dryInit.DryRun || dryInit.Overwrite {
+		t.Errorf("unexpected config init --dry-run JSON: %+v", dryInit)
+	}
+	if _, err := os.Stat(wantPath); !os.IsNotExist(err) {
+		t.Fatalf("config init --dry-run unexpectedly created %s", wantPath)
+	}
+
+	// config init creates file, refuses overwrite, and overwrites with --force
 	res = mustRunConf(t, []string{"config", "init"}, env...)
 	if !strings.Contains(res.Stdout, wantPath) {
 		t.Errorf("config init stdout = %q, want path %q", res.Stdout, wantPath)
@@ -97,25 +115,43 @@ func TestConfigLifecycleAndEnvOverrides(t *testing.T) {
 	if res.Code != 1 || !strings.Contains(res.Stderr, "already exists") {
 		t.Errorf("duplicate config init: code=%d stderr=%q", res.Code, res.Stderr)
 	}
+	forceInit := mustJSON[struct {
+		Created   string `json:"created"`
+		Overwrite bool   `json:"overwrite"`
+		DryRun    bool   `json:"dry_run"`
+	}](t, mustRunConf(t, []string{"--json", "config", "init", "--force"}, env...).Stdout)
+	if forceInit.Created != wantPath || !forceInit.Overwrite || forceInit.DryRun {
+		t.Errorf("unexpected config init --force JSON: %+v", forceInit)
+	}
 
-	// Raw config show matches disk exactly
+	// Raw config show matches disk exactly (and --json --raw returns {"path": ..., "raw": ...})
 	diskBytes, err := os.ReadFile(wantPath)
 	if err != nil {
 		t.Fatalf("read initialized config: %v", err)
 	}
-	res = mustRunConf(t, []string{"config", "show"}, env...)
+	res = mustRunConf(t, []string{"config", "show", "--raw"}, env...)
 	if res.Stdout != string(diskBytes) {
-		t.Errorf("config show stdout does not match file contents")
+		t.Errorf("config show --raw stdout does not match file contents")
+	}
+	rawJSON := mustJSON[struct {
+		Path string `json:"path"`
+		Raw  string `json:"raw"`
+	}](t, mustRunConf(t, []string{"--json", "config", "show", "--raw"}, env...).Stdout)
+	if rawJSON.Path != wantPath || rawJSON.Raw != string(diskBytes) {
+		t.Errorf("unexpected config show --json --raw: %+v", rawJSON)
 	}
 
-	// Broken config: raw show succeeds, --json show fails, version/help/path still succeed
+	// Broken config: --raw show succeeds, effective show fails, version/help/path still succeed
 	badCfg := filepath.Join(t.TempDir(), "broken.toml")
 	if err := os.WriteFile(badCfg, []byte("invalid = [toml"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res = mustRunConf(t, []string{"--config", badCfg, "config", "show"}, env...)
+	res = mustRunConf(t, []string{"--config", badCfg, "config", "show", "--raw"}, env...)
 	if res.Stdout != "invalid = [toml" {
-		t.Errorf("broken config show = %q, want raw text", res.Stdout)
+		t.Errorf("broken config show --raw = %q, want raw text", res.Stdout)
+	}
+	if r := runConf(t, []string{"--config", badCfg, "config", "show"}, env...); r.Code != 1 {
+		t.Errorf("broken config show exit = %d, want 1", r.Code)
 	}
 	if r := runConf(t, []string{"--config", badCfg, "config", "show", "--json"}, env...); r.Code != 1 {
 		t.Errorf("broken config show --json exit = %d, want 1", r.Code)
@@ -124,6 +160,9 @@ func TestConfigLifecycleAndEnvOverrides(t *testing.T) {
 
 	// Explicit missing --config fails
 	missingCfg := filepath.Join(t.TempDir(), "missing.toml")
+	if r := runConf(t, []string{"--config", missingCfg, "config", "show"}, env...); r.Code != 1 {
+		t.Errorf("missing explicit --config show exit = %d, want 1", r.Code)
+	}
 	if r := runConf(t, []string{"--config", missingCfg, "doctor"}, env...); r.Code != 1 {
 		t.Errorf("missing explicit --config doctor exit = %d, want 1", r.Code)
 	}
@@ -211,8 +250,8 @@ func TestUsageErrorsExitCode2(t *testing.T) {
 		{"display", "brightness", "set"},
 		{"display", "brightness", "up"},
 		{"display", "brightness", "down"},
-		{"input", "keyboard", "repeat", "set", "0", "30"},
-		{"input", "keyboard", "repeat", "set", "200", "-5"},
+		{"keyboard", "repeat", "set", "0", "30"},
+		{"keyboard", "repeat", "set", "200", "-5"},
 	}
 	for _, args := range cases {
 		res := runConf(t, args, env...)
@@ -220,7 +259,7 @@ func TestUsageErrorsExitCode2(t *testing.T) {
 			t.Errorf("conf %v unexpectedly succeeded", args)
 		}
 		// Commands that return usageError or Cobra flag/arg errors exit 2.
-		if args[0] != "input" && res.Code != 2 {
+		if args[0] != "keyboard" && res.Code != 2 {
 			t.Errorf("conf %v exit = %d, want 2 (stderr: %s)", args, res.Code, res.Stderr)
 		}
 	}
@@ -252,9 +291,9 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 	for _, args := range [][]string{
 		{"display", "monitor", "list"},
 		{"session", "idle", "get"},
-		{"input", "pointer", "list"},
-		{"input", "keyboard", "layout", "get"},
-		{"notify", "pause", "get"},
+		{"pointer", "list"},
+		{"keyboard", "layout", "get"},
+		{"notify", "get"},
 	} {
 		if r := runConf(t, args, offline...); r.Code != 1 {
 			t.Errorf("offline conf %v exit = %d, want 1 (stderr: %s)", args, r.Code, r.Stderr)
@@ -272,7 +311,7 @@ func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
 		t.Fatalf("expected Desktop Settings: before Configuration & Diagnostics: in --help:\n%s", helpOut)
 	}
 
-	desktopOrder := []string{"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization"}
+	desktopOrder := []string{"audio", "display", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization"}
 	prev := desktopIdx
 	for _, name := range desktopOrder {
 		idx := strings.Index(helpOut[prev:], "\n  "+name)
@@ -400,10 +439,9 @@ func TestBackendResolutionPrecedence(t *testing.T) {
 func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 	_, env := isolatedConfigOpts(t)
 
-	// --backend is scoped to subgroups on display, input, and power, so parent-level --backend exits 2.
+	// --backend is scoped to subgroups on display, power, and personalization, so parent-level --backend exits 2.
 	for _, args := range [][]string{
 		{"display", "--backend", "xrandr"},
-		{"input", "--backend", "xinput"},
 		{"power", "--backend", "powerprofilesctl"},
 		{"personalization", "--backend", "feh"},
 	} {
@@ -412,10 +450,14 @@ func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 		}
 	}
 
-	// config init --json returns {"created": "<path>"}.
-	initRes := mustJSON[map[string]string](t, mustRunConf(t, []string{"--json", "config", "init"}, env...).Stdout)
-	if initRes["created"] == "" {
-		t.Errorf("expected non-empty created path from config init --json, got %v", initRes)
+	// config init --json returns {"created": "<path>", "overwrite": bool, "dry_run": bool}.
+	initRes := mustJSON[struct {
+		Created   string `json:"created"`
+		Overwrite bool   `json:"overwrite"`
+		DryRun    bool   `json:"dry_run"`
+	}](t, mustRunConf(t, []string{"--json", "config", "init"}, env...).Stdout)
+	if initRes.Created == "" || initRes.DryRun || initRes.Overwrite {
+		t.Errorf("unexpected config init --json payload: %+v", initRes)
 	}
 
 	// Bare doctor --backend pactl (without domain=).
@@ -444,7 +486,7 @@ func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 	}
 
 	// AllowNegativeArgs: negative numbers are passed as positional args (exit 1 validation/runtime error), not exit 2 unknown flag.
-	if r := runConf(t, []string{"input", "keyboard", "repeat", "set", "-10", "30"}, env...); r.Code != 1 {
+	if r := runConf(t, []string{"keyboard", "repeat", "set", "-10", "30"}, env...); r.Code != 1 {
 		t.Errorf("negative repeat delay exited %d, want 1 (stderr: %s)", r.Code, r.Stderr)
 	}
 }

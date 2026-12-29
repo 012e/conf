@@ -26,9 +26,9 @@ func New(env *cli.Env) *cobra.Command {
 		return err
 	}
 
-	powerCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
-		Use:     "power",
-		Short:   "Turn Bluetooth on, off, or check its power state",
+	cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
+		Use:     domain.DomainBluetooth,
+		Short:   "Turn Bluetooth on/off and check its status",
 		GetDesc: "Show whether Bluetooth is powered on",
 		OnDesc:  "Turn Bluetooth on",
 		OffDesc: "Turn Bluetooth off",
@@ -56,14 +56,6 @@ func New(env *cli.Env) *cobra.Command {
 			return printBT(st)
 		},
 	})
-
-	cmd := &cobra.Command{
-		Use:   domain.DomainBluetooth,
-		Short: "Turn Bluetooth on/off and check its status",
-	}
 	cli.AddBackendFlag(cmd, &override, domain.DomainBluetooth)
-	cmd.AddCommand(
-		powerCmd,
-	)
 	return cmd
 }

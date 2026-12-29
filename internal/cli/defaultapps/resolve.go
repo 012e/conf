@@ -72,7 +72,7 @@ func resolveMimeTarget(b domain.DefaultApps, raw string, cmdHint string) (resolv
 	// Reject built-in role names and point to Layer 1.
 	if role, ok := lookupRole(q); ok {
 		hint := defaultCmdHint(cmdHint)
-		return resolvedTarget{}, fmt.Errorf("%q is a built-in role, not a MIME target; use: conf default-apps %s %s", role.Name, hint, role.Name)
+		return resolvedTarget{}, fmt.Errorf("%q is a built-in role, not a MIME target; use: conf default-apps role %s %s", role.Name, hint, role.Name)
 	}
 
 	// 1. URI scheme (ends with ":" or "://").

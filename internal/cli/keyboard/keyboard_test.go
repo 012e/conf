@@ -1,4 +1,4 @@
-package input_test
+package keyboard_test
 
 import (
 	"bytes"
@@ -7,44 +7,16 @@ import (
 	"testing"
 
 	"conf/internal/cli"
-	"conf/internal/cli/input"
+	"conf/internal/cli/keyboard"
 	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/registry"
 )
 
-type fakePointer struct {
-	devices []domain.InputDevice
-	dev     domain.InputDevice
-	val     string
-
-	lastSetQuery string
-	lastSetProp  string
-	lastSetVal   string
-}
-
-func (f *fakePointer) ListDevices() ([]domain.InputDevice, error) {
-	return f.devices, nil
-}
-
-func (f *fakePointer) GetProperty(query, prop string) (domain.InputDevice, string, string, error) {
-	return f.dev, prop, f.val, nil
-}
-
-func (f *fakePointer) SetProperty(query, prop, val string) (domain.InputDevice, string, string, error) {
-	f.lastSetQuery = query
-	f.lastSetProp = prop
-	f.lastSetVal = val
-	return f.dev, prop, val, nil
-}
-
-func (f *fakePointer) ToggleProperty(query, prop string) (domain.InputDevice, string, string, error) {
-	return f.dev, prop, f.val, nil
-}
-
 type fakeKeyboard struct {
 	state   domain.KeyboardState
 	catalog []domain.KeyboardOption
+	layouts []domain.KeyboardLayout
 
 	lastLayout  string
 	lastVariant string
@@ -107,6 +79,10 @@ func (f *fakeKeyboard) ListKeyboardOptions() ([]domain.KeyboardOption, error) {
 	return out, nil
 }
 
+func (f *fakeKeyboard) ListKeyboardLayouts() ([]domain.KeyboardLayout, error) {
+	return f.layouts, nil
+}
+
 func sampleCatalog() []domain.KeyboardOption {
 	return []domain.KeyboardOption{
 		{Name: "caps:swapescape", Group: "caps", Category: "Caps Lock behavior", Description: "Swap Esc and Caps Lock", Exclusive: true},
@@ -117,15 +93,29 @@ func sampleCatalog() []domain.KeyboardOption {
 	}
 }
 
-func newInputEnv(fp *fakePointer, fk *fakeKeyboard, jsonOut bool) (*cli.Env, *bytes.Buffer, *bytes.Buffer) {
-	var stdout, stderr bytes.Buffer
-	ptrReg := registry.New[domain.Pointer]("pointer")
-	if fp != nil {
-		ptrReg.Register(registry.Factory[domain.Pointer]{
-			Name: "fake-pointer",
-			New:  func() (domain.Pointer, error) { return fp, nil },
-		})
+func sampleLayouts() []domain.KeyboardLayout {
+	return []domain.KeyboardLayout{
+		{
+			Name:        "us",
+			Description: "English (US)",
+			Active:      true,
+			Variants: []domain.KeyboardVariant{
+				{Name: "intl", Description: "English (US, intl.)", Active: true},
+				{Name: "colemak", Description: "English (Colemak)"},
+			},
+		},
+		{
+			Name:        "de",
+			Description: "German",
+			Variants: []domain.KeyboardVariant{
+				{Name: "nodeadkeys", Description: "German (no dead keys)"},
+			},
+		},
 	}
+}
+
+func newKBEnv(fk domain.Keyboard, jsonOut bool) (*cli.Env, *bytes.Buffer, *bytes.Buffer) {
+	var stdout, stderr bytes.Buffer
 	kbReg := registry.New[domain.Keyboard]("keyboard")
 	if fk != nil {
 		kbReg.Register(registry.Factory[domain.Keyboard]{
@@ -139,59 +129,106 @@ func newInputEnv(fp *fakePointer, fk *fakeKeyboard, jsonOut bool) (*cli.Env, *by
 		Stderr:     &stderr,
 		ColorMode:  "never",
 		JSONOutput: jsonOut,
-		Pointer:    ptrReg,
 		Keyboard:   kbReg,
 	}, &stdout, &stderr
 }
 
-func TestPointerListJSONEmptyIsArray(t *testing.T) {
-	fp := &fakePointer{devices: nil}
-	env, stdout, _ := newInputEnv(fp, nil, true)
-
-	cmd := input.New(env)
-	cmd.SilenceUsage = true
-	cmd.SilenceErrors = true
-	cmd.SetArgs([]string{"pointer", "list"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestKeyboardLayoutListAndCompletions(t *testing.T) {
+	fk := &fakeKeyboard{
+		state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Variant: "intl"},
+		layouts: sampleLayouts(),
 	}
-	if got := strings.TrimSpace(stdout.String()); got != "[]" {
-		t.Fatalf("stdout = %q, want %q", got, "[]")
+
+	// Default table output
+	env, stdout, _ := newKBEnv(fk, false)
+	cmd := keyboard.New(env)
+	cmd.SetArgs([]string{"layout", "list"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("layout list failed: %v", err)
+	}
+	for _, want := range []string{"STATUS", "LAYOUT", "DESCRIPTION", "VARIANTS", "active", "us", "English (US)", "de", "German"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("layout list output missing %q:\n%s", want, stdout.String())
+		}
+	}
+
+	// --layout filter shows variants
+	env, stdout, _ = newKBEnv(fk, false)
+	cmd = keyboard.New(env)
+	cmd.SetArgs([]string{"layout", "list", "--layout", "us"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("layout list --layout us failed: %v", err)
+	}
+	for _, want := range []string{"VARIANT", "intl", "colemak"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("layout list --layout us output missing %q:\n%s", want, stdout.String())
+		}
+	}
+	if strings.Contains(stdout.String(), "German") {
+		t.Errorf("expected German filtered out:\n%s", stdout.String())
+	}
+
+	// Query matching only a variant returns that layout with the matching variant in JSON.
+	env, stdout, _ = newKBEnv(fk, true)
+	cmd = keyboard.New(env)
+	cmd.SetArgs([]string{"layout", "list", "colemak"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("layout list colemak failed: %v", err)
+	}
+	var got []domain.KeyboardLayout
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatalf("decode layout list json: %v", err)
+	}
+	if len(got) != 1 || got[0].Name != "us" || len(got[0].Variants) != 1 || got[0].Variants[0].Name != "colemak" {
+		t.Fatalf("unexpected variant query result: %+v", got)
+	}
+
+	// Empty result returns [] in JSON.
+	env, stdout, _ = newKBEnv(fk, true)
+	cmd = keyboard.New(env)
+	cmd.SetArgs([]string{"layout", "list", "zzznomatch"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("layout list empty json failed: %v", err)
+	}
+	if strings.TrimSpace(stdout.String()) != "[]" {
+		t.Fatalf("expected [], got %q", stdout.String())
+	}
+
+	// Shell completions for layout set.
+	env, stdout, _ = newKBEnv(fk, false)
+	cmd = keyboard.New(env)
+	cmd.SetOut(stdout)
+	cmd.SetArgs([]string{"__complete", "layout", "set", ""})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("__complete layout set failed: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "us\t") || !strings.Contains(stdout.String(), "de\t") {
+		t.Errorf("unexpected layout completions: %q", stdout.String())
+	}
+
+	stdout.Reset()
+	cmd = keyboard.New(env)
+	cmd.SetOut(stdout)
+	cmd.SetArgs([]string{"__complete", "layout", "set", "us", ""})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("__complete layout set us failed: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "intl\t") || !strings.Contains(stdout.String(), "colemak\t") {
+		t.Errorf("unexpected variant completions: %q", stdout.String())
 	}
 }
 
-func TestPointerPropSetNegativeArg(t *testing.T) {
-	fp := &fakePointer{
-		dev: domain.InputDevice{ID: "9", Name: "ELAN Touchpad", Role: "slave", Kind: "pointer"},
-	}
-	env, stdout, _ := newInputEnv(fp, nil, false)
-
-	cmd := input.New(env)
-	cmd.SilenceUsage = true
-	cmd.SilenceErrors = true
-	cmd.SetArgs([]string{"pointer", "prop", "set", "touchpad", "Tapping Enabled", "-1"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if fp.lastSetQuery != "touchpad" || fp.lastSetProp != "Tapping Enabled" || fp.lastSetVal != "-1" {
-		t.Fatalf("SetProperty called with (%q, %q, %q), want (touchpad, Tapping Enabled, -1)", fp.lastSetQuery, fp.lastSetProp, fp.lastSetVal)
-	}
-	if got := strings.TrimSpace(stdout.String()); got != "ELAN Touchpad: Tapping Enabled = -1" {
-		t.Fatalf("stdout = %q, want %q", got, "ELAN Touchpad: Tapping Enabled = -1")
-	}
-}
-
-func TestKeyboardOptionsClear(t *testing.T) {
+func TestKeyboardOptionClear(t *testing.T) {
 	t.Run("text", func(t *testing.T) {
 		fk := &fakeKeyboard{
 			state: domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "ctrl:nocaps"},
 		}
-		env, stdout, _ := newInputEnv(nil, fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "clear"})
+		cmd.SetArgs([]string{"option", "clear"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -207,12 +244,12 @@ func TestKeyboardOptionsClear(t *testing.T) {
 		fk := &fakeKeyboard{
 			state: domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "ctrl:nocaps"},
 		}
-		env, stdout, _ := newInputEnv(nil, fk, true)
+		env, stdout, _ := newKBEnv(fk, true)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "clear"})
+		cmd.SetArgs([]string{"option", "clear"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -227,14 +264,14 @@ func TestKeyboardOptionsClear(t *testing.T) {
 
 	t.Run("rejects_args", func(t *testing.T) {
 		fk := &fakeKeyboard{}
-		env, _, _ := newInputEnv(nil, fk, false)
+		env, _, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "clear", "extra"})
+		cmd.SetArgs([]string{"option", "clear", "extra"})
 		if err := cmd.Execute(); err == nil {
-			t.Fatal("expected keyboard options clear to reject args")
+			t.Fatal("expected keyboard option clear to reject args")
 		}
 	})
 }
@@ -244,12 +281,12 @@ func TestKeyboardLayoutGetAndSet(t *testing.T) {
 		fk := &fakeKeyboard{
 			state: domain.KeyboardState{Backend: "fake-kb", Layout: "us", Variant: "intl"},
 		}
-		env, stdout, _ := newInputEnv(nil, fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "layout", "get"})
+		cmd.SetArgs([]string{"layout", "get"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -262,12 +299,12 @@ func TestKeyboardLayoutGetAndSet(t *testing.T) {
 		fk := &fakeKeyboard{
 			state: domain.KeyboardState{Backend: "fake-kb", Layout: "de", Variant: "nodeadkeys"},
 		}
-		env, stdout, _ := newInputEnv(nil, fk, true)
+		env, stdout, _ := newKBEnv(fk, true)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "layout", "get"})
+		cmd.SetArgs([]string{"layout", "get"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -284,12 +321,12 @@ func TestKeyboardLayoutGetAndSet(t *testing.T) {
 		fk := &fakeKeyboard{
 			state: domain.KeyboardState{Backend: "fake-kb", Layout: "us"},
 		}
-		env, stdout, _ := newInputEnv(nil, fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "layout", "set", "fr", "oss"})
+		cmd.SetArgs([]string{"layout", "set", "fr", "oss"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -305,12 +342,12 @@ func TestKeyboardLayoutGetAndSet(t *testing.T) {
 		fk := &fakeKeyboard{
 			state: domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "ctrl:nocaps"},
 		}
-		env, stdout, _ := newInputEnv(nil, fk, true)
+		env, stdout, _ := newKBEnv(fk, true)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "layout", "set", "us"})
+		cmd.SetArgs([]string{"layout", "set", "us"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -324,18 +361,18 @@ func TestKeyboardLayoutGetAndSet(t *testing.T) {
 	})
 }
 
-func TestKeyboardOptionsGetAndList(t *testing.T) {
-	t.Run("get_text_readable", func(t *testing.T) {
+func TestKeyboardOptionListAndAvailable(t *testing.T) {
+	t.Run("list_text_readable", func(t *testing.T) {
 		fk := &fakeKeyboard{
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:swapescape,altwin:swap_lalt_lwin"},
 			catalog: sampleCatalog(),
 		}
-		env, stdout, _ := newInputEnv(nil, fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "get"})
+		cmd.SetArgs([]string{"option", "list"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -347,17 +384,17 @@ func TestKeyboardOptionsGetAndList(t *testing.T) {
 		}
 	})
 
-	t.Run("get_json_empty_items_array", func(t *testing.T) {
+	t.Run("list_json_empty_items_array", func(t *testing.T) {
 		fk := &fakeKeyboard{
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us"},
 			catalog: sampleCatalog(),
 		}
-		env, stdout, _ := newInputEnv(nil, fk, true)
+		env, stdout, _ := newKBEnv(fk, true)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "get"})
+		cmd.SetArgs([]string{"option", "list"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -373,17 +410,17 @@ func TestKeyboardOptionsGetAndList(t *testing.T) {
 		}
 	})
 
-	t.Run("list_filter_query_and_enabled", func(t *testing.T) {
+	t.Run("available_filter_query_and_enabled", func(t *testing.T) {
 		fk := &fakeKeyboard{
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:swapescape"},
 			catalog: sampleCatalog(),
 		}
-		env, stdout, _ := newInputEnv(nil, fk, true)
+		env, stdout, _ := newKBEnv(fk, true)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "list", "swap", "--enabled"})
+		cmd.SetArgs([]string{"option", "available", "swap", "--enabled"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -392,23 +429,23 @@ func TestKeyboardOptionsGetAndList(t *testing.T) {
 			t.Fatalf("invalid json %q: %v", stdout.String(), err)
 		}
 		if len(got) != 1 || got[0].Name != "caps:swapescape" || !got[0].Active {
-			t.Fatalf("unexpected list result: %+v", got)
+			t.Fatalf("unexpected available result: %+v", got)
 		}
 	})
 }
 
-func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
+func TestKeyboardOptionAddRemoveToggleSet(t *testing.T) {
 	t.Run("add_preserves_existing_and_replaces_exclusive_group", func(t *testing.T) {
 		fk := &fakeKeyboard{
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:escape,compose:ralt"},
 			catalog: sampleCatalog(),
 		}
-		env, stdout, stderr := newInputEnv(nil, fk, false)
+		env, stdout, stderr := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "add", "caps:swapescape", "ctrl:nocaps"})
+		cmd.SetArgs([]string{"option", "add", "caps:swapescape", "ctrl:nocaps"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -428,12 +465,12 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:swapescape"},
 			catalog: sampleCatalog(),
 		}
-		env, _, _ := newInputEnv(nil, fk, false)
+		env, _, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "add", "ctrl:nocapss"})
+		cmd.SetArgs([]string{"option", "add", "ctrl:nocapss"})
 		err := cmd.Execute()
 		if err == nil {
 			t.Fatal("expected error for unknown option")
@@ -451,12 +488,12 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:swapescape"},
 			catalog: sampleCatalog(),
 		}
-		env, _, _ := newInputEnv(nil, fk, false)
+		env, _, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "add", "--force", "custom:mine"})
+		cmd.SetArgs([]string{"option", "add", "--force", "custom:mine"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -470,12 +507,12 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "compose:ralt"},
 			catalog: sampleCatalog(),
 		}
-		env, _, _ := newInputEnv(nil, fk, false)
+		env, _, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "set", "caps:escape", "caps:swapescape"})
+		cmd.SetArgs([]string{"option", "set", "caps:escape", "caps:swapescape"})
 		err := cmd.Execute()
 		if err == nil || !strings.Contains(err.Error(), "conflicting options") {
 			t.Fatalf("expected conflicting options error, got %v", err)
@@ -490,12 +527,12 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:swapescape,compose:ralt"},
 			catalog: sampleCatalog(),
 		}
-		env, _, stderr := newInputEnv(nil, fk, false)
+		env, _, stderr := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "rm", "caps:swapescape", "ctrl:nocaps"})
+		cmd.SetArgs([]string{"option", "rm", "caps:swapescape", "ctrl:nocaps"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -512,12 +549,12 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "caps:swapescape"},
 			catalog: sampleCatalog(),
 		}
-		env, stdout, _ := newInputEnv(nil, fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "toggle", "compose:ralt"})
+		cmd.SetArgs([]string{"option", "toggle", "compose:ralt"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("toggle on error: %v", err)
 		}
@@ -529,10 +566,10 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 		}
 
 		stdout.Reset()
-		cmd = input.New(env)
+		cmd = keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "toggle", "compose:ralt"})
+		cmd.SetArgs([]string{"option", "toggle", "compose:ralt"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("toggle off error: %v", err)
 		}
@@ -549,12 +586,12 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 			state:   domain.KeyboardState{Backend: "fake-kb", Layout: "us", Options: "ctrl:nocaps"},
 			catalog: sampleCatalog(),
 		}
-		env, stdout, _ := newInputEnv(nil, fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "options", "set", "caps:swapescape", "altwin:swap_lalt_lwin"})
+		cmd.SetArgs([]string{"option", "set", "caps:swapescape", "altwin:swap_lalt_lwin"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -568,34 +605,17 @@ func TestKeyboardOptionsAddRemoveToggleSet(t *testing.T) {
 }
 
 func TestKeyboardRepeatGetAndSet(t *testing.T) {
-	newRepeatEnv := func(kb domain.Keyboard, jsonOut bool) (*cli.Env, *bytes.Buffer, *bytes.Buffer) {
-		var stdout, stderr bytes.Buffer
-		kbReg := registry.New[domain.Keyboard]("keyboard")
-		kbReg.Register(registry.Factory[domain.Keyboard]{
-			Name: "fake-kb",
-			New:  func() (domain.Keyboard, error) { return kb, nil },
-		})
-		return &cli.Env{
-			Config:     config.Default(),
-			Stdout:     &stdout,
-			Stderr:     &stderr,
-			ColorMode:  "never",
-			JSONOutput: jsonOut,
-			Keyboard:   kbReg,
-		}, &stdout, &stderr
-	}
-
 	t.Run("get_text_enabled", func(t *testing.T) {
 		fk := &fakeRepeatKeyboard{
 			fakeKeyboard: &fakeKeyboard{},
 			repeat:       domain.KeyboardRepeatState{Backend: "xset", Enabled: true, DelayMs: 150, RateHz: 40},
 		}
-		env, stdout, _ := newRepeatEnv(fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "repeat", "get"})
+		cmd.SetArgs([]string{"repeat", "get"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -609,12 +629,12 @@ func TestKeyboardRepeatGetAndSet(t *testing.T) {
 			fakeKeyboard: &fakeKeyboard{},
 			repeat:       domain.KeyboardRepeatState{Backend: "xset", Enabled: false, DelayMs: 660, RateHz: 25},
 		}
-		env, stdout, _ := newRepeatEnv(fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "repeat", "get"})
+		cmd.SetArgs([]string{"repeat", "get"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -628,12 +648,12 @@ func TestKeyboardRepeatGetAndSet(t *testing.T) {
 			fakeKeyboard: &fakeKeyboard{},
 			repeat:       domain.KeyboardRepeatState{Backend: "xset", Enabled: true, DelayMs: 150, RateHz: 40},
 		}
-		env, stdout, _ := newRepeatEnv(fk, true)
+		env, stdout, _ := newKBEnv(fk, true)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "repeat", "get"})
+		cmd.SetArgs([]string{"repeat", "get"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -651,12 +671,12 @@ func TestKeyboardRepeatGetAndSet(t *testing.T) {
 			fakeKeyboard: &fakeKeyboard{},
 			repeat:       domain.KeyboardRepeatState{Backend: "xset", Enabled: true, DelayMs: 150, RateHz: 40},
 		}
-		env, stdout, _ := newRepeatEnv(fk, false)
+		env, stdout, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "repeat", "set", "200", "30"})
+		cmd.SetArgs([]string{"repeat", "set", "200", "30"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -667,11 +687,11 @@ func TestKeyboardRepeatGetAndSet(t *testing.T) {
 			t.Fatalf("stdout = %q, want %q", got, "delay=200ms rate=30Hz")
 		}
 
-		env, stdout, _ = newRepeatEnv(fk, true)
-		cmd = input.New(env)
+		env, stdout, _ = newKBEnv(fk, true)
+		cmd = keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "repeat", "set", "180", "50"})
+		cmd.SetArgs([]string{"repeat", "set", "180", "50"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("unexpected json error: %v", err)
 		}
@@ -686,18 +706,18 @@ func TestKeyboardRepeatGetAndSet(t *testing.T) {
 
 	t.Run("set_rejects_invalid_args", func(t *testing.T) {
 		cases := [][]string{
-			{"keyboard", "repeat", "set", "0", "30"},
-			{"keyboard", "repeat", "set", "-10", "30"},
-			{"keyboard", "repeat", "set", "200", "0"},
-			{"keyboard", "repeat", "set", "200", "-5"},
-			{"keyboard", "repeat", "set", "abc", "30"},
-			{"keyboard", "repeat", "set", "200", "xyz"},
+			{"repeat", "set", "0", "30"},
+			{"repeat", "set", "-10", "30"},
+			{"repeat", "set", "200", "0"},
+			{"repeat", "set", "200", "-5"},
+			{"repeat", "set", "abc", "30"},
+			{"repeat", "set", "200", "xyz"},
 		}
 		for _, args := range cases {
 			fk := &fakeRepeatKeyboard{fakeKeyboard: &fakeKeyboard{}}
-			env, _, _ := newRepeatEnv(fk, false)
+			env, _, _ := newKBEnv(fk, false)
 
-			cmd := input.New(env)
+			cmd := keyboard.New(env)
 			cmd.SilenceUsage = true
 			cmd.SilenceErrors = true
 			cmd.SetArgs(args)
@@ -712,12 +732,12 @@ func TestKeyboardRepeatGetAndSet(t *testing.T) {
 
 	t.Run("unsupported_backend", func(t *testing.T) {
 		fk := &fakeKeyboard{}
-		env, _, _ := newRepeatEnv(fk, false)
+		env, _, _ := newKBEnv(fk, false)
 
-		cmd := input.New(env)
+		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
 		cmd.SilenceErrors = true
-		cmd.SetArgs([]string{"keyboard", "repeat", "get"})
+		cmd.SetArgs([]string{"repeat", "get"})
 		err := cmd.Execute()
 		if err == nil || !strings.Contains(err.Error(), "unavailable") {
 			t.Fatalf("expected unavailable error, got %v", err)

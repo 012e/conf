@@ -366,3 +366,135 @@ func TestSetxkbmapRepeatOperations(t *testing.T) {
 		t.Fatalf("calls = %#v, want %#v", calls, wantCalls)
 	}
 }
+
+func TestParseLayoutCatalogXML(t *testing.T) {
+	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<xkbConfigRegistry version="1.1">
+  <layoutList>
+    <layout>
+      <configItem>
+        <name>us</name>
+        <description>English (US)</description>
+      </configItem>
+      <variantList>
+        <variant>
+          <configItem>
+            <name>intl</name>
+            <description>English (US, intl., with dead keys)</description>
+          </configItem>
+        </variant>
+        <variant>
+          <configItem>
+            <name>colemak</name>
+            <description>English (Colemak)</description>
+          </configItem>
+        </variant>
+      </variantList>
+    </layout>
+    <layout>
+      <configItem>
+        <name>de</name>
+        <description>German</description>
+      </configItem>
+    </layout>
+  </layoutList>
+</xkbConfigRegistry>`)
+
+	layouts, err := keyboard.ParseLayoutCatalogXML(xmlData)
+	if err != nil {
+		t.Fatalf("ParseLayoutCatalogXML: %v", err)
+	}
+	if len(layouts) != 2 {
+		t.Fatalf("got %d layouts, want 2: %+v", len(layouts), layouts)
+	}
+	if layouts[0].Name != "us" || layouts[0].Description != "English (US)" || len(layouts[0].Variants) != 2 {
+		t.Fatalf("unexpected layouts[0]: %+v", layouts[0])
+	}
+	if layouts[0].Variants[1].Name != "colemak" || layouts[0].Variants[1].Description != "English (Colemak)" {
+		t.Fatalf("unexpected colemak variant: %+v", layouts[0].Variants[1])
+	}
+	if layouts[1].Name != "de" || len(layouts[1].Variants) != 0 {
+		t.Fatalf("unexpected layouts[1]: %+v", layouts[1])
+	}
+}
+
+func TestParseLayoutCatalogLSTAndLoadFallback(t *testing.T) {
+	lst := `! layout
+  us              English (US)
+  de              German
+
+! variant
+  intl            us: English (US, intl., with dead keys)
+  nodeadkeys      de: German (no dead keys)
+  orphan          zz: Ignored orphan layout
+
+! option
+  caps            Caps Lock behavior
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "evdev.lst"), []byte(lst), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	layouts, err := keyboard.LoadLayoutCatalog(dir, "missing")
+	if err != nil {
+		t.Fatalf("LoadLayoutCatalog: %v", err)
+	}
+	if len(layouts) != 2 {
+		t.Fatalf("got %d layouts, want 2: %+v", len(layouts), layouts)
+	}
+	if layouts[0].Name != "us" || len(layouts[0].Variants) != 1 || layouts[0].Variants[0].Name != "intl" {
+		t.Fatalf("unexpected layouts[0]: %+v", layouts[0])
+	}
+	if layouts[1].Name != "de" || len(layouts[1].Variants) != 1 || layouts[1].Variants[0].Name != "nodeadkeys" {
+		t.Fatalf("unexpected layouts[1]: %+v", layouts[1])
+	}
+}
+
+func TestSetxkbmapListKeyboardLayoutsActiveMarking(t *testing.T) {
+	if _, err := os.Stat("/usr/share/X11/xkb/rules/evdev.xml"); err != nil {
+		if _, err2 := os.Stat("/usr/share/X11/xkb/rules/evdev.lst"); err2 != nil {
+			t.Skip("system XKB rules catalog not installed")
+		}
+	}
+	r := &fakeRunner{
+		runFn: func(name string, args ...string) (string, error) {
+			if name == "xkbcomp" {
+				return "", errors.New("xkbcomp unavailable")
+			}
+			if name == "setxkbmap" && len(args) == 1 && args[0] == "-query" {
+				return "rules: evdev\nmodel: pc105\nlayout: us,de\nvariant: intl,\n", nil
+			}
+			return "", errors.New("unexpected command")
+		},
+	}
+	kb, err := keyboard.SetxkbmapFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+	if err != nil {
+		t.Fatalf("New(): %v", err)
+	}
+	cat, ok := kb.(domain.KeyboardLayoutCatalog)
+	if !ok {
+		t.Fatal("setxkbmap backend does not implement domain.KeyboardLayoutCatalog")
+	}
+	layouts, err := cat.ListKeyboardLayouts()
+	if err != nil {
+		t.Fatalf("ListKeyboardLayouts(): %v", err)
+	}
+	var sawUS, sawUSIntl, sawDE bool
+	for _, l := range layouts {
+		if l.Name == "us" && l.Active {
+			sawUS = true
+			for _, v := range l.Variants {
+				if v.Name == "intl" && v.Active {
+					sawUSIntl = true
+				}
+			}
+		}
+		if l.Name == "de" && l.Active {
+			sawDE = true
+		}
+	}
+	if !sawUS || !sawUSIntl || !sawDE {
+		t.Fatalf("expected us (intl) and de active: sawUS=%v sawUSIntl=%v sawDE=%v", sawUS, sawUSIntl, sawDE)
+	}
+}

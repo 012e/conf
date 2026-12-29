@@ -411,7 +411,7 @@ func (m layoutModel) View() string {
 	var b strings.Builder
 
 	// Header row (line 0).
-	title := p.Header("display layout")
+	title := p.Header("display arrange")
 	_, _, maxX, maxY, ok := enabledBounds(m.screens)
 	meta := ""
 	if ok {

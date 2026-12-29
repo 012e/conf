@@ -50,7 +50,10 @@ type xinputBackend struct {
 	r execx.Runner
 }
 
-var _ domain.Pointer = (*xinputBackend)(nil)
+var (
+	_ domain.Pointer               = (*xinputBackend)(nil)
+	_ domain.PointerPropertyLister = (*xinputBackend)(nil)
+)
 
 // ParseXinputList parses `xinput list` output into InputDevice entries with stable names.
 func ParseXinputList(out string) []domain.InputDevice {
@@ -194,6 +197,31 @@ func (b *xinputBackend) resolve(deviceQuery, propName string) (domain.InputDevic
 		return dev, xinputProp{}, err
 	}
 	return dev, prop, nil
+}
+
+func (b *xinputBackend) ListProperties(deviceQuery string) (domain.InputDevice, []domain.PointerProperty, error) {
+	devs, err := b.ListDevices()
+	if err != nil {
+		return domain.InputDevice{}, nil, err
+	}
+	dev, err := MatchInputDevice(devs, deviceQuery)
+	if err != nil {
+		return domain.InputDevice{}, nil, err
+	}
+	out, err := b.r.Run(backendName, "list-props", dev.ID)
+	if err != nil {
+		return dev, nil, err
+	}
+	parsed := ParseXinputProps(out)
+	props := make([]domain.PointerProperty, 0, len(parsed))
+	for _, p := range parsed {
+		props = append(props, domain.PointerProperty{
+			ID:    p.ID,
+			Name:  p.Name,
+			Value: p.Value,
+		})
+	}
+	return dev, props, nil
 }
 
 func (b *xinputBackend) GetProperty(deviceQuery, propName string) (domain.InputDevice, string, string, error) {

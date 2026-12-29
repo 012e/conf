@@ -32,9 +32,10 @@ import (
 	clidefaultapps "conf/internal/cli/defaultapps"
 	clidefaultdirs "conf/internal/cli/defaultdirs"
 	clidisplay "conf/internal/cli/display"
-	cliinput "conf/internal/cli/input"
+	clikeyboard "conf/internal/cli/keyboard"
 	clinotify "conf/internal/cli/notify"
 	clipersonalization "conf/internal/cli/personalization"
+	clipointer "conf/internal/cli/pointer"
 	clipower "conf/internal/cli/power"
 	clisession "conf/internal/cli/session"
 	"conf/internal/config"
@@ -295,10 +296,6 @@ func deriveDomainFromCommandPath(commandPath string) string {
 	switch {
 	case strings.HasPrefix(commandPath, "display brightness"):
 		return domain.DomainBacklight
-	case strings.HasPrefix(commandPath, "input pointer"):
-		return domain.DomainPointer
-	case strings.HasPrefix(commandPath, "input keyboard"):
-		return domain.DomainKeyboard
 	case strings.HasPrefix(commandPath, "power battery"):
 		return domain.DomainBattery
 	case strings.HasPrefix(commandPath, "personalization background"):
@@ -391,7 +388,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, pointer, keyboard, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -438,7 +435,8 @@ func (a *App) NewRootCmd() *cobra.Command {
 		cliaudio.New(a.Env),
 		clidisplay.New(a.Env),
 		clisession.New(a.Env),
-		cliinput.New(a.Env),
+		clipointer.New(a.Env),
+		clikeyboard.New(a.Env),
 		clipower.New(a.Env),
 		clibluetooth.New(a.Env),
 		clinotify.New(a.Env),

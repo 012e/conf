@@ -181,9 +181,9 @@ func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
 	}
 
 	cmd := New(env)
-	cmd.SetArgs([]string{"layout"})
+	cmd.SetArgs([]string{"arrange"})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("layout non-tty error: %v", err)
+		t.Fatalf("arrange non-tty error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "eDP-1 *") {
 		t.Fatalf("expected static layout output, got %q", stdout.String())
@@ -192,9 +192,9 @@ func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
 	stdout.Reset()
 	env.JSONOutput = true
 	cmd = New(env)
-	cmd.SetArgs([]string{"layout"})
+	cmd.SetArgs([]string{"arrange"})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("layout json error: %v", err)
+		t.Fatalf("arrange json error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), `"name": "DP-1"`) {
 		t.Fatalf("expected JSON screens, got %q", stdout.String())
@@ -204,9 +204,9 @@ func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
 	stdout.Reset()
 	env.JSONOutput = false
 	cmd = New(env)
-	cmd.SetArgs([]string{"layout", "--no-tui"})
+	cmd.SetArgs([]string{"arrange", "--no-tui"})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("layout --no-tui error: %v", err)
+		t.Fatalf("arrange --no-tui error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "eDP-1 *") {
 		t.Fatalf("expected static layout with --no-tui, got %q", stdout.String())
@@ -217,9 +217,9 @@ func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
 	stdout.Reset()
 	env.JSONOutput = true
 	cmd = New(env)
-	cmd.SetArgs([]string{"layout"})
+	cmd.SetArgs([]string{"arrange"})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("layout empty json error: %v", err)
+		t.Fatalf("arrange empty json error: %v", err)
 	}
 	if got := strings.TrimSpace(stdout.String()); got != "[]" {
 		t.Fatalf("expected empty JSON array [], got %q", got)

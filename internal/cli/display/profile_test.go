@@ -193,3 +193,16 @@ func TestProfileApplyDryRunZeroActions(t *testing.T) {
 		t.Fatalf("stdout = %q, want %q", got, "no display changes needed")
 	}
 }
+
+func TestProfileRemoveAlias(t *testing.T) {
+	fd := &fakeDisplay{}
+	env, stdout, _ := newTestEnv(fd)
+	cmd := New(env)
+	cmd.SetArgs([]string{"profile", "rm", "desk"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("profile rm error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "removed display profile: desk" {
+		t.Fatalf("stdout = %q, want %q", got, "removed display profile: desk")
+	}
+}

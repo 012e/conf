@@ -85,11 +85,11 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "audio", "volume", "get"},
 		{"--json", "display", "monitor", "list"},
 		{"--json", "session", "screensaver", "get"},
-		{"--json", "input", "pointer", "list"},
-		{"--json", "input", "keyboard", "layout", "get"},
+		{"--json", "pointer", "list"},
+		{"--json", "keyboard", "layout", "get"},
 		{"--json", "power", "profile", "get"},
-		{"--json", "bluetooth", "power", "get"},
-		{"--json", "notify", "pause", "get"},
+		{"--json", "bluetooth", "get"},
+		{"--json", "notify", "get"},
 		{"--json", "personalization", "background", "get"},
 	} {
 		r := runConf(t, args, env...)
@@ -121,8 +121,8 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "display", "brightness", "--backend", "nope", "get"},
 		{"--json", "power", "profile", "--backend", "nope", "get"},
 		{"--json", "power", "battery", "--backend", "nope", "get"},
-		{"--json", "bluetooth", "--backend", "nope", "power", "get"},
-		{"--json", "default-apps", "--backend", "nope", "list"},
+		{"--json", "bluetooth", "--backend", "nope", "get"},
+		{"--json", "default-apps", "--backend", "nope", "role", "list"},
 		{"--json", "default-dirs", "--backend", "nope", "list"},
 		{"--json", "personalization", "background", "--backend", "nope", "get"},
 		{"--json", "personalization", "cursor", "--backend", "nope", "get"},
@@ -140,14 +140,14 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appsDir, "org.pwmt.zathura.desktop"), []byte(desktopBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mustRunConf(t, []string{"--json", "default-apps", "set", "pdf", "zathura"}, env...)
+	mustRunConf(t, []string{"--json", "default-apps", "role", "set", "pdf", "zathura"}, env...)
 	gotApp := mustJSON[struct {
 		Default *domain.DesktopApp `json:"default"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "pdf"}, env...).Stdout)
 	if gotApp.Default == nil || gotApp.Default.ID != "org.pwmt.zathura.desktop" {
 		t.Fatalf("pure-Go default-apps failed under empty PATH: %+v", gotApp)
 	}
-	mustRunConf(t, []string{"--json", "default-apps", "unset", "pdf"}, env...)
+	mustRunConf(t, []string{"--json", "default-apps", "role", "unset", "pdf"}, env...)
 
 	dlDir := filepath.Join(home, "dl")
 	mustRunConf(t, []string{"--json", "default-dirs", "set", "download", dlDir, "--mkdir"}, env...)
@@ -231,17 +231,17 @@ func TestMissingDepsPartialBinaries(t *testing.T) {
 		env := append(append([]envOption(nil), base...), withEnv("PATH", partBin))
 
 		// Layout get succeeds via graceful fallback when xkbcomp is absent.
-		res := mustRunConf(t, []string{"--json", "input", "keyboard", "layout", "get"}, env...)
+		res := mustRunConf(t, []string{"--json", "keyboard", "layout", "get"}, env...)
 		kb := mustJSON[map[string]string](t, res.Stdout)
 		if kb["layout"] == "" {
 			t.Errorf("expected non-empty layout without xkbcomp, got %+v", kb)
 		}
 
 		// Repeat get/set require xset and must fail cleanly in JSON mode.
-		rGet := runConf(t, []string{"--json", "input", "keyboard", "repeat", "get"}, env...)
+		rGet := runConf(t, []string{"--json", "keyboard", "repeat", "get"}, env...)
 		assertCleanJSONError(t, rGet, 1, "xset")
 
-		rSet := runConf(t, []string{"--json", "input", "keyboard", "repeat", "set", "250", "35"}, env...)
+		rSet := runConf(t, []string{"--json", "keyboard", "repeat", "set", "250", "35"}, env...)
 		assertCleanJSONError(t, rSet, 1, "xset")
 	})
 }

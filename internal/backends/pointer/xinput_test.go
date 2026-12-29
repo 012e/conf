@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"conf/internal/backends/pointer"
+	"conf/internal/domain"
 )
 
 type fakeRunner struct {
@@ -203,5 +204,54 @@ func TestXinputSetPropertyRejectsEmptyAndToggle(t *testing.T) {
 				t.Fatalf("SetProperty(%q) should fail before invoking xinput", tc.val)
 			}
 		})
+	}
+}
+
+func TestXinputListProperties(t *testing.T) {
+	listOut := `⎜   ↳ ELAN Touchpad          	id=9	[slave  pointer  (2)]`
+	propsOut := `Device 'ELAN Touchpad':
+	Device Enabled (181):	1
+	libinput Tapping Enabled (342):	0
+`
+	r := &fakeRunner{
+		bins: map[string]bool{"xinput": true},
+		runFn: func(name string, args ...string) (string, error) {
+			if name == "xinput" && len(args) == 1 && args[0] == "list" {
+				return listOut, nil
+			}
+			if name == "xinput" && len(args) == 2 && args[0] == "list-props" && args[1] == "9" {
+				return propsOut, nil
+			}
+			return "", errors.New("unexpected command")
+		},
+	}
+	b, err := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+	if err != nil {
+		t.Fatalf("New(): %v", err)
+	}
+	lister, ok := b.(domain.PointerPropertyLister)
+	if !ok {
+		t.Fatal("xinput backend does not implement domain.PointerPropertyLister")
+	}
+
+	dev, props, err := lister.ListProperties("touchpad")
+	if err != nil {
+		t.Fatalf("ListProperties(): %v", err)
+	}
+	if dev.ID != "9" || dev.Name != "ELAN Touchpad" {
+		t.Fatalf("unexpected device: %+v", dev)
+	}
+	if len(props) != 2 {
+		t.Fatalf("expected 2 props, got %d: %+v", len(props), props)
+	}
+	if props[0] != (domain.PointerProperty{ID: "181", Name: "Device Enabled", Value: "1"}) {
+		t.Fatalf("unexpected props[0]: %+v", props[0])
+	}
+	if props[1] != (domain.PointerProperty{ID: "342", Name: "libinput Tapping Enabled", Value: "0"}) {
+		t.Fatalf("unexpected props[1]: %+v", props[1])
+	}
+
+	if _, _, err := lister.ListProperties("missing-device"); err == nil {
+		t.Fatal("expected error for unknown device")
 	}
 }

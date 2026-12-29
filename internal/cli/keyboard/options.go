@@ -1,8 +1,9 @@
-package input
+package keyboard
 
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"conf/internal/cli"
@@ -13,6 +14,111 @@ type optionReplacement struct {
 	Old      string
 	New      string
 	Category string
+}
+
+func filterKeyboardLayouts(layouts []domain.KeyboardLayout, layoutFilter, query string) []domain.KeyboardLayout {
+	lf := strings.ToLower(strings.TrimSpace(layoutFilter))
+	q := strings.ToLower(strings.TrimSpace(query))
+
+	var out []domain.KeyboardLayout
+	for _, l := range layouts {
+		if lf != "" {
+			if strings.ToLower(l.Name) != lf {
+				continue
+			}
+			if q == "" {
+				out = append(out, l)
+				continue
+			}
+			var matched []domain.KeyboardVariant
+			for _, v := range l.Variants {
+				if strings.Contains(strings.ToLower(v.Name+" "+v.Description), q) {
+					matched = append(matched, v)
+				}
+			}
+			if len(matched) > 0 || strings.Contains(strings.ToLower(l.Name+" "+l.Description), q) {
+				cp := l
+				cp.Variants = matched
+				out = append(out, cp)
+			}
+			continue
+		}
+
+		if q == "" {
+			out = append(out, l)
+			continue
+		}
+		if strings.Contains(strings.ToLower(l.Name+" "+l.Description), q) {
+			out = append(out, l)
+			continue
+		}
+		var matched []domain.KeyboardVariant
+		for _, v := range l.Variants {
+			if strings.Contains(strings.ToLower(v.Name+" "+v.Description), q) {
+				matched = append(matched, v)
+			}
+		}
+		if len(matched) > 0 {
+			cp := l
+			cp.Variants = matched
+			out = append(out, cp)
+		}
+	}
+	return out
+}
+
+func printKeyboardLayoutsTable(env *cli.Env, layouts []domain.KeyboardLayout, showVariants bool) error {
+	if len(layouts) == 0 {
+		_, err := fmt.Fprintln(env.Stdout, "no matching keyboard layouts")
+		return err
+	}
+	p := env.Palette(env.Stdout)
+	if showVariants {
+		rows := make([][]string, 0, len(layouts))
+		for _, l := range layouts {
+			status := "-"
+			if l.Active {
+				status = p.OK("active")
+			}
+			desc := l.Description
+			if desc == "" {
+				desc = "-"
+			}
+			rows = append(rows, []string{status, l.Name, "-", desc})
+			for _, v := range l.Variants {
+				vStatus := "-"
+				if v.Active {
+					vStatus = p.OK("active")
+				}
+				vDesc := v.Description
+				if vDesc == "" {
+					vDesc = "-"
+				}
+				rows = append(rows, []string{vStatus, l.Name, v.Name, vDesc})
+			}
+		}
+		_, err := fmt.Fprintln(env.Stdout, p.Table([]string{"STATUS", "LAYOUT", "VARIANT", "DESCRIPTION"}, rows, cli.TableOpts(env.Stdout)...))
+		return err
+	}
+
+	rows := make([][]string, 0, len(layouts))
+	for _, l := range layouts {
+		status := "-"
+		if l.Active {
+			status = p.OK("active")
+		}
+		desc := l.Description
+		if desc == "" {
+			desc = "-"
+		}
+		variants := "-"
+		if len(l.Variants) > 0 {
+			variants = strconv.Itoa(len(l.Variants))
+		}
+		rows = append(rows, []string{status, l.Name, desc, variants})
+	}
+	_, err := fmt.Fprintln(env.Stdout, p.Table([]string{"STATUS", "LAYOUT", "DESCRIPTION", "VARIANTS"}, rows, cli.TableOpts(env.Stdout)...))
+	return err
 }
 
 func splitKeyboardOptions(args []string) []string {
@@ -129,7 +235,7 @@ func unknownOptionError(name string, catalog []domain.KeyboardOption) error {
 	if len(suggestions) > 0 {
 		return fmt.Errorf("unknown keyboard option %q (did you mean: %s?) — use --force to bypass", name, strings.Join(suggestions, ", "))
 	}
-	return fmt.Errorf("unknown keyboard option %q — run 'conf input keyboard options list' to browse, or use --force to bypass", name)
+	return fmt.Errorf("unknown keyboard option %q — run 'conf keyboard option available' to browse, or use --force to bypass", name)
 }
 
 func validateKeyboardOptions(requested []string, byName map[string]domain.KeyboardOption, catalog []domain.KeyboardOption, force bool) error {
