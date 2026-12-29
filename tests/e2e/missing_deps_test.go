@@ -39,8 +39,6 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		"xrandr":           true,
 		"logind":           true,
 		"xset":             true,
-		"xinput":           true,
-		"setxkbmap":        true,
 		"powerprofilesctl": true,
 		"upower":           true,
 		"bluetoothctl":     true,
@@ -85,8 +83,6 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "audio", "volume", "get"},
 		{"--json", "display", "monitor", "list"},
 		{"--json", "session", "screensaver", "get"},
-		{"--json", "pointer", "list"},
-		{"--json", "keyboard", "layout", "get"},
 		{"--json", "power", "profile", "get"},
 		{"--json", "bluetooth", "get"},
 		{"--json", "notify", "get"},
@@ -215,6 +211,7 @@ func TestMissingDepsPartialBinaries(t *testing.T) {
 
 	// 2. Keyboard partial deps: setxkbmap present, xset & xkbcomp missing.
 	t.Run("keyboard partial", func(t *testing.T) {
+		t.Skip("keyboard support is temporarily disabled")
 		requireEnv(t, "DISPLAY")
 		setxkbmapPath, err := exec.LookPath("setxkbmap")
 		if err != nil {

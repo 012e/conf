@@ -2,6 +2,7 @@ package pointer_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -32,7 +33,7 @@ func envMap(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
-func TestParseAndMatchXinput(t *testing.T) {
+func TestParseListFiltersKeyboardsAndMatchesDevices(t *testing.T) {
 	sample := `⎡ Virtual core pointer                    	id=2	[master pointer  (3)]
 ⎜   ↳ Virtual core XTEST pointer              	id=4	[slave  pointer  (2)]
 ⎜   ↳ ELAN06FA:00 04F3:31BE Touchpad          	id=9	[slave  pointer  (2)]
@@ -42,15 +43,42 @@ func TestParseAndMatchXinput(t *testing.T) {
 `
 	devs := pointer.ParseXinputList(sample)
 	if len(devs) != 6 {
-		t.Fatalf("expected 6 devices, got %d: %+v", len(devs), devs)
+		t.Fatalf("expected 6 raw devices, got %d: %+v", len(devs), devs)
 	}
-	tp, err := pointer.MatchInputDevice(devs, "ELAN06FA")
-	if err != nil || tp.ID != "9" {
-		t.Fatalf("expected touchpad id=9 (not hardcoded 13), got %+v err=%v", tp, err)
+	tp, err := pointer.MatchPointerDevice(devs, "ELAN06FA")
+	if err != nil || tp.ID != "9" || tp.Kind != "touchpad" {
+		t.Fatalf("expected touchpad id=9 kind=touchpad, got %+v err=%v", tp, err)
 	}
-	floating, err := pointer.MatchInputDevice(devs, "Disabled Touchpad")
+	floating, err := pointer.MatchPointerDevice(devs, "Disabled Touchpad")
 	if err != nil || floating.ID != "14" || floating.Role != "slave" || floating.Kind != "floating" {
 		t.Fatalf("expected floating slave id=14, got %+v err=%v", floating, err)
+	}
+
+	r := &fakeRunner{
+		bins: map[string]bool{"xinput": true},
+		runFn: func(name string, args ...string) (string, error) {
+			if name == "xinput" && len(args) == 1 && args[0] == "list" {
+				return sample, nil
+			}
+			return "", errors.New("unexpected command")
+		},
+	}
+	b, err := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+	if err != nil {
+		t.Fatalf("New(): %v", err)
+	}
+	lister := b.(domain.PointerDeviceLister)
+	listed, err := lister.ListDevices()
+	if err != nil {
+		t.Fatalf("ListDevices(): %v", err)
+	}
+	if len(listed) != 4 {
+		t.Fatalf("expected 4 non-keyboard devices, got %d: %+v", len(listed), listed)
+	}
+	for _, d := range listed {
+		if d.Kind == "keyboard" {
+			t.Errorf("ListDevices should filter out keyboard entry %+v", d)
+		}
 	}
 }
 
@@ -105,114 +133,241 @@ func TestXinputFactoryWithEnvProbe(t *testing.T) {
 	}
 }
 
-func TestXinputSetPropertyNormalizesSwitchModeOnly(t *testing.T) {
-	listOut := `⎜   ↳ ELAN Touchpad          	id=9	[slave  pointer  (2)]`
-	propsOut := `Device 'ELAN Touchpad':
-	libinput Tapping Enabled (342):	0
+func TestXinputDefaultDeviceResolution(t *testing.T) {
+	singleList := `⎡ Virtual core pointer	id=2	[master pointer (3)]
+⎜   ↳ Virtual core XTEST pointer	id=4	[slave pointer (2)]
+⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]
+`
+	multiList := `⎡ Virtual core pointer	id=2	[master pointer (3)]
+⎜   ↳ Virtual core XTEST pointer	id=4	[slave pointer (2)]
+⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]
+⎜   ↳ Logitech Mouse	id=10	[slave pointer (2)]
+`
+	propsOut := `Device 'dev':
+	Device Enabled (181):	1
 	libinput Accel Speed (350):	0.000000
 `
-	cases := []struct {
-		prop    string
-		in      string
-		wantVal string
-	}{
-		{"tapping", "on", "1"},
-		{"tapping", "enable", "1"},
-		{"tapping", "true", "1"},
-		{"tapping", "off", "0"},
-		{"tapping", "disabled", "0"},
-		{"tapping", "false", "0"},
-		{"accel speed", "0.5", "0.5"},
-		{"accel speed", "-0.2", "-0.2"},
-		{"accel speed", "custom", "custom"},
-		{"accel speed", "on", "on"},
-		{"accel speed", "off", "off"},
-		{"accel speed", "enable", "enable"},
-		{"accel speed", "disable", "disable"},
-		{"accel speed", "true", "true"},
-		{"accel speed", "false", "false"},
+
+	// Single slave pointer resolves for both pointer and touchpad settings.
+	r := &fakeRunner{
+		bins: map[string]bool{"xinput": true},
+		runFn: func(name string, args ...string) (string, error) {
+			if args[0] == "list" {
+				return singleList, nil
+			}
+			return propsOut, nil
+		},
+	}
+	b, _ := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+	st, err := b.GetPointerSpeed("")
+	if err != nil || st.Device.ID != "9" || st.Percent != 50 {
+		t.Fatalf("single pointer speed = (%+v, %v), want id=9 50%%", st, err)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.prop+"_"+tc.in, func(t *testing.T) {
-			var setArgs []string
-			r := &fakeRunner{
-				bins: map[string]bool{"xinput": true},
-				runFn: func(name string, args ...string) (string, error) {
-					if name == "xinput" && len(args) == 1 && args[0] == "list" {
-						return listOut, nil
-					}
-					if name == "xinput" && len(args) == 2 && args[0] == "list-props" {
-						return propsOut, nil
-					}
-					if name == "xinput" && len(args) == 4 && args[0] == "set-prop" {
-						setArgs = append([]string(nil), args...)
-						return "", nil
-					}
-					return "", errors.New("unexpected command")
-				},
+	// Multiple slave pointers: general pointer setting errors cleanly; touchpad setting auto-picks the single touchpad.
+	rMulti := &fakeRunner{
+		bins: map[string]bool{"xinput": true},
+		runFn: func(name string, args ...string) (string, error) {
+			if args[0] == "list" {
+				return multiList, nil
 			}
-			b, err := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
-			if err != nil {
-				t.Fatalf("New(): %v", err)
-			}
-			_, _, gotVal, err := b.SetProperty("touchpad", tc.prop, tc.in)
-			if err != nil {
-				t.Fatalf("SetProperty(%q, %q): %v", tc.prop, tc.in, err)
-			}
-			if gotVal != tc.wantVal || len(setArgs) != 4 || setArgs[3] != tc.wantVal {
-				t.Fatalf("SetProperty(%q, %q): gotVal=%q args=%v, want %q", tc.prop, tc.in, gotVal, setArgs, tc.wantVal)
-			}
-		})
+			return propsOut, nil
+		},
+	}
+	bMulti, _ := pointer.XinputFactoryWithEnv(rMulti, envMap(map[string]string{"DISPLAY": ":0"})).New()
+	if _, err := bMulti.GetPointerSpeed(""); err == nil || !strings.Contains(err.Error(), "multiple pointer devices") {
+		t.Fatalf("expected ambiguous pointer error, got %v", err)
+	}
+	tpSt, err := bMulti.GetPointerBool("", domain.PointerSettingTouchpad)
+	if err != nil || tpSt.Device.ID != "9" || !tpSt.Enabled {
+		t.Fatalf("touchpad auto-resolve = (%+v, %v), want id=9 enabled=true", tpSt, err)
 	}
 }
 
-func TestXinputSetPropertyRejectsEmptyAndToggle(t *testing.T) {
-	cases := []struct {
-		name    string
-		val     string
-		wantErr string
-	}{
-		{name: "empty", val: "", wantErr: "property value must not be empty"},
-		{name: "whitespace", val: "   ", wantErr: "property value must not be empty"},
-		{name: "toggle", val: "toggle", wantErr: `use toggle subcommand instead of passing "toggle" to set`},
-		{name: "toggle_case", val: " Toggle ", wantErr: `use toggle subcommand instead of passing "toggle" to set`},
+func TestXinputPointerSpeedGetSetAdjust(t *testing.T) {
+	listOut := `⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]`
+	accelVal := "0.000000"
+	var lastArgs []string
+	r := &fakeRunner{
+		bins: map[string]bool{"xinput": true},
+		runFn: func(name string, args ...string) (string, error) {
+			if args[0] == "list" {
+				return listOut, nil
+			}
+			if args[0] == "list-props" {
+				return "Device 'ELAN Touchpad':\n\tlibinput Accel Speed (350):\t" + accelVal + "\n", nil
+			}
+			if args[0] == "set-prop" {
+				lastArgs = append([]string(nil), args...)
+				accelVal = args[3]
+				return "", nil
+			}
+			return "", errors.New("unexpected command")
+		},
+	}
+	b, _ := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+
+	st, err := b.GetPointerSpeed("")
+	if err != nil || st.Percent != 50 || st.Backend != "xinput" {
+		t.Fatalf("GetPointerSpeed() = (%+v, %v), want 50%%", st, err)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			called := false
-			r := &fakeRunner{
-				bins: map[string]bool{"xinput": true},
-				runFn: func(name string, args ...string) (string, error) {
-					called = true
-					return "", errors.New("unexpected command")
-				},
-			}
-			b, err := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
-			if err != nil {
-				t.Fatalf("New(): %v", err)
-			}
-			_, _, _, err = b.SetProperty("touchpad", "tapping", tc.val)
-			if err == nil {
-				t.Fatalf("SetProperty(%q) expected error %q, got nil", tc.val, tc.wantErr)
-			}
-			if err.Error() != tc.wantErr {
-				t.Fatalf("SetProperty(%q) error = %q, want %q", tc.val, err.Error(), tc.wantErr)
-			}
-			if called {
-				t.Fatalf("SetProperty(%q) should fail before invoking xinput", tc.val)
-			}
-		})
+	st, err = b.SetPointerSpeed("", 75)
+	if err != nil || st.Percent != 75 {
+		t.Fatalf("SetPointerSpeed(75) = (%+v, %v)", st, err)
+	}
+	if !reflect.DeepEqual(lastArgs, []string{"set-prop", "9", "libinput Accel Speed", "0.50"}) {
+		t.Fatalf("set-prop args = %v", lastArgs)
+	}
+
+	// Adjust clamps to 100.
+	st, err = b.AdjustPointerSpeed("", 40)
+	if err != nil || st.Percent != 100 {
+		t.Fatalf("AdjustPointerSpeed(+40) = (%+v, %v), want 100%%", st, err)
+	}
+	if !reflect.DeepEqual(lastArgs, []string{"set-prop", "9", "libinput Accel Speed", "1.00"}) {
+		t.Fatalf("set-prop args = %v", lastArgs)
+	}
+
+	// Adjust clamps to 0.
+	st, err = b.AdjustPointerSpeed("", -150)
+	if err != nil || st.Percent != 0 {
+		t.Fatalf("AdjustPointerSpeed(-150) = (%+v, %v), want 0%%", st, err)
+	}
+	if !reflect.DeepEqual(lastArgs, []string{"set-prop", "9", "libinput Accel Speed", "-1.00"}) {
+		t.Fatalf("set-prop args = %v", lastArgs)
 	}
 }
 
-func TestXinputListProperties(t *testing.T) {
+func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
+	listOut := `⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]`
+
+	t.Run("accel_2_tuple_and_3_tuple", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			initial string
+			wantOn  []string
+			wantOff []string
+		}{
+			{
+				name:    "2_tuple",
+				initial: "0, 1",
+				wantOn:  []string{"set-prop", "9", "libinput Accel Profile Enabled", "1", "0"},
+				wantOff: []string{"set-prop", "9", "libinput Accel Profile Enabled", "0", "1"},
+			},
+			{
+				name:    "3_tuple",
+				initial: "1, 0, 0",
+				wantOn:  []string{"set-prop", "9", "libinput Accel Profile Enabled", "1", "0", "0"},
+				wantOff: []string{"set-prop", "9", "libinput Accel Profile Enabled", "0", "1", "0"},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cur := tc.initial
+				var lastArgs []string
+				r := &fakeRunner{
+					bins: map[string]bool{"xinput": true},
+					runFn: func(name string, args ...string) (string, error) {
+						if args[0] == "list" {
+							return listOut, nil
+						}
+						if args[0] == "list-props" {
+							return "Device 'ELAN Touchpad':\n\tlibinput Accel Profile Enabled (351):\t" + cur + "\n", nil
+						}
+						if args[0] == "set-prop" {
+							lastArgs = append([]string(nil), args...)
+							cur = strings.Join(args[3:], ", ")
+							return "", nil
+						}
+						return "", errors.New("unexpected command")
+					},
+				}
+				b, _ := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+				onSt, err := b.SetPointerBool("", domain.PointerSettingAccel, domain.SwitchOn)
+				if err != nil || !onSt.Enabled {
+					t.Fatalf("accel on = (%+v, %v)", onSt, err)
+				}
+				if !reflect.DeepEqual(lastArgs, tc.wantOn) {
+					t.Fatalf("on args = %v, want %v", lastArgs, tc.wantOn)
+				}
+				offSt, err := b.SetPointerBool("", domain.PointerSettingAccel, domain.SwitchToggle)
+				if err != nil || offSt.Enabled {
+					t.Fatalf("accel toggle = (%+v, %v)", offSt, err)
+				}
+				if !reflect.DeepEqual(lastArgs, tc.wantOff) {
+					t.Fatalf("off args = %v, want %v", lastArgs, tc.wantOff)
+				}
+			})
+		}
+	})
+
+	t.Run("standard_bool_settings", func(t *testing.T) {
+		state := map[string]string{
+			"Device Enabled":                     "1",
+			"libinput Tapping Enabled":           "0",
+			"libinput Natural Scrolling Enabled": "0",
+			"libinput Left Handed Enabled":       "0",
+		}
+		renderProps := func() string {
+			var sb strings.Builder
+			sb.WriteString("Device 'ELAN Touchpad':\n")
+			id := 100
+			for k, v := range state {
+				sb.WriteString("\t" + k + " (")
+				sb.WriteString(strings.Repeat("1", 0))
+				sb.WriteString(string(rune('0' + id%10)))
+				sb.WriteString("):\t" + v + "\n")
+				id++
+			}
+			return sb.String()
+		}
+		r := &fakeRunner{
+			bins: map[string]bool{"xinput": true},
+			runFn: func(name string, args ...string) (string, error) {
+				if args[0] == "list" {
+					return listOut, nil
+				}
+				if args[0] == "list-props" {
+					return renderProps(), nil
+				}
+				if args[0] == "set-prop" {
+					state[args[2]] = args[3]
+					return "", nil
+				}
+				return "", errors.New("unexpected command")
+			},
+		}
+		b, _ := pointer.XinputFactoryWithEnv(r, envMap(map[string]string{"DISPLAY": ":0"})).New()
+		for _, setting := range []domain.PointerSetting{
+			domain.PointerSettingTouchpad,
+			domain.PointerSettingTap,
+			domain.PointerSettingNaturalScroll,
+			domain.PointerSettingLeftHanded,
+		} {
+			st, err := b.SetPointerBool("", setting, domain.SwitchOn)
+			if err != nil || !st.Enabled || st.Setting != setting {
+				t.Fatalf("SetPointerBool(%s, on) = (%+v, %v)", setting, st, err)
+			}
+			got, err := b.GetPointerBool("", setting)
+			if err != nil || !got.Enabled {
+				t.Fatalf("GetPointerBool(%s) = (%+v, %v)", setting, got, err)
+			}
+			tog, err := b.SetPointerBool("", setting, domain.SwitchToggle)
+			if err != nil || tog.Enabled {
+				t.Fatalf("SetPointerBool(%s, toggle) = (%+v, %v)", setting, tog, err)
+			}
+		}
+	})
+}
+
+func TestXinputOptionsInterface(t *testing.T) {
 	listOut := `⎜   ↳ ELAN Touchpad          	id=9	[slave  pointer  (2)]`
 	propsOut := `Device 'ELAN Touchpad':
 	Device Enabled (181):	1
 	libinput Tapping Enabled (342):	0
+	libinput Accel Speed (350):	0.000000
 `
+	var setArgs []string
 	r := &fakeRunner{
 		bins: map[string]bool{"xinput": true},
 		runFn: func(name string, args ...string) (string, error) {
@@ -222,6 +377,10 @@ func TestXinputListProperties(t *testing.T) {
 			if name == "xinput" && len(args) == 2 && args[0] == "list-props" && args[1] == "9" {
 				return propsOut, nil
 			}
+			if name == "xinput" && len(args) == 4 && args[0] == "set-prop" {
+				setArgs = append([]string(nil), args...)
+				return "", nil
+			}
 			return "", errors.New("unexpected command")
 		},
 	}
@@ -229,29 +388,50 @@ func TestXinputListProperties(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New(): %v", err)
 	}
-	lister, ok := b.(domain.PointerPropertyLister)
+	opts, ok := b.(domain.PointerOptions)
 	if !ok {
-		t.Fatal("xinput backend does not implement domain.PointerPropertyLister")
+		t.Fatal("xinput backend does not implement domain.PointerOptions")
 	}
 
-	dev, props, err := lister.ListProperties("touchpad")
-	if err != nil {
-		t.Fatalf("ListProperties(): %v", err)
-	}
-	if dev.ID != "9" || dev.Name != "ELAN Touchpad" {
-		t.Fatalf("unexpected device: %+v", dev)
-	}
-	if len(props) != 2 {
-		t.Fatalf("expected 2 props, got %d: %+v", len(props), props)
-	}
-	if props[0] != (domain.PointerProperty{ID: "181", Name: "Device Enabled", Value: "1"}) {
-		t.Fatalf("unexpected props[0]: %+v", props[0])
-	}
-	if props[1] != (domain.PointerProperty{ID: "342", Name: "libinput Tapping Enabled", Value: "0"}) {
-		t.Fatalf("unexpected props[1]: %+v", props[1])
+	dev, props, err := opts.ListOptions("touchpad")
+	if err != nil || dev.ID != "9" || len(props) != 3 {
+		t.Fatalf("ListOptions() = (%+v, %+v, %v)", dev, props, err)
 	}
 
-	if _, _, err := lister.ListProperties("missing-device"); err == nil {
+	_, got, err := opts.GetOption("touchpad", "Device Enabled")
+	if err != nil || got.Name != "Device Enabled" || got.Value != "1" {
+		t.Fatalf("GetOption() = (%+v, %v)", got, err)
+	}
+
+	// Switch-mode normalization on 0/1 option.
+	_, setOpt, err := opts.SetOption("touchpad", "tapping", "on")
+	if err != nil || setOpt.Value != "1" || !reflect.DeepEqual(setArgs, []string{"set-prop", "9", "libinput Tapping Enabled", "1"}) {
+		t.Fatalf("SetOption(tapping, on) = (%+v, %v, %v)", setOpt, err, setArgs)
+	}
+
+	// No switch-mode normalization on non-boolean option.
+	_, setOpt, err = opts.SetOption("touchpad", "accel speed", "on")
+	if err != nil || setOpt.Value != "on" {
+		t.Fatalf("SetOption(accel speed, on) = (%+v, %v)", setOpt, err)
+	}
+
+	// Reject empty and "toggle".
+	for _, bad := range []string{"", "   ", "toggle", " Toggle "} {
+		if _, _, err := opts.SetOption("touchpad", "tapping", bad); err == nil {
+			t.Fatalf("expected error for SetOption(%q)", bad)
+		}
+	}
+
+	// Toggle flips 0 -> 1 and rejects non-boolean.
+	_, togOpt, err := opts.ToggleOption("touchpad", "tapping")
+	if err != nil || togOpt.Value != "1" {
+		t.Fatalf("ToggleOption(tapping) = (%+v, %v)", togOpt, err)
+	}
+	if _, _, err := opts.ToggleOption("touchpad", "accel speed"); err == nil {
+		t.Fatal("expected error toggling non-boolean option")
+	}
+
+	if _, _, err := opts.ListOptions("missing-device"); err == nil {
 		t.Fatal("expected error for unknown device")
 	}
 }

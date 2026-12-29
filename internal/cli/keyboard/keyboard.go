@@ -2,7 +2,6 @@ package keyboard
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -15,9 +14,8 @@ import (
 func New(env *cli.Env) *cobra.Command {
 	var override string
 
-	detect := func() (domain.Keyboard, error) {
-		b, _, err := env.Keyboard.Detect(env.OverrideFor(domain.DomainKeyboard, override))
-		return b, err
+	detect := func() (domain.Keyboard, string, error) {
+		return env.Keyboard.Detect(env.OverrideFor(domain.DomainKeyboard, override))
 	}
 
 	loadCatalog := func(b domain.Keyboard) ([]domain.KeyboardOption, map[string]domain.KeyboardOption) {
@@ -40,7 +38,7 @@ func New(env *cli.Env) *cobra.Command {
 		return cat.ListKeyboardLayouts()
 	}
 
-	printKB := func(st domain.KeyboardState) error {
+	printLayout := func(st domain.KeyboardLayoutState) error {
 		if env.JSONOutput {
 			return env.EmitJSON(st)
 		}
@@ -52,38 +50,49 @@ func New(env *cli.Env) *cobra.Command {
 				return err
 			}
 		}
-		if st.Options != "" {
-			if _, err := fmt.Fprintf(env.Stdout, " options=%s", st.Options); err != nil {
-				return err
-			}
-		}
 		_, err := fmt.Fprintln(env.Stdout)
 		return err
 	}
 
-	printActiveOptions := func(st domain.KeyboardState, byName map[string]domain.KeyboardOption) error {
-		if env.JSONOutput {
-			return env.EmitJSON(st)
+	detectOptions := func() (domain.Keyboard, domain.KeyboardOptions, string, error) {
+		b, name, err := detect()
+		if err != nil {
+			return nil, nil, "", err
 		}
-		active := splitKeyboardOptions([]string{st.Options})
-		return printKeyboardOptionsTable(env, enrichKeyboardOptions(active, byName), false)
+		opts, ok := b.(domain.KeyboardOptions)
+		if !ok {
+			return nil, nil, "", fmt.Errorf("keyboard backend %q does not support low-level options", name)
+		}
+		return b, opts, name, nil
+	}
+
+	printActiveOptions := func(backendName string, active []string, byName map[string]domain.KeyboardOption) error {
+		items := enrichKeyboardOptions(active, byName)
+		if env.JSONOutput {
+			return env.EmitJSON(domain.KeyboardOptionsState{
+				Backend: backendName,
+				Options: cli.NonNilSlice(active),
+				Items:   cli.NonNilSlice(items),
+			})
+		}
+		return printKeyboardOptionsTable(env, items, false)
 	}
 
 	completeOptions := func(onlyActive, excludeActive bool) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 		return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-			b, err := detect()
+			b, optBackend, _, err := detectOptions()
 			if err != nil {
 				return nil, cobra.ShellCompDirectiveNoFileComp
 			}
 			catalog, byName := loadCatalog(b)
-			st, err := b.GetKeyboard()
+			active, err := optBackend.GetKeyboardOptions()
 			if err != nil {
 				return nil, cobra.ShellCompDirectiveNoFileComp
 			}
 			prefix := strings.ToLower(toComplete)
 			var comps []string
 			if onlyActive {
-				for _, opt := range enrichKeyboardOptions(splitKeyboardOptions([]string{st.Options}), byName) {
+				for _, opt := range enrichKeyboardOptions(active, byName) {
 					if prefix != "" && !strings.HasPrefix(strings.ToLower(opt.Name), prefix) {
 						continue
 					}
@@ -119,7 +128,7 @@ func New(env *cli.Env) *cobra.Command {
 	}
 
 	completeLayoutNames := func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		b, err := detect()
+		b, _, err := detect()
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -149,7 +158,7 @@ func New(env *cli.Env) *cobra.Command {
 		if len(args) > 1 {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		b, err := detect()
+		b, _, err := detect()
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -179,6 +188,7 @@ func New(env *cli.Env) *cobra.Command {
 		return comps, cobra.ShellCompDirectiveNoFileComp
 	}
 
+	// --- layout ---
 	var listLayoutFilter string
 	var listVariants bool
 	layoutListCmd := &cobra.Command{
@@ -186,7 +196,7 @@ func New(env *cli.Env) *cobra.Command {
 		Short: "List available keyboard layouts and variants",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, err := detect()
+			b, _, err := detect()
 			if err != nil {
 				return err
 			}
@@ -220,27 +230,15 @@ func New(env *cli.Env) *cobra.Command {
 			Short: "Get active keyboard layout and variant",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
-				b, err := detect()
+				b, _, err := detect()
 				if err != nil {
 					return err
 				}
-				st, err := b.GetKeyboard()
+				st, err := b.GetLayout()
 				if err != nil {
 					return err
 				}
-				if env.JSONOutput {
-					return env.EmitJSON(map[string]string{"layout": st.Layout, "variant": st.Variant})
-				}
-				if _, err := fmt.Fprintf(env.Stdout, "layout=%s", st.Layout); err != nil {
-					return err
-				}
-				if st.Variant != "" {
-					if _, err := fmt.Fprintf(env.Stdout, " variant=%s", st.Variant); err != nil {
-						return err
-					}
-				}
-				_, err = fmt.Fprintln(env.Stdout)
-				return err
+				return printLayout(st)
 			},
 		},
 		cli.MarkMutating(&cobra.Command{
@@ -249,7 +247,7 @@ func New(env *cli.Env) *cobra.Command {
 			Args:              cobra.RangeArgs(1, 2),
 			ValidArgsFunction: completeLayoutSet,
 			RunE: func(_ *cobra.Command, args []string) error {
-				b, err := detect()
+				b, _, err := detect()
 				if err != nil {
 					return err
 				}
@@ -257,15 +255,253 @@ func New(env *cli.Env) *cobra.Command {
 				if len(args) == 2 {
 					variant = args[1]
 				}
-				st, err := b.SetKeyboardLayout(args[0], variant)
+				st, err := b.SetLayout(args[0], variant)
 				if err != nil {
 					return err
 				}
-				return printKB(st)
+				return printLayout(st)
 			},
 		}),
 	)
 
+	// --- repeat ---
+	printRepeat := func(st domain.KeyboardRepeatState) error {
+		if env.JSONOutput {
+			return env.EmitJSON(st)
+		}
+		if st.Enabled {
+			_, err := fmt.Fprintf(env.Stdout, "delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
+			return err
+		}
+		_, err := fmt.Fprintf(env.Stdout, "enabled=off delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
+		return err
+	}
+
+	detectRepeat := func() (domain.KeyboardRepeat, error) {
+		b, name, err := detect()
+		if err != nil {
+			return nil, err
+		}
+		rep, ok := b.(domain.KeyboardRepeat)
+		if !ok {
+			return nil, fmt.Errorf("keyboard repeat rate is unavailable with backend %q", name)
+		}
+		return rep, nil
+	}
+
+	repeatCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
+		Use:     "repeat",
+		Short:   "Check, toggle, or set keyboard auto-repeat delay and rate",
+		GetDesc: "Get current keyboard auto-repeat state, delay, and rate",
+		OnDesc:  "Enable keyboard auto-repeat",
+		OffDesc: "Disable keyboard auto-repeat",
+		TogDesc: "Toggle keyboard auto-repeat",
+		Get: func() error {
+			rep, err := detectRepeat()
+			if err != nil {
+				return err
+			}
+			st, err := rep.GetKeyboardRepeat()
+			if err != nil {
+				return err
+			}
+			return printRepeat(st)
+		},
+		Set: func(mode string) error {
+			sw, err := domain.ParseSwitchMode(mode, "repeat")
+			if err != nil {
+				return err
+			}
+			rep, err := detectRepeat()
+			if err != nil {
+				return err
+			}
+			st, err := rep.SetKeyboardRepeatEnabled(sw)
+			if err != nil {
+				return err
+			}
+			return printRepeat(st)
+		},
+	})
+
+	var (
+		delayFlag string
+		rateFlag  string
+	)
+	repeatSetCmd := &cobra.Command{
+		Use:   "set [delay_ms] [rate_hz]",
+		Short: "Set keyboard auto-repeat delay (ms) and rate (Hz)",
+		Args:  cobra.MaximumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			delayChanged := cmd.Flags().Changed("delay")
+			rateChanged := cmd.Flags().Changed("rate")
+			anyFlag := delayChanged || rateChanged
+
+			if len(args) > 0 && anyFlag {
+				return fmt.Errorf("invalid argument: cannot combine positional delay/rate with --delay or --rate")
+			}
+			if len(args) == 0 && !anyFlag {
+				return fmt.Errorf("invalid argument: specify both delay and rate, or pass --delay and/or --rate")
+			}
+			if len(args) == 1 {
+				return fmt.Errorf("invalid argument: specify both <delay_ms> and <rate_hz> (or use --delay / --rate)")
+			}
+
+			var (
+				delay int
+				rate  int
+				err   error
+			)
+			if len(args) == 2 {
+				delay, err = domain.ParseRepeatDelayMs(args[0])
+				if err != nil {
+					return err
+				}
+				rate, err = domain.ParseRepeatRateHz(args[1])
+				if err != nil {
+					return err
+				}
+				rep, err := detectRepeat()
+				if err != nil {
+					return err
+				}
+				st, err := rep.SetKeyboardRepeat(delay, rate)
+				if err != nil {
+					return err
+				}
+				return printRepeat(st)
+			}
+
+			if delayChanged {
+				delay, err = domain.ParseRepeatDelayMs(delayFlag)
+				if err != nil {
+					return err
+				}
+			}
+			if rateChanged {
+				rate, err = domain.ParseRepeatRateHz(rateFlag)
+				if err != nil {
+					return err
+				}
+			}
+			rep, err := detectRepeat()
+			if err != nil {
+				return err
+			}
+			if !delayChanged || !rateChanged {
+				cur, err := rep.GetKeyboardRepeat()
+				if err != nil {
+					return err
+				}
+				if !delayChanged {
+					delay = cur.DelayMs
+				}
+				if !rateChanged {
+					rate = cur.RateHz
+				}
+			}
+			st, err := rep.SetKeyboardRepeat(delay, rate)
+			if err != nil {
+				return err
+			}
+			return printRepeat(st)
+		},
+	}
+	repeatSetCmd.Flags().StringVar(&delayFlag, "delay", "", "Initial auto-repeat delay in ms (e.g. 200 or 200ms)")
+	repeatSetCmd.Flags().StringVar(&rateFlag, "rate", "", "Auto-repeat rate in Hz (e.g. 30 or 30Hz)")
+	cli.MarkMutating(repeatSetCmd)
+	cli.AllowNegativeArgs(repeatSetCmd)
+	repeatCmd.AddCommand(repeatSetCmd)
+
+	// --- capslock ---
+	detectCapsLock := func() (domain.KeyboardCapsLock, error) {
+		b, name, err := detect()
+		if err != nil {
+			return nil, err
+		}
+		caps, ok := b.(domain.KeyboardCapsLock)
+		if !ok {
+			return nil, fmt.Errorf("capslock remapping is unavailable with backend %q", name)
+		}
+		return caps, nil
+	}
+
+	printCapsLock := func(st domain.KeyboardCapsLockState) error {
+		if env.JSONOutput {
+			return env.EmitJSON(st)
+		}
+		_, err := fmt.Fprintf(env.Stdout, "capslock=%s\n", st.Mode)
+		return err
+	}
+
+	capsDescriptions := map[domain.CapsLockMode]string{
+		domain.CapsLockDefault:    "Standard Caps Lock behavior",
+		domain.CapsLockEscape:     "Map Caps Lock to Escape",
+		domain.CapsLockSwapEscape: "Swap Caps Lock and Escape",
+		domain.CapsLockCtrl:       "Map Caps Lock to Control",
+		domain.CapsLockSwapCtrl:   "Swap Caps Lock and Control",
+		domain.CapsLockDisabled:   "Disable Caps Lock",
+	}
+
+	capsLockCmd := &cobra.Command{
+		Use:   "capslock",
+		Short: "Get or remap Caps Lock key behavior",
+	}
+	capsLockCmd.AddCommand(
+		&cobra.Command{
+			Use:   "get",
+			Short: "Show current Caps Lock remapping mode",
+			Args:  cobra.NoArgs,
+			RunE: func(_ *cobra.Command, _ []string) error {
+				caps, err := detectCapsLock()
+				if err != nil {
+					return err
+				}
+				st, err := caps.GetCapsLock()
+				if err != nil {
+					return err
+				}
+				return printCapsLock(st)
+			},
+		},
+		cli.MarkMutating(&cobra.Command{
+			Use:   "set <mode>",
+			Short: "Remap Caps Lock (default|escape|swap-escape|ctrl|swap-ctrl|disabled)",
+			Args:  cobra.ExactArgs(1),
+			ValidArgsFunction: func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+				if len(args) > 0 {
+					return nil, cobra.ShellCompDirectiveNoFileComp
+				}
+				prefix := strings.ToLower(strings.TrimSpace(toComplete))
+				var comps []string
+				for _, m := range domain.ValidCapsLockModes() {
+					ms := string(m)
+					if prefix != "" && !strings.HasPrefix(ms, prefix) {
+						continue
+					}
+					comps = append(comps, ms+"\t"+capsDescriptions[m])
+				}
+				return comps, cobra.ShellCompDirectiveNoFileComp
+			},
+			RunE: func(_ *cobra.Command, args []string) error {
+				mode, err := domain.ParseCapsLockMode(args[0])
+				if err != nil {
+					return err
+				}
+				caps, err := detectCapsLock()
+				if err != nil {
+					return err
+				}
+				st, err := caps.SetCapsLock(mode)
+				if err != nil {
+					return err
+				}
+				return printCapsLock(st)
+			},
+		}),
+	)
+
+	// --- option ---
 	var listCategory string
 	var listEnabled bool
 	optionAvailableCmd := &cobra.Command{
@@ -273,7 +509,7 @@ func New(env *cli.Env) *cobra.Command {
 		Short: "Browse or search available keyboard options",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, err := detect()
+			b, _, _, err := detectOptions()
 			if err != nil {
 				return err
 			}
@@ -295,7 +531,7 @@ func New(env *cli.Env) *cobra.Command {
 	optionAvailableCmd.Flags().StringVar(&listCategory, "category", "", "Filter by category name or short prefix")
 	optionAvailableCmd.Flags().BoolVar(&listEnabled, "enabled", false, "Only show currently enabled options")
 	_ = optionAvailableCmd.RegisterFlagCompletionFunc("category", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		b, err := detect()
+		b, _, err := detect()
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -327,7 +563,7 @@ func New(env *cli.Env) *cobra.Command {
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: completeOptions(false, true),
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, err := detect()
+			b, optBackend, name, err := detectOptions()
 			if err != nil {
 				return err
 			}
@@ -339,17 +575,17 @@ func New(env *cli.Env) *cobra.Command {
 			if err := validateKeyboardOptions(requested, byName, catalog, addForce); err != nil {
 				return err
 			}
-			st, err := b.GetKeyboard()
+			cur, err := optBackend.GetKeyboardOptions()
 			if err != nil {
 				return err
 			}
-			next, replaced := mergeKeyboardOptions(splitKeyboardOptions([]string{st.Options}), requested, byName)
-			updated, err := b.SetKeyboardOptions(strings.Join(next, ","))
+			next, replaced := mergeKeyboardOptions(cur, requested, byName)
+			updated, err := optBackend.SetKeyboardOptions(next)
 			if err != nil {
 				return err
 			}
 			printReplacementNotes(env, replaced)
-			return printActiveOptions(updated, byName)
+			return printActiveOptions(name, updated, byName)
 		},
 	}
 	cli.MarkMutating(optionAddCmd)
@@ -363,7 +599,7 @@ func New(env *cli.Env) *cobra.Command {
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: completeOptions(true, false),
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, err := detect()
+			b, optBackend, name, err := detectOptions()
 			if err != nil {
 				return err
 			}
@@ -372,15 +608,15 @@ func New(env *cli.Env) *cobra.Command {
 			if len(requested) == 0 {
 				return fmt.Errorf("specify at least one keyboard option")
 			}
-			st, err := b.GetKeyboard()
+			cur, err := optBackend.GetKeyboardOptions()
 			if err != nil {
 				return err
 			}
-			next, missing, err := removeKeyboardOptions(splitKeyboardOptions([]string{st.Options}), requested, byName, catalog, removeForce)
+			next, missing, err := removeKeyboardOptions(cur, requested, byName, catalog, removeForce)
 			if err != nil {
 				return err
 			}
-			updated, err := b.SetKeyboardOptions(strings.Join(next, ","))
+			updated, err := optBackend.SetKeyboardOptions(next)
 			if err != nil {
 				return err
 			}
@@ -390,7 +626,7 @@ func New(env *cli.Env) *cobra.Command {
 					_, _ = fmt.Fprintf(env.Stderr, "%s option not enabled: %s\n", p.Warn("note:"), m)
 				}
 			}
-			return printActiveOptions(updated, byName)
+			return printActiveOptions(name, updated, byName)
 		},
 	}
 	cli.MarkMutating(optionRemoveCmd)
@@ -403,7 +639,7 @@ func New(env *cli.Env) *cobra.Command {
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeOptions(false, false),
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, err := detect()
+			b, optBackend, name, err := detectOptions()
 			if err != nil {
 				return err
 			}
@@ -412,11 +648,10 @@ func New(env *cli.Env) *cobra.Command {
 			if target == "" || strings.Contains(target, ",") {
 				return fmt.Errorf("specify a single keyboard option")
 			}
-			st, err := b.GetKeyboard()
+			cur, err := optBackend.GetKeyboardOptions()
 			if err != nil {
 				return err
 			}
-			cur := splitKeyboardOptions([]string{st.Options})
 			isActive := false
 			for _, opt := range cur {
 				if opt == target {
@@ -439,12 +674,16 @@ func New(env *cli.Env) *cobra.Command {
 				}
 				next, replaced = mergeKeyboardOptions(cur, []string{target}, byName)
 			}
-			updated, err := b.SetKeyboardOptions(strings.Join(next, ","))
+			updated, err := optBackend.SetKeyboardOptions(next)
 			if err != nil {
 				return err
 			}
 			if env.JSONOutput {
-				return env.EmitJSON(updated)
+				return env.EmitJSON(domain.KeyboardOptionsState{
+					Backend: name,
+					Options: cli.NonNilSlice(updated),
+					Items:   cli.NonNilSlice(enrichKeyboardOptions(updated, byName)),
+				})
 			}
 			printReplacementNotes(env, replaced)
 			meta := domain.KeyboardOption{Name: target}
@@ -470,7 +709,7 @@ func New(env *cli.Env) *cobra.Command {
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: completeOptions(false, false),
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, err := detect()
+			b, optBackend, name, err := detectOptions()
 			if err != nil {
 				return err
 			}
@@ -482,11 +721,11 @@ func New(env *cli.Env) *cobra.Command {
 			if err := validateKeyboardOptions(requested, byName, catalog, setForce); err != nil {
 				return err
 			}
-			updated, err := b.SetKeyboardOptions(strings.Join(requested, ","))
+			updated, err := optBackend.SetKeyboardOptions(requested)
 			if err != nil {
 				return err
 			}
-			return printActiveOptions(updated, byName)
+			return printActiveOptions(name, updated, byName)
 		},
 	}
 	cli.MarkMutating(optionSetCmd)
@@ -494,7 +733,7 @@ func New(env *cli.Env) *cobra.Command {
 
 	optionCmd := &cobra.Command{
 		Use:   "option",
-		Short: "List, browse, add, remove, or change keyboard options",
+		Short: "List, browse, add, remove, or change backend-specific keyboard options",
 	}
 	optionCmd.AddCommand(
 		&cobra.Command{
@@ -502,26 +741,16 @@ func New(env *cli.Env) *cobra.Command {
 			Short: "List enabled keyboard options",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
-				b, err := detect()
+				b, optBackend, name, err := detectOptions()
 				if err != nil {
 					return err
 				}
 				_, byName := loadCatalog(b)
-				st, err := b.GetKeyboard()
+				active, err := optBackend.GetKeyboardOptions()
 				if err != nil {
 					return err
 				}
-				items := enrichKeyboardOptions(splitKeyboardOptions([]string{st.Options}), byName)
-				if env.JSONOutput {
-					return env.EmitJSON(struct {
-						Options string                  `json:"options"`
-						Items   []domain.KeyboardOption `json:"items"`
-					}{
-						Options: st.Options,
-						Items:   cli.NonNilSlice(items),
-					})
-				}
-				return printKeyboardOptionsTable(env, items, false)
+				return printActiveOptions(name, active, byName)
 			},
 		},
 		optionAvailableCmd,
@@ -534,16 +763,20 @@ func New(env *cli.Env) *cobra.Command {
 			Short: "Clear all enabled keyboard options",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
-				b, err := detect()
+				_, optBackend, name, err := detectOptions()
 				if err != nil {
 					return err
 				}
-				updated, err := b.SetKeyboardOptions("")
+				updated, err := optBackend.SetKeyboardOptions(nil)
 				if err != nil {
 					return err
 				}
 				if env.JSONOutput {
-					return env.EmitJSON(updated)
+					return env.EmitJSON(domain.KeyboardOptionsState{
+						Backend: name,
+						Options: cli.NonNilSlice(updated),
+						Items:   []domain.KeyboardOption{},
+					})
 				}
 				_, err = fmt.Fprintln(env.Stdout, "no keyboard options enabled")
 				return err
@@ -551,90 +784,16 @@ func New(env *cli.Env) *cobra.Command {
 		}),
 	)
 
-	printRepeat := func(st domain.KeyboardRepeatState) error {
-		if env.JSONOutput {
-			return env.EmitJSON(st)
-		}
-		if st.Enabled {
-			_, err := fmt.Fprintf(env.Stdout, "delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
-			return err
-		}
-		_, err := fmt.Fprintf(env.Stdout, "enabled=off delay=%dms rate=%dHz\n", st.DelayMs, st.RateHz)
-		return err
-	}
-
-	detectRepeat := func() (domain.KeyboardRepeat, error) {
-		b, err := detect()
-		if err != nil {
-			return nil, err
-		}
-		rep, ok := b.(domain.KeyboardRepeat)
-		if !ok {
-			return nil, fmt.Errorf("keyboard repeat rate is unavailable with this backend")
-		}
-		return rep, nil
-	}
-
-	repeatSetCmd := &cobra.Command{
-		Use:   "set <delay_ms> <rate_hz>",
-		Short: "Set keyboard auto-repeat delay (ms) and rate (Hz)",
-		Args:  cobra.ExactArgs(2),
-		RunE: func(_ *cobra.Command, args []string) error {
-			delay, err := strconv.Atoi(args[0])
-			if err != nil || delay <= 0 {
-				return fmt.Errorf("invalid repeat delay %q: must be a positive integer (ms)", args[0])
-			}
-			rate, err := strconv.Atoi(args[1])
-			if err != nil || rate <= 0 {
-				return fmt.Errorf("invalid repeat rate %q: must be a positive integer (Hz)", args[1])
-			}
-			rep, err := detectRepeat()
-			if err != nil {
-				return err
-			}
-			st, err := rep.SetKeyboardRepeat(delay, rate)
-			if err != nil {
-				return err
-			}
-			return printRepeat(st)
-		},
-	}
-	cli.MarkMutating(repeatSetCmd)
-	cli.AllowNegativeArgs(repeatSetCmd)
-
-	repeatCmd := &cobra.Command{
-		Use:   "repeat",
-		Short: "Get or set keyboard auto-repeat delay and rate",
-	}
-	repeatCmd.AddCommand(
-		&cobra.Command{
-			Use:   "get",
-			Short: "Get current keyboard auto-repeat delay and rate",
-			Args:  cobra.NoArgs,
-			RunE: func(_ *cobra.Command, _ []string) error {
-				rep, err := detectRepeat()
-				if err != nil {
-					return err
-				}
-				st, err := rep.GetKeyboardRepeat()
-				if err != nil {
-					return err
-				}
-				return printRepeat(st)
-			},
-		},
-		repeatSetCmd,
-	)
-
 	kbCmd := &cobra.Command{
 		Use:   domain.DomainKeyboard,
-		Short: "Check or change keyboard layout, options, and repeat rate",
+		Short: "Check or change keyboard layout, repeat rate, Caps Lock, and options",
 	}
 	cli.AddBackendFlag(kbCmd, &override, domain.DomainKeyboard)
 	kbCmd.AddCommand(
 		layoutCmd,
-		optionCmd,
 		repeatCmd,
+		capsLockCmd,
+		optionCmd,
 	)
 	return kbCmd
 }

@@ -89,6 +89,7 @@ func TestSetxkbmapFactoryWithEnvProbe(t *testing.T) {
 
 func TestSetxkbmapOperations(t *testing.T) {
 	var calls []string
+	rawOptions := "ctrl:nocaps"
 	r := &fakeRunner{
 		// Leave bins empty to verify methods do not perform redundant LookPath checks.
 		runFn: func(name string, args ...string) (string, error) {
@@ -97,7 +98,7 @@ func TestSetxkbmapOperations(t *testing.T) {
 				return "", errors.New("xkbcomp unavailable")
 			}
 			if len(args) == 1 && args[0] == "-query" {
-				return "rules: evdev\nmodel: pc105\nlayout: us\nvariant: intl\noptions: ctrl:nocaps\n", nil
+				return "rules: evdev\nmodel: pc105\nlayout: us\nvariant: intl\noptions: " + rawOptions + "\n", nil
 			}
 			return "", nil
 		},
@@ -107,23 +108,40 @@ func TestSetxkbmapOperations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New(): %v", err)
 	}
-	st, err := kb.SetKeyboardLayout("us", "intl")
+	st, err := kb.SetLayout("us", "intl")
 	if err != nil {
-		t.Fatalf("SetKeyboardLayout(): %v", err)
+		t.Fatalf("SetLayout(): %v", err)
 	}
-	if st.Backend != "setxkbmap" || st.Layout != "us" || st.Variant != "intl" || st.Rules != "evdev" || st.Model != "pc105" {
+	if st.Backend != "setxkbmap" || st.Layout != "us" || st.Variant != "intl" {
 		t.Fatalf("unexpected state: %+v", st)
 	}
-	st, err = kb.SetKeyboardOptions("ctrl:nocaps,compose:ralt")
+	optsIface := kb.(domain.KeyboardOptions)
+	opts, err := optsIface.SetKeyboardOptions([]string{"ctrl:nocaps", "compose:ralt"})
 	if err != nil {
 		t.Fatalf("SetKeyboardOptions(): %v", err)
 	}
-	if st.Backend != "setxkbmap" || st.Options != "ctrl:nocaps" {
-		t.Fatalf("unexpected options: %+v", st)
+	if !reflect.DeepEqual(opts, []string{"ctrl:nocaps"}) {
+		t.Fatalf("unexpected options: %+v", opts)
 	}
-	_, err = kb.SetKeyboardOptions("")
+	_, err = optsIface.SetKeyboardOptions(nil)
 	if err != nil {
-		t.Fatalf("SetKeyboardOptions(\"\"): %v", err)
+		t.Fatalf("SetKeyboardOptions(nil): %v", err)
+	}
+
+	// CapsLock get/set preserves unrelated options.
+	caps := kb.(domain.KeyboardCapsLock)
+	rawOptions = "compose:ralt,ctrl:nocaps"
+	gotCaps, err := caps.GetCapsLock()
+	if err != nil || gotCaps.Mode != domain.CapsLockCtrl {
+		t.Fatalf("GetCapsLock() = (%+v, %v), want ctrl", gotCaps, err)
+	}
+	_, err = caps.SetCapsLock(domain.CapsLockSwapEscape)
+	if err != nil {
+		t.Fatalf("SetCapsLock(swap-escape): %v", err)
+	}
+	_, err = caps.SetCapsLock(domain.CapsLockDefault)
+	if err != nil {
+		t.Fatalf("SetCapsLock(default): %v", err)
 	}
 
 	var setCalls []string
@@ -136,6 +154,8 @@ func TestSetxkbmapOperations(t *testing.T) {
 		"setxkbmap -layout us -variant intl -option  -option ctrl:nocaps",
 		"setxkbmap -option  -option ctrl:nocaps -option compose:ralt",
 		"setxkbmap -option ",
+		"setxkbmap -option  -option compose:ralt -option caps:swapescape",
+		"setxkbmap -option  -option compose:ralt",
 	}
 	if !reflect.DeepEqual(setCalls, want) {
 		t.Fatalf("set calls = %#v, want %#v", setCalls, want)
@@ -318,6 +338,7 @@ func TestParseXsetRepeat(t *testing.T) {
 
 func TestSetxkbmapRepeatOperations(t *testing.T) {
 	delay, rate := "150", "40"
+	enabled := "on"
 	var calls []string
 	r := &fakeRunner{
 		runFn: func(name string, args ...string) (string, error) {
@@ -326,8 +347,12 @@ func TestSetxkbmapRepeatOperations(t *testing.T) {
 				delay, rate = args[2], args[3]
 				return "", nil
 			}
+			if name == "xset" && len(args) == 2 && args[0] == "r" && (args[1] == "on" || args[1] == "off") {
+				enabled = args[1]
+				return "", nil
+			}
 			if name == "xset" && len(args) == 1 && args[0] == "q" {
-				return "  auto repeat:  on    key click percent:  0    LED mask:  00000002\n  auto repeat delay:  " + delay + "    repeat rate:  " + rate + "\n", nil
+				return "  auto repeat:  " + enabled + "    key click percent:  0    LED mask:  00000002\n  auto repeat delay:  " + delay + "    repeat rate:  " + rate + "\n", nil
 			}
 			return "", errors.New("unexpected command")
 		},
@@ -355,13 +380,30 @@ func TestSetxkbmapRepeatOperations(t *testing.T) {
 	if st.Backend != "xset" || !st.Enabled || st.DelayMs != 200 || st.RateHz != 30 {
 		t.Fatalf("unexpected updated repeat state: %+v", st)
 	}
+	st, err = rep.SetKeyboardRepeatEnabled(domain.SwitchOff)
+	if err != nil || st.Enabled {
+		t.Fatalf("SetKeyboardRepeatEnabled(off) = (%+v, %v)", st, err)
+	}
+	st, err = rep.SetKeyboardRepeatEnabled(domain.SwitchToggle)
+	if err != nil || !st.Enabled {
+		t.Fatalf("SetKeyboardRepeatEnabled(toggle) = (%+v, %v)", st, err)
+	}
 	if _, err := rep.SetKeyboardRepeat(0, 30); err == nil {
 		t.Fatal("expected error for non-positive delay")
 	}
 	if _, err := rep.SetKeyboardRepeat(200, -5); err == nil {
 		t.Fatal("expected error for non-positive rate")
 	}
-	wantCalls := []string{"xset q", "xset r rate 200 30", "xset q"}
+	wantCalls := []string{
+		"xset q",
+		"xset r rate 200 30",
+		"xset q",
+		"xset r off",
+		"xset q",
+		"xset q",
+		"xset r on",
+		"xset q",
+	}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Fatalf("calls = %#v, want %#v", calls, wantCalls)
 	}

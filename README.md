@@ -21,9 +21,9 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `pointer`, `keyboard`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`, `personalization`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`, `background.go`, `cursor.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`, `background`, `cursor`).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`, `personalization`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`, `background.go`, `cursor.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`, `background`, `cursor`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -73,26 +73,6 @@ conf session idle toggle             # get/on/off/toggle screen sleep
 conf session screensaver toggle      # get/on/off/toggle screensaver
 conf session screensaver set 10m     # set screensaver timeout (or `0`/`off`/`never`)
 
-conf pointer list                    # list pointer devices
-conf pointer touchpad toggle         # get/on/off/toggle touchpad
-conf pointer option list touchpad    # list options for a pointer device
-conf pointer option get touchpad "libinput Tapping Enabled"
-conf pointer option set touchpad "libinput Tapping Enabled" on
-conf pointer option toggle touchpad "libinput Tapping Enabled"
-
-conf keyboard layout list            # list available keyboard layouts
-conf keyboard layout get             # show active keyboard layout
-conf keyboard layout set us          # set keyboard layout
-conf keyboard option list            # show enabled options with readable descriptions
-conf keyboard option available       # browse or search available options (e.g. `available swap`)
-conf keyboard option add caps:swapescape
-conf keyboard option remove caps:swapescape
-conf keyboard option toggle compose:ralt
-conf keyboard option set caps:swapescape altwin:swap_lalt_lwin
-conf keyboard option clear           # clear all enabled keyboard options
-conf keyboard repeat get             # show keyboard auto-repeat delay and rate
-conf keyboard repeat set 200 30      # set auto-repeat delay (ms) and rate (Hz)
-
 conf power profile list              # list available power profiles
 conf power profile get               # active power profile (or `set <name>`)
 conf power battery get               # show current battery level and status (or `get <name>`)
@@ -126,7 +106,7 @@ conf personalization cursor get                            # show active cursor 
 conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor theme and/or size (--force, --dry-run)
 ```
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf pointer --backend xinput list`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`), while `pointer` and `keyboard` accept `--backend` directly at the top level.
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`).
 
 ## Color output
 

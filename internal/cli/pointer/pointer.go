@@ -13,14 +13,25 @@ import (
 	"conf/internal/term"
 )
 
-const propDeviceEnabled = "Device Enabled"
-
 // New builds the pointer command group.
 func New(env *cli.Env) *cobra.Command {
 	var override string
 
 	detect := func() (domain.Pointer, string, error) {
 		return env.Pointer.Detect(env.OverrideFor(domain.DomainPointer, override))
+	}
+
+	resolveDevice := func(flagDevice, defaultKey, aliasName string) string {
+		if v := strings.TrimSpace(flagDevice); v != "" {
+			return env.ResolveAlias(config.AliasInputDevices, v)
+		}
+		if def := strings.TrimSpace(env.Config.GetDefault(defaultKey, "")); def != "" {
+			return env.ResolveAlias(config.AliasInputDevices, def)
+		}
+		if resolved := env.ResolveAlias(config.AliasInputDevices, aliasName); resolved != aliasName {
+			return resolved
+		}
+		return ""
 	}
 
 	completeDevice := func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -53,7 +64,11 @@ func New(env *cli.Env) *cobra.Command {
 		if err != nil {
 			return comps, cobra.ShellCompDirectiveNoFileComp
 		}
-		devs, err := b.ListDevices()
+		lister, ok := b.(domain.PointerDeviceLister)
+		if !ok {
+			return comps, cobra.ShellCompDirectiveNoFileComp
+		}
+		devs, err := lister.ListDevices()
 		if err != nil {
 			return comps, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -63,9 +78,17 @@ func New(env *cli.Env) *cobra.Command {
 				continue
 			}
 			seen[ld] = true
-			comps = append(comps, fmt.Sprintf("%s\tid=%s %s", d.Name, d.ID, d.Kind))
+			if d.Kind != "" {
+				comps = append(comps, fmt.Sprintf("%s\tid=%s %s", d.Name, d.ID, d.Kind))
+			} else {
+				comps = append(comps, fmt.Sprintf("%s\tid=%s", d.Name, d.ID))
+			}
 		}
 		return comps, cobra.ShellCompDirectiveNoFileComp
+	}
+
+	completeDeviceFlag := func(cmd *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return completeDevice(cmd, nil, toComplete)
 	}
 
 	completeOption := func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -79,12 +102,12 @@ func New(env *cli.Env) *cobra.Command {
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		lister, ok := b.(domain.PointerPropertyLister)
+		optBackend, ok := b.(domain.PointerOptions)
 		if !ok {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 		q := env.ResolveAlias(config.AliasInputDevices, args[0])
-		_, props, err := lister.ListProperties(q)
+		_, props, err := optBackend.ListOptions(q)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -103,121 +126,312 @@ func New(env *cli.Env) *cobra.Command {
 		return comps, cobra.ShellCompDirectiveNoFileComp
 	}
 
+	addDeviceFlag := func(cmd *cobra.Command, target *string) {
+		cmd.PersistentFlags().StringVar(target, "device", "", "Target pointer device (name, ID, or alias)")
+		_ = cmd.RegisterFlagCompletionFunc("device", completeDeviceFlag)
+	}
+
 	listCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List pointer devices",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			b, _, err := detect()
+			b, name, err := detect()
 			if err != nil {
 				return err
 			}
-			devs, err := b.ListDevices()
+			lister, ok := b.(domain.PointerDeviceLister)
+			if !ok {
+				return fmt.Errorf("pointer backend %q does not support listing devices", name)
+			}
+			devs, err := lister.ListDevices()
 			if err != nil {
 				return err
 			}
 			if env.JSONOutput {
 				return env.EmitJSON(cli.NonNilSlice(devs))
 			}
+			hasRole := false
+			for _, d := range devs {
+				if d.Role != "" {
+					hasRole = true
+					break
+				}
+			}
 			p := env.Palette(env.Stdout)
 			rows := make([][]string, 0, len(devs))
 			for _, d := range devs {
-				role := d.Role
-				switch d.Role {
-				case "master":
-					role = "group"
-				case "slave":
-					role = "device"
+				kind := d.Kind
+				if kind == "" {
+					kind = "-"
 				}
-				rows = append(rows, []string{d.ID, role, d.Kind, d.Name})
+				if hasRole {
+					role := d.Role
+					switch d.Role {
+					case "master":
+						role = "group"
+					case "slave":
+						role = "device"
+					case "":
+						role = "-"
+					}
+					rows = append(rows, []string{d.ID, role, kind, d.Name})
+				} else {
+					rows = append(rows, []string{d.ID, kind, d.Name})
+				}
 			}
-			_, err = fmt.Fprintln(env.Stdout, p.Table([]string{"ID", "ROLE", "TYPE", "DEVICE"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(0))...))
+			headers := []string{"ID", "TYPE", "DEVICE"}
+			if hasRole {
+				headers = []string{"ID", "ROLE", "TYPE", "DEVICE"}
+			}
+			_, err = fmt.Fprintln(env.Stdout, p.Table(headers, rows, cli.TableOpts(env.Stdout, term.RightAlign(0))...))
 			return err
 		},
 	}
 
-	printTouchpad := func(dev domain.InputDevice, prop, val string) error {
-		enabled := val == "1"
+	printSpeed := func(st domain.PointerSpeedState) error {
 		if env.JSONOutput {
-			return env.EmitJSON(map[string]any{"device": dev, "property": prop, "enabled": enabled})
+			return env.EmitJSON(st)
+		}
+		if st.Device != nil && st.Device.Name != "" {
+			_, err := fmt.Fprintf(env.Stdout, "%d%% (%s)\n", st.Percent, st.Device.Name)
+			return err
+		}
+		_, err := fmt.Fprintf(env.Stdout, "%d%%\n", st.Percent)
+		return err
+	}
+
+	var speedDevice string
+	speedCmd := &cobra.Command{
+		Use:   "speed",
+		Short: "Get, set, or adjust pointer speed (0-100%)",
+	}
+	addDeviceFlag(speedCmd, &speedDevice)
+	speedCmd.AddCommand(
+		&cobra.Command{
+			Use:   "get",
+			Short: "Get current pointer speed",
+			Args:  cobra.NoArgs,
+			RunE: func(_ *cobra.Command, _ []string) error {
+				b, _, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.GetPointerSpeed(resolveDevice(speedDevice, config.DefaultPointer, config.DefaultPointer))
+				if err != nil {
+					return err
+				}
+				return printSpeed(st)
+			},
+		},
+		cli.MarkMutating(&cobra.Command{
+			Use:   "set <value>",
+			Short: "Set pointer speed",
+			Long:  "Set pointer speed to an absolute level (0-100%, e.g. 50, 50%, or 0.5 for 0.0-1.0 ratio).",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(_ *cobra.Command, args []string) error {
+				pct, err := domain.ParsePointerSpeed(args[0])
+				if err != nil {
+					return err
+				}
+				b, _, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.SetPointerSpeed(resolveDevice(speedDevice, config.DefaultPointer, config.DefaultPointer), pct)
+				if err != nil {
+					return err
+				}
+				return printSpeed(st)
+			},
+		}),
+		cli.MarkMutating(&cobra.Command{
+			Use:   "up <amount>",
+			Short: "Increase pointer speed",
+			Long:  "Increase pointer speed by a percentage step (e.g. 10 or 10%, clamped to 0-100%).",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(_ *cobra.Command, args []string) error {
+				step, err := domain.ParsePointerSpeedStep(args[0])
+				if err != nil {
+					return err
+				}
+				b, _, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.AdjustPointerSpeed(resolveDevice(speedDevice, config.DefaultPointer, config.DefaultPointer), step)
+				if err != nil {
+					return err
+				}
+				return printSpeed(st)
+			},
+		}),
+		cli.MarkMutating(&cobra.Command{
+			Use:   "down <amount>",
+			Short: "Decrease pointer speed",
+			Long:  "Decrease pointer speed by a percentage step (e.g. 10 or 10%, clamped to 0-100%).",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(_ *cobra.Command, args []string) error {
+				step, err := domain.ParsePointerSpeedStep(args[0])
+				if err != nil {
+					return err
+				}
+				b, _, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.AdjustPointerSpeed(resolveDevice(speedDevice, config.DefaultPointer, config.DefaultPointer), -step)
+				if err != nil {
+					return err
+				}
+				return printSpeed(st)
+			},
+		}),
+	)
+
+	printBool := func(st domain.PointerBoolState) error {
+		if env.JSONOutput {
+			return env.EmitJSON(st)
 		}
 		p := env.Palette(env.Stdout)
-		if enabled {
-			_, err := fmt.Fprintf(env.Stdout, "touchpad: %s (%s)\n", p.OK("enabled"), dev.Name)
+		status := p.Warn("disabled")
+		if st.Enabled {
+			status = p.OK("enabled")
+		}
+		if st.Device != nil && st.Device.Name != "" {
+			_, err := fmt.Fprintf(env.Stdout, "%s: %s (%s)\n", st.Setting, status, st.Device.Name)
 			return err
 		}
-		_, err := fmt.Fprintf(env.Stdout, "touchpad: %s (%s)\n", p.Warn("disabled"), dev.Name)
+		_, err := fmt.Fprintf(env.Stdout, "%s: %s\n", st.Setting, status)
 		return err
 	}
 
-	touchpadTarget := func() string {
-		return env.ResolveAlias(config.AliasInputDevices, env.Config.GetDefault(config.DefaultTouchpad, config.DefaultTouchpad))
-	}
-
-	touchpadCmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
-		Use:     "touchpad",
-		Short:   "Check or turn the touchpad on or off",
-		GetDesc: "Show whether the touchpad is enabled",
-		OnDesc:  "Enable the touchpad",
-		OffDesc: "Disable the touchpad",
-		TogDesc: "Toggle the touchpad",
-		Get: func() error {
-			b, _, err := detect()
-			if err != nil {
-				return err
-			}
-			dev, prop, val, err := b.GetProperty(touchpadTarget(), propDeviceEnabled)
-			if err != nil {
-				return err
-			}
-			return printTouchpad(dev, prop, val)
-		},
-		Set: func(mode string) error {
-			b, _, err := detect()
-			if err != nil {
-				return err
-			}
-			var (
-				dev  domain.InputDevice
-				prop string
-				val  string
-			)
-			if mode == string(domain.SwitchToggle) {
-				dev, prop, val, err = b.ToggleProperty(touchpadTarget(), propDeviceEnabled)
-			} else {
-				dev, prop, val, err = b.SetProperty(touchpadTarget(), propDeviceEnabled, mode)
-			}
-			if err != nil {
-				return err
-			}
-			return printTouchpad(dev, prop, val)
-		},
-	})
-
-	printDeviceOption := func(dev domain.InputDevice, opt, val string) error {
-		if env.JSONOutput {
-			return env.EmitJSON(map[string]any{"device": dev, "option": opt, "value": val})
+	newBoolSettingCmd := func(setting domain.PointerSetting, short, getDesc, onDesc, offDesc, togDesc, defaultKey, aliasName string) *cobra.Command {
+		var targetDevice string
+		target := func() string {
+			return resolveDevice(targetDevice, defaultKey, aliasName)
 		}
-		_, err := fmt.Fprintf(env.Stdout, "%s: %s = %s\n", dev.Name, opt, val)
+		cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
+			Use:     string(setting),
+			Short:   short,
+			GetDesc: getDesc,
+			OnDesc:  onDesc,
+			OffDesc: offDesc,
+			TogDesc: togDesc,
+			Get: func() error {
+				b, _, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.GetPointerBool(target(), setting)
+				if err != nil {
+					return err
+				}
+				return printBool(st)
+			},
+			Set: func(mode string) error {
+				sw, err := domain.ParseSwitchMode(mode, string(setting))
+				if err != nil {
+					return err
+				}
+				b, _, err := detect()
+				if err != nil {
+					return err
+				}
+				st, err := b.SetPointerBool(target(), setting, sw)
+				if err != nil {
+					return err
+				}
+				return printBool(st)
+			},
+		})
+		addDeviceFlag(cmd, &targetDevice)
+		return cmd
+	}
+
+	accelCmd := newBoolSettingCmd(
+		domain.PointerSettingAccel,
+		"Check or toggle pointer acceleration",
+		"Show whether pointer acceleration is enabled",
+		"Enable pointer acceleration",
+		"Disable pointer acceleration",
+		"Toggle pointer acceleration",
+		config.DefaultPointer,
+		config.DefaultPointer,
+	)
+	naturalScrollCmd := newBoolSettingCmd(
+		domain.PointerSettingNaturalScroll,
+		"Check or toggle natural scrolling",
+		"Show whether natural scrolling is enabled",
+		"Enable natural scrolling",
+		"Disable natural scrolling",
+		"Toggle natural scrolling",
+		config.DefaultPointer,
+		config.DefaultPointer,
+	)
+	leftHandedCmd := newBoolSettingCmd(
+		domain.PointerSettingLeftHanded,
+		"Check or toggle left-handed button layout",
+		"Show whether left-handed mode is enabled",
+		"Enable left-handed mode",
+		"Disable left-handed mode",
+		"Toggle left-handed mode",
+		config.DefaultPointer,
+		config.DefaultPointer,
+	)
+	touchpadCmd := newBoolSettingCmd(
+		domain.PointerSettingTouchpad,
+		"Check or turn the touchpad on or off",
+		"Show whether the touchpad is enabled",
+		"Enable the touchpad",
+		"Disable the touchpad",
+		"Toggle the touchpad",
+		config.DefaultTouchpad,
+		config.DefaultTouchpad,
+	)
+	tapCmd := newBoolSettingCmd(
+		domain.PointerSettingTap,
+		"Check or toggle tap-to-click on the touchpad",
+		"Show whether tap-to-click is enabled",
+		"Enable tap-to-click",
+		"Disable tap-to-click",
+		"Toggle tap-to-click",
+		config.DefaultTouchpad,
+		config.DefaultTouchpad,
+	)
+
+	printDeviceOption := func(dev domain.PointerDevice, opt domain.PointerOption) error {
+		if env.JSONOutput {
+			return env.EmitJSON(map[string]any{"device": dev, "option": opt.Name, "value": opt.Value})
+		}
+		_, err := fmt.Fprintf(env.Stdout, "%s: %s = %s\n", dev.Name, opt.Name, opt.Value)
 		return err
+	}
+
+	detectOptions := func() (domain.PointerOptions, error) {
+		b, name, err := detect()
+		if err != nil {
+			return nil, err
+		}
+		optBackend, ok := b.(domain.PointerOptions)
+		if !ok {
+			return nil, fmt.Errorf("pointer backend %q does not support low-level options", name)
+		}
+		return optBackend, nil
 	}
 
 	optionListCmd := &cobra.Command{
-		Use:               "list <query> [filter]",
-		Short:             "List options on a pointer device",
+		Use:               "list <device> [filter]",
+		Short:             "List low-level options on a pointer device",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeDevice,
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, name, err := detect()
+			optBackend, err := detectOptions()
 			if err != nil {
 				return err
 			}
-			lister, ok := b.(domain.PointerPropertyLister)
-			if !ok {
-				return fmt.Errorf("pointer backend %q does not support listing options", name)
-			}
 			q := env.ResolveAlias(config.AliasInputDevices, args[0])
-			dev, props, err := lister.ListProperties(q)
+			dev, props, err := optBackend.ListOptions(q)
 			if err != nil {
 				return err
 			}
@@ -225,7 +439,7 @@ func New(env *cli.Env) *cobra.Command {
 			if len(args) == 2 {
 				filter = strings.ToLower(strings.TrimSpace(args[1]))
 			}
-			var filtered []domain.PointerProperty
+			var filtered []domain.PointerOption
 			for _, prop := range props {
 				if filter != "" &&
 					!strings.Contains(strings.ToLower(prop.Name), filter) &&
@@ -248,32 +462,49 @@ func New(env *cli.Env) *cobra.Command {
 				_, err := fmt.Fprintln(env.Stdout, "no pointer options found")
 				return err
 			}
+			hasID := false
+			for _, prop := range filtered {
+				if prop.ID != "" {
+					hasID = true
+					break
+				}
+			}
 			p := env.Palette(env.Stdout)
 			rows := make([][]string, 0, len(filtered))
 			for _, prop := range filtered {
-				rows = append(rows, []string{prop.ID, prop.Name, prop.Value})
+				if hasID {
+					rows = append(rows, []string{prop.ID, prop.Name, prop.Value})
+				} else {
+					rows = append(rows, []string{prop.Name, prop.Value})
+				}
 			}
-			_, err = fmt.Fprintln(env.Stdout, p.Table([]string{"ID", "OPTION", "VALUE"}, rows, cli.TableOpts(env.Stdout, term.RightAlign(0))...))
+			headers := []string{"OPTION", "VALUE"}
+			opts := cli.TableOpts(env.Stdout)
+			if hasID {
+				headers = []string{"ID", "OPTION", "VALUE"}
+				opts = cli.TableOpts(env.Stdout, term.RightAlign(0))
+			}
+			_, err = fmt.Fprintln(env.Stdout, p.Table(headers, rows, opts...))
 			return err
 		},
 	}
 
 	optionSetCmd := &cobra.Command{
-		Use:               "set <query> <option> <value>",
-		Short:             "Set an option on a pointer device",
+		Use:               "set <device> <option> <value>",
+		Short:             "Set a low-level option on a pointer device",
 		Args:              cobra.ExactArgs(3),
 		ValidArgsFunction: completeOption,
 		RunE: func(_ *cobra.Command, args []string) error {
-			b, _, err := detect()
+			optBackend, err := detectOptions()
 			if err != nil {
 				return err
 			}
 			q := env.ResolveAlias(config.AliasInputDevices, args[0])
-			dev, prop, val, err := b.SetProperty(q, args[1], args[2])
+			dev, opt, err := optBackend.SetOption(q, args[1], args[2])
 			if err != nil {
 				return err
 			}
-			return printDeviceOption(dev, prop, val)
+			return printDeviceOption(dev, opt)
 		},
 	}
 	cli.MarkMutating(optionSetCmd)
@@ -281,57 +512,62 @@ func New(env *cli.Env) *cobra.Command {
 
 	optionCmd := &cobra.Command{
 		Use:   "option",
-		Short: "List, get, set, or toggle options on pointer devices",
+		Short: "List, get, set, or toggle low-level device options",
 	}
 	optionCmd.AddCommand(
 		optionListCmd,
 		&cobra.Command{
-			Use:               "get <query> <option>",
-			Short:             "Get an option on a pointer device",
+			Use:               "get <device> <option>",
+			Short:             "Get a low-level option on a pointer device",
 			Args:              cobra.ExactArgs(2),
 			ValidArgsFunction: completeOption,
 			RunE: func(_ *cobra.Command, args []string) error {
-				b, _, err := detect()
+				optBackend, err := detectOptions()
 				if err != nil {
 					return err
 				}
 				q := env.ResolveAlias(config.AliasInputDevices, args[0])
-				dev, prop, val, err := b.GetProperty(q, args[1])
+				dev, opt, err := optBackend.GetOption(q, args[1])
 				if err != nil {
 					return err
 				}
-				return printDeviceOption(dev, prop, val)
+				return printDeviceOption(dev, opt)
 			},
 		},
 		optionSetCmd,
 		cli.MarkMutating(&cobra.Command{
-			Use:               "toggle <query> <option>",
-			Short:             "Toggle an on/off option on a pointer device",
+			Use:               "toggle <device> <option>",
+			Short:             "Toggle an on/off low-level option on a pointer device",
 			Args:              cobra.ExactArgs(2),
 			ValidArgsFunction: completeOption,
 			RunE: func(_ *cobra.Command, args []string) error {
-				b, _, err := detect()
+				optBackend, err := detectOptions()
 				if err != nil {
 					return err
 				}
 				q := env.ResolveAlias(config.AliasInputDevices, args[0])
-				dev, prop, val, err := b.ToggleProperty(q, args[1])
+				dev, opt, err := optBackend.ToggleOption(q, args[1])
 				if err != nil {
 					return err
 				}
-				return printDeviceOption(dev, prop, val)
+				return printDeviceOption(dev, opt)
 			},
 		}),
 	)
 
 	cmd := &cobra.Command{
 		Use:   domain.DomainPointer,
-		Short: "List pointer devices, control touchpad, or adjust device options",
+		Short: "Adjust pointer speed, scrolling, touchpad, and device options",
 	}
 	cli.AddBackendFlag(cmd, &override, domain.DomainPointer)
 	cmd.AddCommand(
 		listCmd,
+		speedCmd,
+		accelCmd,
+		naturalScrollCmd,
+		leftHandedCmd,
 		touchpadCmd,
+		tapCmd,
 		optionCmd,
 	)
 	return cmd

@@ -101,6 +101,14 @@ func printKeyboardLayoutsTable(env *cli.Env, layouts []domain.KeyboardLayout, sh
 		return err
 	}
 
+	hasAnyVariants := false
+	for _, l := range layouts {
+		if len(l.Variants) > 0 {
+			hasAnyVariants = true
+			break
+		}
+	}
+
 	rows := make([][]string, 0, len(layouts))
 	for _, l := range layouts {
 		status := "-"
@@ -111,13 +119,21 @@ func printKeyboardLayoutsTable(env *cli.Env, layouts []domain.KeyboardLayout, sh
 		if desc == "" {
 			desc = "-"
 		}
-		variants := "-"
-		if len(l.Variants) > 0 {
-			variants = strconv.Itoa(len(l.Variants))
+		if hasAnyVariants {
+			variants := "-"
+			if len(l.Variants) > 0 {
+				variants = strconv.Itoa(len(l.Variants))
+			}
+			rows = append(rows, []string{status, l.Name, desc, variants})
+		} else {
+			rows = append(rows, []string{status, l.Name, desc})
 		}
-		rows = append(rows, []string{status, l.Name, desc, variants})
 	}
-	_, err := fmt.Fprintln(env.Stdout, p.Table([]string{"STATUS", "LAYOUT", "DESCRIPTION", "VARIANTS"}, rows, cli.TableOpts(env.Stdout)...))
+	headers := []string{"STATUS", "LAYOUT", "DESCRIPTION"}
+	if hasAnyVariants {
+		headers = append(headers, "VARIANTS")
+	}
+	_, err := fmt.Fprintln(env.Stdout, p.Table(headers, rows, cli.TableOpts(env.Stdout)...))
 	return err
 }
 

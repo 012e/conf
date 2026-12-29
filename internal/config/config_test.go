@@ -56,7 +56,7 @@ func TestParseInvalidTOML(t *testing.T) {
 
 func TestEnvOverride(t *testing.T) {
 	t.Setenv("CONF_BACKENDS_AUDIO", "pactl")
-	t.Setenv("CONF_DEFAULTS_TOUCHPAD", "ELAN")
+	t.Setenv("CONF_DEFAULTS_BACKLIGHT", "intel_backlight")
 	cfg, err := config.Load(t.TempDir() + "/missing.toml")
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
@@ -64,8 +64,8 @@ func TestEnvOverride(t *testing.T) {
 	if cfg.BackendOverride("audio") != "pactl" {
 		t.Fatalf("expected audio override pactl from env, got %q", cfg.BackendOverride("audio"))
 	}
-	if cfg.GetDefault("touchpad", "") != "ELAN" {
-		t.Fatalf("expected touchpad default ELAN from env, got %q", cfg.GetDefault("touchpad", ""))
+	if cfg.GetDefault("backlight", "") != "intel_backlight" {
+		t.Fatalf("expected backlight default intel_backlight from env, got %q", cfg.GetDefault("backlight", ""))
 	}
 }
 
@@ -85,8 +85,6 @@ func TestLoadWithDomains(t *testing.T) {
 
 	// Built-in Load should also bind all known domains.
 	t.Setenv("CONF_BACKENDS_BACKLIGHT", "blctl")
-	t.Setenv("CONF_BACKENDS_POINTER", "xinput")
-	t.Setenv("CONF_BACKENDS_KEYBOARD", "kbdctl")
 	t.Setenv("CONF_BACKENDS_BLUETOOTH", "bluetoothctl")
 	cfg, err = config.Load(t.TempDir() + "/missing.toml")
 	if err != nil {
@@ -97,12 +95,6 @@ func TestLoadWithDomains(t *testing.T) {
 	}
 	if got := cfg.BackendOverride("backlight"); got != "blctl" {
 		t.Fatalf("expected backlight override blctl, got %q", got)
-	}
-	if got := cfg.BackendOverride("pointer"); got != "xinput" {
-		t.Fatalf("expected pointer override xinput, got %q", got)
-	}
-	if got := cfg.BackendOverride("keyboard"); got != "kbdctl" {
-		t.Fatalf("expected keyboard override kbdctl, got %q", got)
 	}
 	if got := cfg.BackendOverride("bluetooth"); got != "bluetoothctl" {
 		t.Fatalf("expected bluetooth override bluetoothctl, got %q", got)
@@ -135,7 +127,7 @@ func TestMixedCaseKeyLookup(t *testing.T) {
 func TestLoadWithOptions(t *testing.T) {
 	t.Setenv("CONF_BACKENDS_CUSTOM", "custom-backend")
 	t.Setenv("CONF_DEFAULTS_BRIGHTNESS", "amdgpu_bl0")
-	t.Setenv("CONF_DEFAULTS_TOUCHPAD", "ELAN")
+	t.Setenv("CONF_DEFAULTS_BACKLIGHT", "intel_backlight")
 
 	// Explicit Defaults binds custom defaults; Domains binds custom domains.
 	cfg, err := config.LoadWithOptions(t.TempDir()+"/missing.toml", config.LoadOptions{
@@ -159,8 +151,8 @@ func TestLoadWithOptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadWithOptions(nil defaults) failed: %v", err)
 	}
-	if got := cfg.GetDefault("touchpad", ""); got != "ELAN" {
-		t.Fatalf("expected built-in touchpad default ELAN, got %q", got)
+	if got := cfg.GetDefault("backlight", ""); got != "intel_backlight" {
+		t.Fatalf("expected built-in backlight default intel_backlight, got %q", got)
 	}
 }
 

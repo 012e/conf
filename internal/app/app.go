@@ -21,9 +21,7 @@ import (
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
-	"conf/internal/backends/keyboard"
 	"conf/internal/backends/notify"
-	"conf/internal/backends/pointer"
 	"conf/internal/backends/power"
 	"conf/internal/backends/session"
 	"conf/internal/cli"
@@ -32,10 +30,8 @@ import (
 	clidefaultapps "conf/internal/cli/defaultapps"
 	clidefaultdirs "conf/internal/cli/defaultdirs"
 	clidisplay "conf/internal/cli/display"
-	clikeyboard "conf/internal/cli/keyboard"
 	clinotify "conf/internal/cli/notify"
 	clipersonalization "conf/internal/cli/personalization"
-	clipointer "conf/internal/cli/pointer"
 	clipower "conf/internal/cli/power"
 	clisession "conf/internal/cli/session"
 	"conf/internal/config"
@@ -140,11 +136,7 @@ func (a *App) registerBackends() {
 	sessionReg := registry.New[domain.Session](domain.DomainSession)
 	sessionReg.Register(session.XsetFactory(a.Runner))
 
-	pointerReg := registry.New[domain.Pointer](domain.DomainPointer)
-	pointerReg.Register(pointer.XinputFactory(a.Runner))
-
-	keyboardReg := registry.New[domain.Keyboard](domain.DomainKeyboard)
-	keyboardReg.Register(keyboard.SetxkbmapFactory(a.Runner))
+	// Pointer and keyboard support are temporarily disabled.
 
 	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
@@ -180,8 +172,6 @@ func (a *App) registerBackends() {
 	a.Display = displayReg
 	a.Backlight = backlightReg
 	a.Session = sessionReg
-	a.Pointer = pointerReg
-	a.Keyboard = keyboardReg
 	a.Power = powerReg
 	a.Battery = batteryReg
 	a.Bluetooth = btReg
@@ -388,7 +378,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, pointer, keyboard, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -435,8 +425,6 @@ func (a *App) NewRootCmd() *cobra.Command {
 		cliaudio.New(a.Env),
 		clidisplay.New(a.Env),
 		clisession.New(a.Env),
-		clipointer.New(a.Env),
-		clikeyboard.New(a.Env),
 		clipower.New(a.Env),
 		clibluetooth.New(a.Env),
 		clinotify.New(a.Env),

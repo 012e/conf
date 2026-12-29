@@ -14,9 +14,6 @@ check_deps() {
     Xvfb
     xrandr
     xset
-    xinput
-    setxkbmap
-    xkbcomp
     dunst
     dunstctl
     notify-send
@@ -33,10 +30,6 @@ check_deps() {
       missing_req+=("command: $cmd")
     fi
   done
-
-  if [[ ! -f /usr/share/X11/xkb/rules/evdev.xml && ! -f /usr/share/X11/xkb/rules/evdev.lst ]]; then
-    missing_req+=("data: /usr/share/X11/xkb/rules/evdev.xml or evdev.lst")
-  fi
 
   local pw_cmds=(pipewire wireplumber pw-cli pw-loopback wpctl)
   for cmd in "${pw_cmds[@]}"; do
@@ -172,7 +165,7 @@ ctl.!default {
 }
 EOF
 
-# 4. Run full e2e suite (CLI, config, doctor, Xvfb display/session/pointer/keyboard, dunst, pactl, amixer).
+# 4. Run full e2e suite (CLI, config, doctor, Xvfb display/session, dunst, pactl, amixer).
 echo "=== Running e2e suite (CLI, Xvfb, dunst, PulseAudio) ==="
 go test -v -count=1 -tags=e2e ./tests/e2e/...
 

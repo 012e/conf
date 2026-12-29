@@ -54,24 +54,6 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"session", "screensaver", "off"}, "off"},
 		{[]string{"session", "screensaver", "toggle"}, "toggle"},
 		{[]string{"session", "screensaver", "set"}, "set"},
-		{[]string{"pointer", "list"}, "list"},
-		{[]string{"pointer", "touchpad", "toggle"}, "toggle"},
-		{[]string{"pointer", "option", "list"}, "list"},
-		{[]string{"pointer", "option", "get"}, "get"},
-		{[]string{"pointer", "option", "set"}, "set"},
-		{[]string{"pointer", "option", "toggle"}, "toggle"},
-		{[]string{"keyboard", "layout", "list"}, "list"},
-		{[]string{"keyboard", "layout", "get"}, "get"},
-		{[]string{"keyboard", "layout", "set"}, "set"},
-		{[]string{"keyboard", "option", "list"}, "list"},
-		{[]string{"keyboard", "option", "available"}, "available"},
-		{[]string{"keyboard", "option", "add"}, "add"},
-		{[]string{"keyboard", "option", "remove"}, "remove"},
-		{[]string{"keyboard", "option", "toggle"}, "toggle"},
-		{[]string{"keyboard", "option", "set"}, "set"},
-		{[]string{"keyboard", "option", "clear"}, "clear"},
-		{[]string{"keyboard", "repeat", "get"}, "get"},
-		{[]string{"keyboard", "repeat", "set"}, "set"},
 		{[]string{"power", "profile", "list"}, "list"},
 		{[]string{"power", "profile", "get"}, "get"},
 		{[]string{"power", "profile", "set"}, "set"},
@@ -171,7 +153,11 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"audio", "input"},
 		{"display", "layout"},
 		{"input"},
+		{"pointer"},
+		{"pointer", "list"},
 		{"pointer", "prop"},
+		{"keyboard"},
+		{"keyboard", "layout", "get"},
 		{"keyboard", "options"},
 		{"keyboard", "option", "get"},
 		{"default-apps", "list"},
@@ -209,13 +195,6 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"session", "--help"},
 		{"session", "idle", "--help"},
 		{"session", "screensaver", "--help"},
-		{"pointer", "--help"},
-		{"pointer", "touchpad", "--help"},
-		{"pointer", "option", "--help"},
-		{"keyboard", "--help"},
-		{"keyboard", "layout", "--help"},
-		{"keyboard", "option", "--help"},
-		{"keyboard", "repeat", "--help"},
 		{"power", "--help"},
 		{"power", "profile", "--help"},
 		{"power", "battery", "--help"},
@@ -325,16 +304,6 @@ func (s stubSession) SetScreenSaver(string) (domain.SessionState, error) {
 func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
 	return s.state, nil
 }
-
-type stubKeyboard struct {
-	state domain.KeyboardState
-}
-
-func (s stubKeyboard) GetKeyboard() (domain.KeyboardState, error) { return s.state, nil }
-func (s stubKeyboard) SetKeyboardLayout(string, string) (domain.KeyboardState, error) {
-	return s.state, nil
-}
-func (s stubKeyboard) SetKeyboardOptions(string) (domain.KeyboardState, error) { return s.state, nil }
 
 func TestNewPreservesInjectedConfigAndRegistries(t *testing.T) {
 	badCfg := filepath.Join(t.TempDir(), "broken.toml")
@@ -446,8 +415,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 14 {
-			t.Fatalf("expected 14 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 12 {
+			t.Fatalf("expected 12 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -680,33 +649,6 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 	}
 }
 
-func TestKeyboardDecoupledFromPointer(t *testing.T) {
-	var out, errBuf bytes.Buffer
-	a := New(config.Default(), "", nil, &out, &errBuf)
-	a.Pointer = registry.New[domain.Pointer]("pointer")
-	a.Keyboard = registry.New[domain.Keyboard]("keyboard")
-	a.Keyboard.Register(registry.Factory[domain.Keyboard]{
-		Name:     "setxkbmap",
-		Priority: 100,
-		Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
-		New: func() (domain.Keyboard, error) {
-			return stubKeyboard{
-				state: domain.KeyboardState{Layout: "us", Variant: "intl", Options: "ctrl:nocaps"},
-			}, nil
-		},
-	})
-
-	root := a.NewRootCmd()
-	root.SetArgs([]string{"keyboard", "layout", "get"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("keyboard layout get failed without Pointer backend: %v", err)
-	}
-	want := "layout=us variant=intl"
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("stdout = %q, want substring %q", out.String(), want)
-	}
-}
-
 type stubBattery struct {
 	status domain.BatteryStatus
 }
@@ -759,13 +701,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"session"},
 		{"session", "idle"},
 		{"session", "screensaver"},
-		{"pointer"},
-		{"pointer", "touchpad"},
-		{"pointer", "option"},
-		{"keyboard"},
-		{"keyboard", "layout"},
-		{"keyboard", "option"},
-		{"keyboard", "repeat"},
 		{"power"},
 		{"power", "profile"},
 		{"power", "battery"},
@@ -788,8 +723,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Display = registry.New[domain.Display]("display")
 		a.Backlight = registry.New[domain.Backlight]("backlight")
 		a.Session = registry.New[domain.Session]("session")
-		a.Pointer = registry.New[domain.Pointer]("pointer")
-		a.Keyboard = registry.New[domain.Keyboard]("keyboard")
 		a.Power = registry.New[domain.Power]("power")
 		a.Battery = registry.New[domain.Battery]("battery")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
@@ -1395,7 +1328,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 		lastIdx = idx
 	}
 	wantRootCmds := []string{
-		"audio", "display", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization",
+		"audio", "display", "session", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization",
 		"doctor", "config", "audit",
 		"version", "help", "completion",
 	}
@@ -1417,10 +1350,6 @@ func TestHelpCommandOrdering(t *testing.T) {
 		{[]string{"session"}, []string{"idle", "screensaver"}},
 		{[]string{"session", "idle"}, []string{"get", "on", "off", "toggle", "set"}},
 		{[]string{"session", "screensaver"}, []string{"get", "on", "off", "toggle", "set"}},
-		{[]string{"pointer"}, []string{"list", "touchpad", "option"}},
-		{[]string{"keyboard"}, []string{"layout", "option", "repeat"}},
-		{[]string{"keyboard", "layout"}, []string{"list", "get", "set"}},
-		{[]string{"keyboard", "option"}, []string{"list", "available", "add", "remove", "toggle", "set", "clear"}},
 		{[]string{"power"}, []string{"profile", "battery"}},
 		{[]string{"power", "battery"}, []string{"get", "list"}},
 		{[]string{"notify"}, []string{"get", "pause", "resume", "toggle", "clear"}},

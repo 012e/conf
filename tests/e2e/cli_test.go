@@ -33,8 +33,6 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 		{"audio", "--help"},
 		{"display", "--help"},
 		{"session", "--help"},
-		{"pointer", "--help"},
-		{"keyboard", "--help"},
 		{"power", "--help"},
 		{"bluetooth", "--help"},
 		{"notify", "--help"},
@@ -176,8 +174,8 @@ func TestDoctorAndOverrides(t *testing.T) {
 		ConfigPath string                  `json:"config_path"`
 		Domains    []registry.DomainReport `json:"domains"`
 	}](t, res.Stdout)
-	if len(report.Domains) != 14 {
-		t.Fatalf("expected 14 domains in doctor report, got %d", len(report.Domains))
+	if len(report.Domains) != 12 {
+		t.Fatalf("expected 12 domains in doctor report, got %d", len(report.Domains))
 	}
 
 	// Text table output works and respects --color=never / --color=always
@@ -250,16 +248,15 @@ func TestUsageErrorsExitCode2(t *testing.T) {
 		{"display", "brightness", "set"},
 		{"display", "brightness", "up"},
 		{"display", "brightness", "down"},
-		{"keyboard", "repeat", "set", "0", "30"},
-		{"keyboard", "repeat", "set", "200", "-5"},
+		{"pointer"},
+		{"keyboard"},
 	}
 	for _, args := range cases {
 		res := runConf(t, args, env...)
 		if res.Code == 0 {
 			t.Errorf("conf %v unexpectedly succeeded", args)
 		}
-		// Commands that return usageError or Cobra flag/arg errors exit 2.
-		if args[0] != "keyboard" && res.Code != 2 {
+		if res.Code != 2 {
 			t.Errorf("conf %v exit = %d, want 2 (stderr: %s)", args, res.Code, res.Stderr)
 		}
 	}
@@ -281,7 +278,7 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 	}](t, res.Stdout)
 	for _, dr := range report.Domains {
 		switch dr.Domain {
-		case "display", "session", "pointer", "keyboard", "notify", "background":
+		case "display", "session", "notify", "background":
 			if dr.Selected != "" {
 				t.Errorf("expected domain %q unavailable offline, got selected=%q", dr.Domain, dr.Selected)
 			}
@@ -291,8 +288,6 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 	for _, args := range [][]string{
 		{"display", "monitor", "list"},
 		{"session", "idle", "get"},
-		{"pointer", "list"},
-		{"keyboard", "layout", "get"},
 		{"notify", "get"},
 	} {
 		if r := runConf(t, args, offline...); r.Code != 1 {
@@ -311,7 +306,7 @@ func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
 		t.Fatalf("expected Desktop Settings: before Configuration & Diagnostics: in --help:\n%s", helpOut)
 	}
 
-	desktopOrder := []string{"audio", "display", "session", "pointer", "keyboard", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization"}
+	desktopOrder := []string{"audio", "display", "session", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization"}
 	prev := desktopIdx
 	for _, name := range desktopOrder {
 		idx := strings.Index(helpOut[prev:], "\n  "+name)
@@ -483,10 +478,5 @@ func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 	dumbOut := mustRunConf(t, []string{"doctor"}, dumbEnv...).Stdout
 	if strings.Contains(dumbOut, "\x1b[") {
 		t.Errorf("expected no ANSI codes with TERM=dumb:\n%s", dumbOut)
-	}
-
-	// AllowNegativeArgs: negative numbers are passed as positional args (exit 1 validation/runtime error), not exit 2 unknown flag.
-	if r := runConf(t, []string{"keyboard", "repeat", "set", "-10", "30"}, env...); r.Code != 1 {
-		t.Errorf("negative repeat delay exited %d, want 1 (stderr: %s)", r.Code, r.Stderr)
 	}
 }
