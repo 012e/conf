@@ -17,6 +17,10 @@ run *args:
 test *args='./...':
     go test -race -count=1 {{args}}
 
+# Run architecture checks
+arch:
+    go tool arch-go
+
 # Build and run the Docker E2E test suite
 e2e:
     docker build -f Dockerfile.e2e -t conf-e2e .
