@@ -26,14 +26,14 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"audio", "volume", "up"}, "up"},
 		{[]string{"audio", "volume", "down"}, "down"},
 		{[]string{"audio", "mute", "toggle"}, "toggle"},
-		{[]string{"audio", "output", "list"}, "list"},
-		{[]string{"audio", "output", "get"}, "get"},
-		{[]string{"audio", "output", "set"}, "set"},
-		{[]string{"audio", "input", "list"}, "list"},
-		{[]string{"audio", "input", "get"}, "get"},
-		{[]string{"audio", "input", "set"}, "set"},
+		{[]string{"audio", "speaker", "list"}, "list"},
+		{[]string{"audio", "speaker", "get"}, "get"},
+		{[]string{"audio", "speaker", "set"}, "set"},
+		{[]string{"audio", "mic", "list"}, "list"},
+		{[]string{"audio", "mic", "get"}, "get"},
+		{[]string{"audio", "mic", "set"}, "set"},
 		{[]string{"display", "monitor", "list"}, "list"},
-		{[]string{"display", "layout"}, "layout"},
+		{[]string{"display", "arrange"}, "arrange"},
 		{[]string{"display", "profile", "list"}, "list"},
 		{[]string{"display", "profile", "get"}, "get"},
 		{[]string{"display", "profile", "apply"}, "apply"},
@@ -54,29 +54,24 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"session", "screensaver", "off"}, "off"},
 		{[]string{"session", "screensaver", "toggle"}, "toggle"},
 		{[]string{"session", "screensaver", "set"}, "set"},
-		{[]string{"input", "pointer", "list"}, "list"},
-		{[]string{"input", "pointer", "touchpad", "toggle"}, "toggle"},
-		{[]string{"input", "pointer", "prop", "get"}, "get"},
-		{[]string{"input", "pointer", "prop", "set"}, "set"},
-		{[]string{"input", "pointer", "prop", "toggle"}, "toggle"},
-		{[]string{"input", "keyboard", "layout", "get"}, "get"},
-		{[]string{"input", "keyboard", "layout", "set"}, "set"},
-		{[]string{"input", "keyboard", "options", "get"}, "get"},
-		{[]string{"input", "keyboard", "options", "set"}, "set"},
-		{[]string{"input", "keyboard", "repeat", "get"}, "get"},
-		{[]string{"input", "keyboard", "repeat", "set"}, "set"},
 		{[]string{"power", "profile", "list"}, "list"},
 		{[]string{"power", "profile", "get"}, "get"},
 		{[]string{"power", "profile", "set"}, "set"},
 		{[]string{"power", "battery", "get"}, "get"},
 		{[]string{"power", "battery", "list"}, "list"},
-		{[]string{"bluetooth", "power", "toggle"}, "toggle"},
-		{[]string{"notify", "pause", "toggle"}, "toggle"},
-		{[]string{"notify", "close"}, "close"},
-		{[]string{"default-apps", "list"}, "list"},
-		{[]string{"default-apps", "get"}, "get"},
-		{[]string{"default-apps", "set"}, "set"},
-		{[]string{"default-apps", "unset"}, "unset"},
+		{[]string{"bluetooth", "get"}, "get"},
+		{[]string{"bluetooth", "on"}, "on"},
+		{[]string{"bluetooth", "off"}, "off"},
+		{[]string{"bluetooth", "toggle"}, "toggle"},
+		{[]string{"notify", "get"}, "get"},
+		{[]string{"notify", "pause"}, "pause"},
+		{[]string{"notify", "resume"}, "resume"},
+		{[]string{"notify", "toggle"}, "toggle"},
+		{[]string{"notify", "clear"}, "clear"},
+		{[]string{"default-apps", "role", "list"}, "list"},
+		{[]string{"default-apps", "role", "get"}, "get"},
+		{[]string{"default-apps", "role", "set"}, "set"},
+		{[]string{"default-apps", "role", "unset"}, "unset"},
 		{[]string{"default-apps", "mime"}, "mime"},
 		{[]string{"default-apps", "mime", "list"}, "list"},
 		{[]string{"default-apps", "mime", "get"}, "get"},
@@ -94,6 +89,7 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"audit", "list"}, "list"},
 		{[]string{"audit", "path"}, "path"},
 		{[]string{"audit", "clear"}, "clear"},
+		{[]string{"tui"}, "tui"},
 	}
 
 	for _, tc := range valid {
@@ -151,6 +147,24 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"notify", "paused"},
 		{"notify", "dnd"},
 		{"notify", "pause", "status"},
+		{"notify", "pause", "on"},
+		{"notify", "close"},
+		{"bluetooth", "power"},
+		{"audio", "output"},
+		{"audio", "input"},
+		{"display", "layout"},
+		{"input"},
+		{"pointer"},
+		{"pointer", "list"},
+		{"pointer", "prop"},
+		{"keyboard"},
+		{"keyboard", "layout", "get"},
+		{"keyboard", "options"},
+		{"keyboard", "option", "get"},
+		{"default-apps", "list"},
+		{"default-apps", "get"},
+		{"default-apps", "set"},
+		{"default-apps", "unset"},
 	}
 
 	for _, args := range removed {
@@ -172,35 +186,27 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"audio", "--help"},
 		{"audio", "volume", "--help"},
 		{"audio", "mute", "--help"},
-		{"audio", "output", "--help"},
-		{"audio", "input", "--help"},
+		{"audio", "speaker", "--help"},
+		{"audio", "mic", "--help"},
 		{"display", "--help"},
 		{"display", "monitor", "--help"},
-		{"display", "layout", "--help"},
+		{"display", "arrange", "--help"},
 		{"display", "profile", "--help"},
 		{"display", "brightness", "--help"},
 		{"session", "--help"},
 		{"session", "idle", "--help"},
 		{"session", "screensaver", "--help"},
-		{"input", "--help"},
-		{"input", "pointer", "--help"},
-		{"input", "pointer", "touchpad", "--help"},
-		{"input", "pointer", "prop", "--help"},
-		{"input", "keyboard", "--help"},
-		{"input", "keyboard", "layout", "--help"},
-		{"input", "keyboard", "options", "--help"},
 		{"power", "--help"},
 		{"power", "profile", "--help"},
 		{"power", "battery", "--help"},
 		{"notify", "--help"},
-		{"notify", "pause", "--help"},
 		{"bluetooth", "--help"},
-		{"bluetooth", "power", "--help"},
 		{"default-apps", "--help"},
-		{"default-apps", "list", "--help"},
-		{"default-apps", "get", "--help"},
-		{"default-apps", "set", "--help"},
-		{"default-apps", "unset", "--help"},
+		{"default-apps", "role", "--help"},
+		{"default-apps", "role", "list", "--help"},
+		{"default-apps", "role", "get", "--help"},
+		{"default-apps", "role", "set", "--help"},
+		{"default-apps", "role", "unset", "--help"},
 		{"default-apps", "mime", "--help"},
 		{"default-apps", "mime", "list", "--help"},
 		{"default-apps", "mime", "get", "--help"},
@@ -300,16 +306,6 @@ func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
 	return s.state, nil
 }
 
-type stubKeyboard struct {
-	state domain.KeyboardState
-}
-
-func (s stubKeyboard) GetKeyboard() (domain.KeyboardState, error) { return s.state, nil }
-func (s stubKeyboard) SetKeyboardLayout(string, string) (domain.KeyboardState, error) {
-	return s.state, nil
-}
-func (s stubKeyboard) SetKeyboardOptions(string) (domain.KeyboardState, error) { return s.state, nil }
-
 func TestNewPreservesInjectedConfigAndRegistries(t *testing.T) {
 	badCfg := filepath.Join(t.TempDir(), "broken.toml")
 	if err := os.WriteFile(badCfg, []byte("this is = [not valid toml"), 0o600); err != nil {
@@ -353,12 +349,12 @@ audio = "custom"
 	}
 	out.Reset()
 	root = a.NewRootCmd()
-	root.SetArgs([]string{"audio", "output", "get"})
+	root.SetArgs([]string{"audio", "speaker", "get"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("Execute(audio output get) failed: %v", err)
+		t.Fatalf("Execute(audio speaker get) failed: %v", err)
 	}
 	if !strings.Contains(out.String(), "Stub Speakers") {
-		t.Errorf("unexpected output stdout: %q", out.String())
+		t.Errorf("unexpected speaker stdout: %q", out.String())
 	}
 	if a.Config.BackendOverride("audio") != "custom" {
 		t.Errorf("injected config was overwritten: got %q", a.Config.BackendOverride("audio"))
@@ -420,8 +416,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 14 {
-			t.Fatalf("expected 14 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 12 {
+			t.Fatalf("expected 12 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -654,33 +650,6 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 	}
 }
 
-func TestInputKeyboardDecoupledFromPointer(t *testing.T) {
-	var out, errBuf bytes.Buffer
-	a := New(config.Default(), "", nil, &out, &errBuf)
-	a.Pointer = registry.New[domain.Pointer]("pointer")
-	a.Keyboard = registry.New[domain.Keyboard]("keyboard")
-	a.Keyboard.Register(registry.Factory[domain.Keyboard]{
-		Name:     "setxkbmap",
-		Priority: 100,
-		Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
-		New: func() (domain.Keyboard, error) {
-			return stubKeyboard{
-				state: domain.KeyboardState{Layout: "us", Variant: "intl", Options: "ctrl:nocaps"},
-			}, nil
-		},
-	})
-
-	root := a.NewRootCmd()
-	root.SetArgs([]string{"input", "keyboard", "layout", "get"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("input keyboard layout get failed without Pointer backend: %v", err)
-	}
-	want := "layout=us variant=intl"
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("stdout = %q, want substring %q", out.String(), want)
-	}
-}
-
 type stubBattery struct {
 	status domain.BatteryStatus
 }
@@ -724,8 +693,8 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"audio"},
 		{"audio", "volume"},
 		{"audio", "mute"},
-		{"audio", "output"},
-		{"audio", "input"},
+		{"audio", "speaker"},
+		{"audio", "mic"},
 		{"display"},
 		{"display", "monitor"},
 		{"display", "profile"},
@@ -733,21 +702,13 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"session"},
 		{"session", "idle"},
 		{"session", "screensaver"},
-		{"input"},
-		{"input", "pointer"},
-		{"input", "pointer", "touchpad"},
-		{"input", "pointer", "prop"},
-		{"input", "keyboard"},
-		{"input", "keyboard", "layout"},
-		{"input", "keyboard", "options"},
 		{"power"},
 		{"power", "profile"},
 		{"power", "battery"},
 		{"bluetooth"},
-		{"bluetooth", "power"},
 		{"notify"},
-		{"notify", "pause"},
 		{"default-apps"},
+		{"default-apps", "role"},
 		{"default-apps", "mime"},
 		{"default-dirs"},
 		{"personalization"},
@@ -763,8 +724,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Display = registry.New[domain.Display]("display")
 		a.Backlight = registry.New[domain.Backlight]("backlight")
 		a.Session = registry.New[domain.Session]("session")
-		a.Pointer = registry.New[domain.Pointer]("pointer")
-		a.Keyboard = registry.New[domain.Keyboard]("keyboard")
 		a.Power = registry.New[domain.Power]("power")
 		a.Battery = registry.New[domain.Battery]("battery")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
@@ -905,10 +864,10 @@ func TestAudioSwitcherRequiredErrors(t *testing.T) {
 	})
 
 	for _, args := range [][]string{
-		{"audio", "input", "list"},
-		{"audio", "input", "get"},
-		{"audio", "input", "set", "mic"},
-		{"audio", "output", "set", "speakers"},
+		{"audio", "mic", "list"},
+		{"audio", "mic", "get"},
+		{"audio", "mic", "set", "mic"},
+		{"audio", "speaker", "set", "speakers"},
 	} {
 		root := a.NewRootCmd()
 		root.SetArgs(args)
@@ -916,7 +875,7 @@ func TestAudioSwitcherRequiredErrors(t *testing.T) {
 		if err == nil {
 			t.Fatalf("expected error for %v with non-switching audio backend", args)
 		}
-		if !strings.Contains(err.Error(), `does not support switching devices or listing inputs`) {
+		if !strings.Contains(err.Error(), `does not support switching devices or listing microphones`) {
 			t.Errorf("unexpected error for %v: %v", args, err)
 		}
 	}
@@ -987,14 +946,31 @@ func TestHelpAndCompletionSkipBrokenConfig(t *testing.T) {
 		}
 	}
 
-	// config show (raw) skips parsing so malformed files can still be inspected,
-	// while config show --json still parses and reports errors on broken config.
+	// config show --raw skips parsing so malformed files can still be inspected,
+	// while config show (text or --json) parses and reports errors on broken config.
 	var out, errBuf bytes.Buffer
-	if code := Run([]string{"--config", badCfg, "config", "show"}, &out, &errBuf); code != 0 {
-		t.Fatalf("config show on broken config exited %d, stderr: %s", code, errBuf.String())
+	if code := Run([]string{"--config", badCfg, "config", "show", "--raw"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config show --raw on broken config exited %d, stderr: %s", code, errBuf.String())
 	}
 	if out.String() != "[invalid toml" {
-		t.Errorf("config show stdout = %q, want raw broken config", out.String())
+		t.Errorf("config show --raw stdout = %q, want raw broken config", out.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", badCfg, "config", "show", "--json", "--raw"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config show --json --raw on broken config exited %d, stderr: %s", code, errBuf.String())
+	}
+	var rawPayload map[string]string
+	if err := json.Unmarshal(out.Bytes(), &rawPayload); err != nil {
+		t.Fatalf("decode config show --json --raw: %v\n%s", err, out.String())
+	}
+	if rawPayload["path"] != badCfg || rawPayload["raw"] != "[invalid toml" {
+		t.Errorf("unexpected raw json payload: %+v", rawPayload)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", badCfg, "config", "show"}, &out, &errBuf); code != 1 {
+		t.Fatalf("config show on broken config exited %d, want 1", code)
 	}
 	out.Reset()
 	errBuf.Reset()
@@ -1009,6 +985,7 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 		{"--config", missing, "doctor"},
 		{"--config", missing, "config", "show", "--json"},
 		{"--config", missing, "config", "show"},
+		{"--config", missing, "config", "show", "--raw"},
 	} {
 		var out, errBuf bytes.Buffer
 		code := Run(args, &out, &errBuf)
@@ -1017,8 +994,8 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 		}
 	}
 
-	// Default missing config still returns merged defaults + env overrides for --json,
-	// while non-JSON config show hints to run `conf config init`.
+	// Default missing config returns merged defaults + env overrides for config show (text & --json),
+	// while config show --raw hints to run `conf config init`.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("CONF_BACKENDS_AUDIO", "pactl")
 	var out, errBuf bytes.Buffer
@@ -1034,8 +1011,19 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 	}
 	out.Reset()
 	errBuf.Reset()
-	if code := Run([]string{"config", "show"}, &out, &errBuf); code != 1 {
-		t.Fatalf("default missing config show exited %d, want 1", code)
+	if code := Run([]string{"config", "show"}, &out, &errBuf); code != 0 {
+		t.Fatalf("default missing config show exited %d, stderr: %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "[backends]\naudio = \"pactl\"\n") {
+		t.Errorf("default missing config show stdout = %q, want merged backends.audio = pactl", out.String())
+	}
+	if !strings.Contains(out.String(), "[audit]\nenabled = true\n") {
+		t.Errorf("default missing config show stdout = %q, want [audit] section", out.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"config", "show", "--raw"}, &out, &errBuf); code != 1 {
+		t.Fatalf("default missing config show --raw exited %d, want 1", code)
 	}
 	if !strings.Contains(errBuf.String(), "conf config init") {
 		t.Errorf("expected init hint in stderr, got: %s", errBuf.String())
@@ -1112,11 +1100,27 @@ func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	t.Setenv("CONF_DEFAULTS_BACKLIGHT", "amdgpu_bl0")
 
 	var out, errBuf bytes.Buffer
+	if code := Run([]string{"--config", cfgPath, "config", "show", "--raw"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config show --raw failed: %s", errBuf.String())
+	}
+	if out.String() != rawTOML {
+		t.Fatalf("config show --raw stdout = %q, want raw %q", out.String(), rawTOML)
+	}
+
+	out.Reset()
+	errBuf.Reset()
 	if code := Run([]string{"--config", cfgPath, "config", "show"}, &out, &errBuf); code != 0 {
 		t.Fatalf("config show failed: %s", errBuf.String())
 	}
-	if out.String() != rawTOML {
-		t.Fatalf("config show stdout = %q, want raw %q", out.String(), rawTOML)
+	parsedEffective, err := config.ParseString(out.String())
+	if err != nil {
+		t.Fatalf("config show output is not valid TOML: %v\n%s", err, out.String())
+	}
+	if parsedEffective.BackendOverride("audio") != "pactl" {
+		t.Errorf("effective audio override = %q, want pactl", parsedEffective.BackendOverride("audio"))
+	}
+	if parsedEffective.GetDefault("backlight", "") != "amdgpu_bl0" {
+		t.Errorf("effective backlight default = %q, want amdgpu_bl0", parsedEffective.GetDefault("backlight", ""))
 	}
 
 	out.Reset()
@@ -1133,6 +1137,95 @@ func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	}
 	if cfg.GetDefault("backlight", "") != "amdgpu_bl0" {
 		t.Errorf("backlight default = %q, want amdgpu_bl0", cfg.GetDefault("backlight", ""))
+	}
+
+	// config init --dry-run, --force, --force --dry-run
+	initPath := filepath.Join(t.TempDir(), "sub", "config.toml")
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "config", "init", "--dry-run"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init --dry-run failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "would create "+initPath) {
+		t.Errorf("unexpected dry-run stdout: %q", out.String())
+	}
+	if _, err := os.Stat(initPath); !os.IsNotExist(err) {
+		t.Fatalf("dry-run should not create file, stat err=%v", err)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "--json", "config", "init", "--dry-run"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init --json --dry-run failed: %s", errBuf.String())
+	}
+	var initRes configInitResult
+	if err := json.Unmarshal(out.Bytes(), &initRes); err != nil {
+		t.Fatalf("decode init dry-run json: %v\n%s", err, out.String())
+	}
+	if initRes.Created != initPath || initRes.Overwrite || !initRes.DryRun {
+		t.Errorf("unexpected init dry-run json: %+v", initRes)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "config", "init"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "created "+initPath) {
+		t.Errorf("unexpected init stdout: %q", out.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "config", "init"}, &out, &errBuf); code != 1 {
+		t.Fatalf("second config init exited %d, want 1", code)
+	}
+	if !strings.Contains(errBuf.String(), "--force") {
+		t.Errorf("expected --force hint in stderr, got: %s", errBuf.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "config", "init", "--force", "--dry-run"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init --force --dry-run failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "would overwrite "+initPath) {
+		t.Errorf("unexpected force dry-run stdout: %q", out.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "--json", "config", "init", "--force", "--dry-run"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init --json --force --dry-run failed: %s", errBuf.String())
+	}
+	initRes = configInitResult{}
+	if err := json.Unmarshal(out.Bytes(), &initRes); err != nil {
+		t.Fatalf("decode init force dry-run json: %v\n%s", err, out.String())
+	}
+	if initRes.Created != initPath || !initRes.Overwrite || !initRes.DryRun {
+		t.Errorf("unexpected init force dry-run json: %+v", initRes)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "config", "init", "--force"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init --force failed: %s", errBuf.String())
+	}
+	if !strings.Contains(out.String(), "overwrote "+initPath) {
+		t.Errorf("unexpected force init stdout: %q", out.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := Run([]string{"--config", initPath, "--json", "config", "init", "--force"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config init --json --force failed: %s", errBuf.String())
+	}
+	initRes = configInitResult{}
+	if err := json.Unmarshal(out.Bytes(), &initRes); err != nil {
+		t.Fatalf("decode init force json: %v\n%s", err, out.String())
+	}
+	if initRes.Created != initPath || !initRes.Overwrite || initRes.DryRun {
+		t.Errorf("unexpected init force json: %+v", initRes)
 	}
 
 	for _, args := range [][]string{
@@ -1236,7 +1329,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 		lastIdx = idx
 	}
 	wantRootCmds := []string{
-		"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization",
+		"audio", "display", "session", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization", "tui",
 		"doctor", "config", "audit",
 		"version", "help", "completion",
 	}
@@ -1247,23 +1340,22 @@ func TestHelpCommandOrdering(t *testing.T) {
 		want []string
 	}{
 		{[]string{"config"}, []string{"show", "path", "init"}},
-		{[]string{"audio"}, []string{"volume", "mute", "output", "input"}},
+		{[]string{"audio"}, []string{"volume", "mute", "speaker", "mic"}},
 		{[]string{"audio", "volume"}, []string{"get", "set", "up", "down"}},
 		{[]string{"audio", "mute"}, []string{"get", "on", "off", "toggle"}},
-		{[]string{"audio", "output"}, []string{"list", "get", "set"}},
-		{[]string{"display"}, []string{"monitor", "layout", "profile", "brightness"}},
+		{[]string{"audio", "speaker"}, []string{"list", "get", "set"}},
+		{[]string{"audio", "mic"}, []string{"list", "get", "set"}},
+		{[]string{"display"}, []string{"monitor", "arrange", "profile", "brightness"}},
 		{[]string{"display", "brightness"}, []string{"get", "set", "up", "down"}},
 		{[]string{"display", "profile"}, []string{"list", "get", "apply", "auto", "save", "remove"}},
 		{[]string{"session"}, []string{"idle", "screensaver"}},
 		{[]string{"session", "idle"}, []string{"get", "on", "off", "toggle", "set"}},
 		{[]string{"session", "screensaver"}, []string{"get", "on", "off", "toggle", "set"}},
-		{[]string{"input"}, []string{"pointer", "keyboard"}},
-		{[]string{"input", "pointer"}, []string{"list", "touchpad", "prop"}},
-		{[]string{"input", "keyboard", "options"}, []string{"get", "list", "add", "remove", "toggle", "set", "clear"}},
 		{[]string{"power"}, []string{"profile", "battery"}},
 		{[]string{"power", "battery"}, []string{"get", "list"}},
-		{[]string{"notify"}, []string{"pause", "close"}},
-		{[]string{"default-apps"}, []string{"list", "get", "set", "unset", "mime"}},
+		{[]string{"notify"}, []string{"get", "pause", "resume", "toggle", "clear"}},
+		{[]string{"default-apps"}, []string{"role", "mime"}},
+		{[]string{"default-apps", "role"}, []string{"list", "get", "set", "unset"}},
 		{[]string{"default-apps", "mime"}, []string{"list", "get", "set", "unset"}},
 		{[]string{"default-dirs"}, []string{"list", "get", "set", "unset"}},
 		{[]string{"personalization"}, []string{"background", "cursor"}},

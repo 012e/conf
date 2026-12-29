@@ -217,6 +217,13 @@ func New(env *cli.Env) *cobra.Command {
 		},
 	)
 
+	roleCmd := &cobra.Command{
+		Use:   "role",
+		Short: "Manage default applications for built-in roles",
+		Long:  "List, inspect, set, or unset default applications for built-in roles: " + strings.Join(roleNames(), ", ") + ".",
+	}
+	roleCmd.AddCommand(listCmd, roleGetCmd, roleSetCmd, roleUnsetCmd)
+
 	mimeCmd := &cobra.Command{
 		Use:   "mime",
 		Short: "Low-level overrides for MIME types, extensions, and URI schemes",
@@ -225,10 +232,11 @@ func New(env *cli.Env) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   domain.DomainDefaultApps,
-		Short: "Manage default applications for built-in roles (see 'mime' for low-level overrides)",
+		Short: "Manage default applications by role or MIME type",
+		Long:  "Manage default applications for built-in roles (" + strings.Join(roleNames(), ", ") + ") or low-level MIME types, extensions, and URI schemes.",
 	}
 	cli.AddBackendFlag(cmd, &override, domain.DomainDefaultApps)
-	cmd.AddCommand(listCmd, roleGetCmd, roleSetCmd, roleUnsetCmd, mimeCmd)
+	cmd.AddCommand(roleCmd, mimeCmd)
 	return cmd
 }
 

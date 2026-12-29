@@ -16,6 +16,22 @@ const defaultXKBRulesDir = "/usr/share/X11/xkb/rules"
 var reXKBSymbols = regexp.MustCompile(`xkb_symbols\s+"([^"]+)"`)
 
 type xkbConfigRegistry struct {
+	LayoutList struct {
+		Layouts []struct {
+			ConfigItem struct {
+				Name        string `xml:"name"`
+				Description string `xml:"description"`
+			} `xml:"configItem"`
+			VariantList struct {
+				Variants []struct {
+					ConfigItem struct {
+						Name        string `xml:"name"`
+						Description string `xml:"description"`
+					} `xml:"configItem"`
+				} `xml:"variant"`
+			} `xml:"variantList"`
+		} `xml:"layout"`
+	} `xml:"layoutList"`
 	OptionList struct {
 		Groups []struct {
 			AllowMultiple string `xml:"allowMultipleSelection,attr"`
@@ -31,6 +47,126 @@ type xkbConfigRegistry struct {
 			} `xml:"option"`
 		} `xml:"group"`
 	} `xml:"optionList"`
+}
+
+// ParseLayoutCatalogXML parses an XKB rules XML file (e.g. evdev.xml) into
+// KeyboardLayout entries with their variants.
+func ParseLayoutCatalogXML(data []byte) ([]domain.KeyboardLayout, error) {
+	var reg xkbConfigRegistry
+	if err := xml.Unmarshal(data, &reg); err != nil {
+		return nil, fmt.Errorf("parse keyboard layout catalog xml: %w", err)
+	}
+	out := make([]domain.KeyboardLayout, 0, len(reg.LayoutList.Layouts))
+	for _, l := range reg.LayoutList.Layouts {
+		name := strings.TrimSpace(l.ConfigItem.Name)
+		if name == "" {
+			continue
+		}
+		var variants []domain.KeyboardVariant
+		for _, v := range l.VariantList.Variants {
+			vName := strings.TrimSpace(v.ConfigItem.Name)
+			if vName == "" {
+				continue
+			}
+			variants = append(variants, domain.KeyboardVariant{
+				Name:        vName,
+				Description: strings.TrimSpace(v.ConfigItem.Description),
+			})
+		}
+		out = append(out, domain.KeyboardLayout{
+			Name:        name,
+			Description: strings.TrimSpace(l.ConfigItem.Description),
+			Variants:    variants,
+		})
+	}
+	return out, nil
+}
+
+// ParseLayoutCatalogLST parses an XKB rules .lst file (e.g. evdev.lst) into
+// KeyboardLayout entries with their variants as a fallback when XML is unavailable.
+func ParseLayoutCatalogLST(content string) []domain.KeyboardLayout {
+	var out []domain.KeyboardLayout
+	idxByName := map[string]int{}
+	section := ""
+
+	for _, raw := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(trimmed, "!") {
+			section = trimmed
+			continue
+		}
+		if trimmed == "" {
+			continue
+		}
+		switch section {
+		case "! layout":
+			fields := strings.Fields(trimmed)
+			if len(fields) < 2 {
+				continue
+			}
+			name := fields[0]
+			desc := strings.TrimSpace(strings.TrimPrefix(trimmed, name))
+			if _, exists := idxByName[name]; exists {
+				continue
+			}
+			idxByName[name] = len(out)
+			out = append(out, domain.KeyboardLayout{
+				Name:        name,
+				Description: desc,
+			})
+		case "! variant":
+			fields := strings.Fields(trimmed)
+			if len(fields) < 3 {
+				continue
+			}
+			vName := fields[0]
+			rest := strings.TrimSpace(strings.TrimPrefix(trimmed, vName))
+			layoutName, desc, ok := strings.Cut(rest, ":")
+			if !ok {
+				continue
+			}
+			layoutName = strings.TrimSpace(layoutName)
+			desc = strings.TrimSpace(desc)
+			idx, ok := idxByName[layoutName]
+			if !ok {
+				continue
+			}
+			out[idx].Variants = append(out[idx].Variants, domain.KeyboardVariant{
+				Name:        vName,
+				Description: desc,
+			})
+		}
+	}
+	return out
+}
+
+// LoadLayoutCatalog loads available keyboard layouts and variants from the
+// system XKB rules directory.
+func LoadLayoutCatalog(rulesDir, rules string) ([]domain.KeyboardLayout, error) {
+	if rulesDir == "" {
+		rulesDir = defaultXKBRulesDir
+	}
+	candidates := ruleBaseCandidates(rules)
+	for _, base := range candidates {
+		data, err := os.ReadFile(filepath.Join(rulesDir, base+".xml"))
+		if err != nil {
+			continue
+		}
+		layouts, err := ParseLayoutCatalogXML(data)
+		if err == nil && len(layouts) > 0 {
+			return layouts, nil
+		}
+	}
+	for _, base := range candidates {
+		data, err := os.ReadFile(filepath.Join(rulesDir, base+".lst"))
+		if err != nil {
+			continue
+		}
+		if layouts := ParseLayoutCatalogLST(string(data)); len(layouts) > 0 {
+			return layouts, nil
+		}
+	}
+	return nil, fmt.Errorf("keyboard layout catalog not found in %s", rulesDir)
 }
 
 // ParseOptionCatalogXML parses an XKB rules XML file (e.g. evdev.xml) into

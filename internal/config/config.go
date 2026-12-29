@@ -40,6 +40,7 @@ const (
 
 // Default setting keys used under [defaults].
 const (
+	DefaultPointer        = "pointer"
 	DefaultTouchpad       = "touchpad"
 	DefaultBacklight      = "backlight"
 	DefaultBattery        = "battery"
@@ -132,7 +133,7 @@ func (c *Config) BackendOverride(domain string) string {
 	return ""
 }
 
-// ResolveAlias maps an alias within a scope (e.g. "audio_outputs", "input_devices")
+// ResolveAlias maps an alias within a scope (e.g. "audio_outputs", "default_apps")
 // to its configured target, returning the input unchanged if no alias exists.
 func (c *Config) ResolveAlias(scope, name string) string {
 	if c == nil || c.Aliases == nil {
@@ -169,8 +170,6 @@ var knownDomains = []string{
 	domain.DomainDisplay,
 	domain.DomainBacklight,
 	domain.DomainSession,
-	domain.DomainPointer,
-	domain.DomainKeyboard,
 	domain.DomainPower,
 	domain.DomainBattery,
 	domain.DomainBluetooth,
@@ -180,7 +179,7 @@ var knownDomains = []string{
 	domain.DomainBackground,
 	domain.DomainCursor,
 }
-var knownDefaults = []string{DefaultTouchpad, DefaultBacklight, DefaultBattery, DefaultBackgroundMode, DefaultCursorSize}
+var knownDefaults = []string{DefaultBacklight, DefaultBattery, DefaultBackgroundMode, DefaultCursorSize}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
 func KnownDomains() []string {
@@ -336,11 +335,9 @@ func Template() string {
 # display = "xrandr"          # xrandr
 # backlight = "logind"        # logind | sysfs | xrandr
 # session = "xset"            # xset
-# pointer = "xinput"          # xinput
-# keyboard = "setxkbmap"      # setxkbmap
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
-# bluetooth = "bluetoothctl"
+# bluetooth = "bluez"         # bluez | bluetoothctl
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
@@ -348,7 +345,6 @@ func Template() string {
 # cursor = "xcursor"          # gsettings | xcursor
 
 [defaults]
-touchpad = "touchpad"
 # backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
 # battery = "BAT0"               # default battery name for 'power battery get'
 # background_mode = "fill"       # fill | fit | stretch | center | tile | span
@@ -362,9 +358,6 @@ touchpad = "touchpad"
 [aliases.audio_inputs]
 # microphones
 # mic = "HiFi__Mic1__source"
-
-[aliases.input_devices]
-# touchpad = "ELAN06FA:00 04F3:31BE Touchpad"
 
 [aliases.default_apps]
 # zen = "app.zen_browser.zen.desktop"

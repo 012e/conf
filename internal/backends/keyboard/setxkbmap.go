@@ -1,6 +1,7 @@
 package keyboard
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -10,6 +11,15 @@ import (
 )
 
 const backendName = "setxkbmap"
+
+// XKBState holds raw state parsed from `setxkbmap -query` (internal to XKB backends).
+type XKBState struct {
+	Rules   string
+	Model   string
+	Layout  string
+	Variant string
+	Options string
+}
 
 // SetxkbmapFactory returns the registry factory for X11 keyboard configuration (setxkbmap).
 func SetxkbmapFactory(r execx.Runner) registry.Factory[domain.Keyboard] {
@@ -47,13 +57,16 @@ type setxkbmapBackend struct {
 
 var (
 	_ domain.Keyboard              = (*setxkbmapBackend)(nil)
-	_ domain.KeyboardOptionCatalog = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardLayoutCatalog = (*setxkbmapBackend)(nil)
 	_ domain.KeyboardRepeat        = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardCapsLock      = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardOptions       = (*setxkbmapBackend)(nil)
+	_ domain.KeyboardOptionCatalog = (*setxkbmapBackend)(nil)
 )
 
 // ParseSetxkbmap parses `setxkbmap -query` output.
-func ParseSetxkbmap(out string) domain.KeyboardState {
-	var st domain.KeyboardState
+func ParseSetxkbmap(out string) XKBState {
+	var st XKBState
 	for _, line := range strings.Split(out, "\n") {
 		k, v, ok := strings.Cut(line, ":")
 		if !ok {
@@ -77,20 +90,18 @@ func ParseSetxkbmap(out string) domain.KeyboardState {
 	return st
 }
 
-func (b *setxkbmapBackend) queryRaw() (domain.KeyboardState, error) {
+func (b *setxkbmapBackend) queryRaw() (XKBState, error) {
 	out, err := b.r.Run(backendName, "-query")
 	if err != nil {
-		return domain.KeyboardState{}, err
+		return XKBState{}, err
 	}
-	st := ParseSetxkbmap(out)
-	st.Backend = backendName
-	return st, nil
+	return ParseSetxkbmap(out), nil
 }
 
 // reconcileLiveOptions cross-checks the compiled keymap via xkbcomp so options
 // applied directly (or out of sync with _XKB_RULES_NAMES) are still reported
 // and preserved across updates.
-func (b *setxkbmapBackend) reconcileLiveOptions(st domain.KeyboardState) domain.KeyboardState {
+func (b *setxkbmapBackend) reconcileLiveOptions(st XKBState) XKBState {
 	if b.getenv == nil {
 		return st
 	}
@@ -112,18 +123,30 @@ func (b *setxkbmapBackend) reconcileLiveOptions(st domain.KeyboardState) domain.
 	return st
 }
 
-func (b *setxkbmapBackend) GetKeyboard() (domain.KeyboardState, error) {
+func (b *setxkbmapBackend) queryState() (XKBState, error) {
 	st, err := b.queryRaw()
 	if err != nil {
-		return domain.KeyboardState{}, err
+		return XKBState{}, err
 	}
 	return b.reconcileLiveOptions(st), nil
 }
 
-func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.KeyboardState, error) {
+func (b *setxkbmapBackend) GetLayout() (domain.KeyboardLayoutState, error) {
+	st, err := b.queryState()
+	if err != nil {
+		return domain.KeyboardLayoutState{}, err
+	}
+	return domain.KeyboardLayoutState{
+		Backend: backendName,
+		Layout:  st.Layout,
+		Variant: st.Variant,
+	}, nil
+}
+
+func (b *setxkbmapBackend) SetLayout(layout, variant string) (domain.KeyboardLayoutState, error) {
 	// Read the live state first so layout changes preserve active options even
 	// when _XKB_RULES_NAMES is stale.
-	cur, _ := b.GetKeyboard()
+	cur, _ := b.queryState()
 	args := []string{"-layout", layout}
 	if variant != "" {
 		args = append(args, "-variant", variant)
@@ -135,24 +158,146 @@ func (b *setxkbmapBackend) SetKeyboardLayout(layout, variant string) (domain.Key
 		}
 	}
 	if _, err := b.r.Run(backendName, args...); err != nil {
-		return domain.KeyboardState{}, err
+		return domain.KeyboardLayoutState{}, err
 	}
-	return b.GetKeyboard()
+	return b.GetLayout()
 }
 
-func (b *setxkbmapBackend) SetKeyboardOptions(options string) (domain.KeyboardState, error) {
+func (b *setxkbmapBackend) GetKeyboardOptions() ([]string, error) {
+	st, err := b.queryState()
+	if err != nil {
+		return nil, err
+	}
+	return SplitOptions(st.Options), nil
+}
+
+func (b *setxkbmapBackend) SetKeyboardOptions(options []string) ([]string, error) {
+	normalized := SplitOptions(JoinOptions(options))
 	args := []string{"-option", ""}
-	for _, opt := range SplitOptions(options) {
+	for _, opt := range normalized {
 		args = append(args, "-option", opt)
 	}
 	if _, err := b.r.Run(backendName, args...); err != nil {
-		return domain.KeyboardState{}, err
+		return nil, err
 	}
-	return b.GetKeyboard()
+	return b.GetKeyboardOptions()
+}
+
+func isCapsLockOption(opt string) bool {
+	return strings.HasPrefix(opt, "caps:") || opt == "ctrl:nocaps" || opt == "ctrl:swapcaps"
+}
+
+func capsLockModeFromOptions(opts []string) domain.CapsLockMode {
+	for _, opt := range opts {
+		switch opt {
+		case "caps:swapescape":
+			return domain.CapsLockSwapEscape
+		case "caps:escape":
+			return domain.CapsLockEscape
+		case "ctrl:nocaps", "caps:ctrl_modifier":
+			return domain.CapsLockCtrl
+		case "ctrl:swapcaps":
+			return domain.CapsLockSwapCtrl
+		case "caps:none":
+			return domain.CapsLockDisabled
+		}
+	}
+	return domain.CapsLockDefault
+}
+
+func (b *setxkbmapBackend) GetCapsLock() (domain.KeyboardCapsLockState, error) {
+	opts, err := b.GetKeyboardOptions()
+	if err != nil {
+		return domain.KeyboardCapsLockState{}, err
+	}
+	return domain.KeyboardCapsLockState{
+		Backend: backendName,
+		Mode:    capsLockModeFromOptions(opts),
+	}, nil
+}
+
+func (b *setxkbmapBackend) SetCapsLock(mode domain.CapsLockMode) (domain.KeyboardCapsLockState, error) {
+	var targetOpt string
+	switch mode {
+	case domain.CapsLockDefault:
+		targetOpt = ""
+	case domain.CapsLockEscape:
+		targetOpt = "caps:escape"
+	case domain.CapsLockSwapEscape:
+		targetOpt = "caps:swapescape"
+	case domain.CapsLockCtrl:
+		targetOpt = "ctrl:nocaps"
+	case domain.CapsLockSwapCtrl:
+		targetOpt = "ctrl:swapcaps"
+	case domain.CapsLockDisabled:
+		targetOpt = "caps:none"
+	default:
+		return domain.KeyboardCapsLockState{}, fmt.Errorf("invalid capslock mode %q", mode)
+	}
+
+	cur, err := b.GetKeyboardOptions()
+	if err != nil {
+		return domain.KeyboardCapsLockState{}, err
+	}
+	next := make([]string, 0, len(cur)+1)
+	for _, opt := range cur {
+		if isCapsLockOption(opt) {
+			continue
+		}
+		next = append(next, opt)
+	}
+	if targetOpt != "" {
+		next = append(next, targetOpt)
+	}
+	if _, err := b.SetKeyboardOptions(next); err != nil {
+		return domain.KeyboardCapsLockState{}, err
+	}
+	return b.GetCapsLock()
+}
+
+func (b *setxkbmapBackend) ListKeyboardLayouts() ([]domain.KeyboardLayout, error) {
+	st, err := b.queryState()
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := LoadLayoutCatalog(b.rulesDir, st.Rules)
+	if err != nil {
+		return nil, err
+	}
+	layouts := strings.Split(st.Layout, ",")
+	variants := strings.Split(st.Variant, ",")
+	activeLayout := map[string]bool{}
+	activePair := map[string]bool{}
+	for i, rawLayout := range layouts {
+		l := strings.TrimSpace(rawLayout)
+		if l == "" {
+			continue
+		}
+		activeLayout[l] = true
+		v := ""
+		if i < len(variants) {
+			v = strings.TrimSpace(variants[i])
+		}
+		if v != "" {
+			activePair[l+":"+v] = true
+		}
+	}
+	for i := range catalog {
+		if !activeLayout[catalog[i].Name] {
+			continue
+		}
+		catalog[i].Active = true
+		for j := range catalog[i].Variants {
+			if activePair[catalog[i].Name+":"+catalog[i].Variants[j].Name] {
+				catalog[i].Variants[j].Active = true
+			}
+		}
+	}
+	return catalog, nil
 }
 
 func (b *setxkbmapBackend) ListKeyboardOptions() ([]domain.KeyboardOption, error) {
-	st, err := b.GetKeyboard()
+	st, err := b.queryState()
 	if err != nil {
 		return nil, err
 	}

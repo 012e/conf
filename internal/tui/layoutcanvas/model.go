@@ -1,4 +1,4 @@
-package display
+package layoutcanvas
 
 import (
 	"fmt"
@@ -13,7 +13,7 @@ import (
 
 const (
 	moveStep       = 80
-	confirmSeconds = 10
+	ConfirmSeconds = 10
 )
 
 type tuiMode int
@@ -31,10 +31,32 @@ func tickSecond() tea.Cmd {
 	})
 }
 
-type layoutModel struct {
-	arranger  domain.DisplayArranger
-	ignoreLid bool
-	palette   term.Palette
+// Options configures a standalone or embedded monitor arranger Model.
+type Options struct {
+	IgnoreLid  bool
+	Embedded   bool
+	ShowHeader bool
+	ShowHelp   bool
+	OriginX    int
+	OriginY    int
+}
+
+// AppliedMsg is emitted in embedded mode when the user confirms a layout change.
+type AppliedMsg struct {
+	Screens []domain.DisplayScreen
+}
+
+// ExitMsg is emitted in embedded mode when the user exits arrange mode.
+type ExitMsg struct{}
+
+// Model is a Bubble Tea model for arranging connected monitors interactively.
+type Model struct {
+	arranger domain.DisplayArranger
+	opts     Options
+	palette  term.Palette
+
+	originX int
+	originY int
 
 	original  []domain.DisplayScreen
 	screens   []domain.DisplayScreen
@@ -70,8 +92,15 @@ type trayHit struct {
 	end   int
 }
 
-func computeOffTray(screens []domain.DisplayScreen, projHeight int) (int, []trayHit) {
-	row := 3 + projHeight
+func (m Model) headerOffset() int {
+	if m.opts.ShowHeader {
+		return 1
+	}
+	return 0
+}
+
+func computeOffTray(screens []domain.DisplayScreen, projHeight, headerOffset int) (int, []trayHit) {
+	row := headerOffset + 2 + projHeight
 	var hits []trayHit
 	col := len("off: ")
 	for i, s := range screens {
@@ -85,9 +114,10 @@ func computeOffTray(screens []domain.DisplayScreen, projHeight int) (int, []tray
 	return row, hits
 }
 
-func newLayoutModel(arranger domain.DisplayArranger, screens []domain.DisplayScreen, ignoreLid bool, palette term.Palette) layoutModel {
-	orig := cloneScreens(screens)
-	draft := cloneScreens(screens)
+// New creates a new monitor arranger Model.
+func New(arranger domain.DisplayArranger, screens []domain.DisplayScreen, palette term.Palette, opts Options) Model {
+	orig := CloneScreens(screens)
+	draft := CloneScreens(screens)
 	sel := 0
 	for i, s := range draft {
 		if s.Enabled {
@@ -95,32 +125,84 @@ func newLayoutModel(arranger domain.DisplayArranger, screens []domain.DisplayScr
 			break
 		}
 	}
-	m := layoutModel{
-		arranger:  arranger,
-		ignoreLid: ignoreLid,
-		palette:   palette,
-		original:  orig,
-		screens:   draft,
-		selected:  sel,
-		width:     76,
-		height:    20,
+	m := Model{
+		arranger: arranger,
+		opts:     opts,
+		palette:  palette,
+		originX:  opts.OriginX,
+		originY:  opts.OriginY,
+		original: orig,
+		screens:  draft,
+		selected: sel,
+		width:    76,
+		height:   20,
 	}
 	m.reproject()
 	return m
 }
 
-func (m *layoutModel) canvasSize() (int, int) {
+// SetSize updates the available viewport dimensions and reprojects if not dragging.
+func (m *Model) SetSize(width, height int) {
+	m.width = width
+	m.height = height
+	if !m.dragging {
+		m.reproject()
+	}
+}
+
+// SetOrigin sets the terminal screen offset used for mouse hit-testing.
+func (m *Model) SetOrigin(x, y int) {
+	m.originX = x
+	m.originY = y
+}
+
+// Applied reports whether the user confirmed applying a layout.
+func (m Model) Applied() bool {
+	return m.applied
+}
+
+// InConfirm reports whether the model is waiting for apply confirmation.
+func (m Model) InConfirm() bool {
+	return m.mode == modeConfirm
+}
+
+// IsDragging reports whether a monitor is currently being dragged with the mouse.
+func (m Model) IsDragging() bool {
+	return m.dragging
+}
+
+// Screens returns a copy of the current draft screens.
+func (m Model) Screens() []domain.DisplayScreen {
+	return CloneScreens(m.screens)
+}
+
+// HelpLine returns the key hint line appropriate for embedded or standalone mode.
+func (m Model) HelpLine() string {
+	if m.opts.Embedded {
+		return "drag/hjkl move  tab select  r rotate  p primary  space on/off  enter apply  esc back"
+	}
+	return "drag/hjkl move  tab select  r rotate  p primary  space on/off  enter apply  q quit"
+}
+
+func (m *Model) canvasSize() (int, int) {
 	cw := m.width - 2
-	if cw < minCanvasW {
-		cw = minCanvasW
+	if cw < MinCanvasW {
+		cw = MinCanvasW
 	}
 	if cw > 110 {
 		cw = 110
 	}
-	// Reserve rows for header (1), canvas border (2), off tray (1), info (1), help (1), padding (1).
-	ch := m.height - 8
-	if ch < minCanvasH {
-		ch = minCanvasH
+	// Reserve rows for optional header (1), canvas border (2), off tray (1), info (1), optional help (1), padding (2).
+	reserve := 6
+	if m.opts.ShowHeader {
+		reserve++
+	}
+	if m.opts.ShowHelp {
+		reserve++
+	}
+	ch := m.height - reserve
+	if ch < MinCanvasH {
+		ch = MinCanvasH
 	}
 	if ch > 24 {
 		ch = 24
@@ -128,24 +210,22 @@ func (m *layoutModel) canvasSize() (int, int) {
 	return cw, ch
 }
 
-func (m *layoutModel) reproject() {
+func (m *Model) reproject() {
 	cw, ch := m.canvasSize()
 	m.proj = projectScreens(m.screens, cw, ch)
-	m.offTrayRow, m.offTrayHits = computeOffTray(m.screens, m.proj.height)
+	m.offTrayRow, m.offTrayHits = computeOffTray(m.screens, m.proj.height, m.headerOffset())
 }
 
-func (m layoutModel) Init() tea.Cmd {
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd {
 	return nil
 }
 
-func (m layoutModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+// Update implements tea.Model.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-		if !m.dragging {
-			m.reproject()
-		}
+		m.SetSize(msg.Width, msg.Height)
 		return m, nil
 
 	case tickMsg:
@@ -174,9 +254,19 @@ func (m layoutModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m layoutModel) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "y", "Y", "enter":
+		if m.opts.Embedded {
+			m.original = CloneScreens(m.screens)
+			m.applied = true
+			m.mode = modeEdit
+			m.countdown = 0
+			m.status = "applied display layout"
+			m.isErr = false
+			screens := CloneScreens(m.screens)
+			return m, func() tea.Msg { return AppliedMsg{Screens: screens} }
+		}
 		m.applied = true
 		return m, tea.Quit
 	case "n", "N", "esc", "q", "ctrl+c":
@@ -186,10 +276,10 @@ func (m layoutModel) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *layoutModel) revertLayout(note string) {
+func (m *Model) revertLayout(note string) {
 	m.mode = modeEdit
 	m.countdown = 0
-	if err := m.arranger.ApplyLayout(m.original, m.ignoreLid); err != nil {
+	if err := m.arranger.ApplyLayout(m.original, m.opts.IgnoreLid); err != nil {
 		m.status = fmt.Sprintf("revert failed: %v", err)
 		m.isErr = true
 		return
@@ -198,9 +288,12 @@ func (m *layoutModel) revertLayout(note string) {
 	m.isErr = false
 }
 
-func (m layoutModel) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "esc", "ctrl+c":
+		if m.opts.Embedded {
+			return m, func() tea.Msg { return ExitMsg{} }
+		}
 		return m, tea.Quit
 	case "tab":
 		if len(m.screens) > 0 {
@@ -230,15 +323,15 @@ func (m layoutModel) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.isErr = true
 			return m, nil
 		}
-		normalizeOrigin(m.screens)
+		NormalizeOrigin(m.screens)
 		m.reproject()
-		if err := m.arranger.ApplyLayout(m.screens, m.ignoreLid); err != nil {
+		if err := m.arranger.ApplyLayout(m.screens, m.opts.IgnoreLid); err != nil {
 			m.status = fmt.Sprintf("apply failed: %v", err)
 			m.isErr = true
 			return m, nil
 		}
 		m.mode = modeConfirm
-		m.countdown = confirmSeconds
+		m.countdown = ConfirmSeconds
 		m.status = ""
 		m.isErr = false
 		return m, tickSecond()
@@ -246,10 +339,11 @@ func (m layoutModel) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m layoutModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	// Canvas interior starts at col 1, row 2 (header = row 0, top border = row 1, left border = col 0).
-	col := msg.X - 1
-	row := msg.Y - 2
+func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	headerOffset := m.headerOffset()
+	col := msg.X - m.originX - 1
+	row := msg.Y - m.originY - headerOffset - 1
+	offRow := m.originY + headerOffset + 2 + m.proj.height
 
 	switch msg.Action {
 	case tea.MouseActionPress:
@@ -257,9 +351,10 @@ func (m layoutModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// Click inside the "off" tray row selects a disabled screen.
-		if msg.Y == m.offTrayRow {
+		if msg.Y == offRow {
+			relX := msg.X - m.originX
 			for _, h := range m.offTrayHits {
-				if msg.X >= h.start && msg.X < h.end {
+				if relX >= h.start && relX < h.end {
 					m.selected = h.idx
 					m.status = ""
 					m.isErr = false
@@ -292,7 +387,7 @@ func (m layoutModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		dx, dy := m.dragProj.deltaPixels(col-m.dragStartC, row-m.dragStartR)
 		m.screens[m.dragIdx].X = m.dragOriginX + dx
 		m.screens[m.dragIdx].Y = m.dragOriginY + dy
-		snapScreen(m.screens, m.dragIdx, defaultSnap)
+		SnapScreen(m.screens, m.dragIdx, DefaultSnap)
 		m.reproject()
 
 	case tea.MouseActionRelease:
@@ -300,13 +395,13 @@ func (m layoutModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.dragging = false
-		normalizeOrigin(m.screens)
+		NormalizeOrigin(m.screens)
 		m.reproject()
 	}
 	return m, nil
 }
 
-func (m *layoutModel) nudge(dx, dy int) {
+func (m *Model) nudge(dx, dy int) {
 	if m.selected < 0 || m.selected >= len(m.screens) {
 		return
 	}
@@ -317,14 +412,13 @@ func (m *layoutModel) nudge(dx, dy int) {
 	}
 	m.screens[m.selected].X += dx
 	m.screens[m.selected].Y += dy
-	snapScreen(m.screens, m.selected, defaultSnap)
-	normalizeOrigin(m.screens)
+	NormalizeOrigin(m.screens)
 	m.reproject()
 	m.status = ""
 	m.isErr = false
 }
 
-func (m *layoutModel) rotateSelected() {
+func (m *Model) rotateSelected() {
 	if m.selected < 0 || m.selected >= len(m.screens) {
 		return
 	}
@@ -343,7 +437,7 @@ func (m *layoutModel) rotateSelected() {
 	m.isErr = false
 }
 
-func (m *layoutModel) setPrimarySelected() {
+func (m *Model) setPrimarySelected() {
 	if m.selected < 0 || m.selected >= len(m.screens) {
 		return
 	}
@@ -359,7 +453,7 @@ func (m *layoutModel) setPrimarySelected() {
 	m.isErr = false
 }
 
-func (m *layoutModel) toggleSelected() {
+func (m *Model) toggleSelected() {
 	if m.selected < 0 || m.selected >= len(m.screens) {
 		return
 	}
@@ -378,14 +472,14 @@ func (m *layoutModel) toggleSelected() {
 		}
 		s.Enabled = false
 		s.Primary = false
-		normalizeOrigin(m.screens)
+		NormalizeOrigin(m.screens)
 		m.reproject()
 		m.status = ""
 		m.isErr = false
 		return
 	}
 	// Enable placed flush to the right of all currently enabled screens.
-	_, minY, maxX, _, ok := enabledBounds(m.screens)
+	_, minY, maxX, _, ok := EnabledBounds(m.screens)
 	s.Enabled = true
 	if ok {
 		s.X = maxX
@@ -397,37 +491,39 @@ func (m *layoutModel) toggleSelected() {
 	if s.Rotate == "" {
 		s.Rotate = "normal"
 	}
-	normalizeOrigin(m.screens)
+	NormalizeOrigin(m.screens)
 	m.reproject()
 	m.status = ""
 	m.isErr = false
 }
 
-func (m layoutModel) View() string {
+// View implements tea.Model.
+func (m Model) View() string {
 	p := m.palette
 	cw := m.proj.width
 	canvas := renderCanvas(m.screens, m.proj, m.selected, p)
 
 	var b strings.Builder
 
-	// Header row (line 0).
-	title := p.Header("display layout")
-	_, _, maxX, maxY, ok := enabledBounds(m.screens)
-	meta := ""
-	if ok {
-		meta = fmt.Sprintf("%dx%d", maxX, maxY)
+	if m.opts.ShowHeader {
+		title := p.Header("display arrange")
+		_, _, maxX, maxY, ok := EnabledBounds(m.screens)
+		meta := ""
+		if ok {
+			meta = fmt.Sprintf("%dx%d", maxX, maxY)
+		}
+		if len(m.proj.overlap) > 0 {
+			meta = p.ErrBold("OVERLAP") + "  " + meta
+		}
+		b.WriteString(title)
+		if meta != "" {
+			b.WriteString("  ")
+			b.WriteString(meta)
+		}
+		b.WriteByte('\n')
 	}
-	if len(m.proj.overlap) > 0 {
-		meta = p.ErrBold("OVERLAP") + "  " + meta
-	}
-	b.WriteString(title)
-	if meta != "" {
-		b.WriteString("  ")
-		b.WriteString(meta)
-	}
-	b.WriteByte('\n')
 
-	// Canvas frame (rows 1 .. proj.height+2).
+	// Canvas frame.
 	b.WriteRune('┌')
 	b.WriteString(strings.Repeat("─", cw))
 	b.WriteRune('┐')
@@ -443,7 +539,7 @@ func (m layoutModel) View() string {
 	b.WriteRune('┘')
 	b.WriteByte('\n')
 
-	// Off tray row (line proj.height+3).
+	// Off tray row.
 	var offParts []string
 	for i, s := range m.screens {
 		if s.Enabled {
@@ -481,7 +577,7 @@ func (m layoutModel) View() string {
 	}
 	b.WriteByte('\n')
 
-	// Confirm prompt or status + key hints.
+	// Confirm prompt or status + optional key hints.
 	if m.mode == modeConfirm {
 		b.WriteString(p.Warn(fmt.Sprintf("Keep this layout? [y] keep  [n] revert (%ds)", m.countdown)))
 		b.WriteByte('\n')
@@ -496,7 +592,9 @@ func (m layoutModel) View() string {
 		}
 		b.WriteByte('\n')
 	}
-	b.WriteString(p.Dim("drag/hjkl move  tab select  r rotate  p primary  space on/off  enter apply  q quit"))
-	b.WriteByte('\n')
+	if m.opts.ShowHelp {
+		b.WriteString(p.Dim(m.HelpLine()))
+		b.WriteByte('\n')
+	}
 	return b.String()
 }

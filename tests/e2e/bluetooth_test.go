@@ -77,34 +77,34 @@ esac
 	}
 
 	// Get (JSON and text)
-	st := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "power", "get"}, env...).Stdout)
+	st := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "get"}, env...).Stdout)
 	if st.Backend != "bluetoothctl" || st.Controller != "AA:BB:CC:DD:EE:FF" || st.Name != "E2E-Host" || !st.Powered {
-		t.Fatalf("unexpected bluetooth power get JSON: %+v", st)
+		t.Fatalf("unexpected bluetooth get JSON: %+v", st)
 	}
-	txt := mustRunConf(t, []string{"--color=never", "bluetooth", "power", "get"}, env...).Stdout
+	txt := mustRunConf(t, []string{"--color=never", "bluetooth", "get"}, env...).Stdout
 	if !strings.Contains(txt, "bluetooth:") || !strings.Contains(txt, "on") {
-		t.Errorf("unexpected bluetooth power get text: %q", txt)
+		t.Errorf("unexpected bluetooth get text: %q", txt)
 	}
 
 	// Off -> verify -> On -> verify -> Toggle (off) -> Toggle (on)
-	offSt := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "power", "off"}, env...).Stdout)
+	offSt := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "off"}, env...).Stdout)
 	if offSt.Powered {
 		t.Fatalf("expected powered=false after off")
 	}
-	if cur := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "power", "get"}, env...).Stdout); cur.Powered {
+	if cur := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "get"}, env...).Stdout); cur.Powered {
 		t.Fatalf("expected powered=false on get after off")
 	}
 
-	onSt := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "power", "on"}, env...).Stdout)
+	onSt := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "on"}, env...).Stdout)
 	if !onSt.Powered {
 		t.Fatalf("expected powered=true after on")
 	}
 
-	tog1 := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "power", "toggle"}, env...).Stdout)
+	tog1 := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "toggle"}, env...).Stdout)
 	if tog1.Powered {
 		t.Fatalf("expected powered=false after first toggle")
 	}
-	tog2 := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "power", "toggle"}, env...).Stdout)
+	tog2 := mustJSON[domain.BluetoothStatus](t, mustRunConf(t, []string{"--json", "bluetooth", "toggle"}, env...).Stdout)
 	if !tog2.Powered {
 		t.Fatalf("expected powered=true after second toggle")
 	}
@@ -121,6 +121,6 @@ esac
 			}
 		}
 	}
-	badGet := runConf(t, []string{"--json", "bluetooth", "power", "get"}, failEnv...)
+	badGet := runConf(t, []string{"--json", "bluetooth", "get"}, failEnv...)
 	assertCleanJSONError(t, badGet, 1, "No default controller available")
 }

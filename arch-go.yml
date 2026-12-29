@@ -65,7 +65,7 @@ dependenciesRules:
 
   # Backends implement domain interfaces, use execx for external commands (never os/exec),
   # and register via registry. No cross-backend or CLI dependencies, no external libraries.
-  - package: "conf/internal/backends.**"
+  - package: "^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$"
     shouldOnlyDependsOn:
       internal:
         - "conf/internal/domain"
@@ -76,6 +76,20 @@ dependenciesRules:
         - "os/exec"
       external:
         - '^[\w.-]+/.+$'
+
+  # Bluetooth backend may additionally use pure-Go godbus/dbus for native BlueZ D-Bus access.
+  - package: "^conf/internal/backends/bluetooth$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/domain"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+      external:
+        - "github.com/godbus/dbus/v5"
+        - "github.com/godbus/dbus/v5.**"
+    shouldNotDependsOn:
+      standard:
+        - "os/exec"
 
   # Shared CLI helpers: may coordinate config/domain/execx/registry/term,
   # but never import app or concrete backends.
@@ -105,6 +119,7 @@ dependenciesRules:
         - "conf/internal/config"
         - "conf/internal/domain"
         - "conf/internal/term"
+        - "conf/internal/tui/layoutcanvas"
       external:
         - "github.com/spf13/cobra"
         - "github.com/charmbracelet/bubbletea"
@@ -117,7 +132,65 @@ dependenciesRules:
       standard:
         - "os/exec"
 
-  # Composition root: wires backends, CLI groups, config, audit, execx, registry, and term.
+  # Interactive layout canvas: pure domain + term + bubbletea.
+  - package: "^conf/internal/tui/layoutcanvas$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/domain"
+        - "conf/internal/term"
+      external:
+        - "github.com/charmbracelet/bubbletea"
+    shouldNotDependsOn:
+      standard:
+        - "os/exec"
+
+  # TUI shell: must not import app, backends, execx, registry, or os/exec.
+  - package: "^conf/internal/tui$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/cli"
+        - "conf/internal/config"
+        - "conf/internal/domain"
+        - "conf/internal/term"
+      external:
+        - "github.com/charmbracelet/bubbletea"
+        - "github.com/charmbracelet/lipgloss.**"
+        - "github.com/charmbracelet/x/ansi.**"
+        - "github.com/muesli/termenv.**"
+    shouldNotDependsOn:
+      internal:
+        - "conf/internal/app"
+        - "conf/internal/backends.**"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+      standard:
+        - "os/exec"
+
+  # TUI tabs: must not import app, backends, execx, registry, or os/exec.
+  - package: "^conf/internal/tui/tabs/.+$"
+    shouldOnlyDependsOn:
+      internal:
+        - "conf/internal/cli"
+        - "conf/internal/config"
+        - "conf/internal/domain"
+        - "conf/internal/term"
+        - "conf/internal/tui"
+        - "conf/internal/tui/layoutcanvas"
+      external:
+        - "github.com/charmbracelet/bubbletea"
+        - "github.com/charmbracelet/lipgloss.**"
+        - "github.com/charmbracelet/x/ansi.**"
+        - "github.com/muesli/termenv.**"
+    shouldNotDependsOn:
+      internal:
+        - "conf/internal/app"
+        - "conf/internal/backends.**"
+        - "conf/internal/execx"
+        - "conf/internal/registry"
+      standard:
+        - "os/exec"
+
+  # Composition root: wires backends, CLI groups, TUI, config, audit, execx, registry, and term.
   - package: "conf/internal/app"
     shouldOnlyDependsOn:
       internal:
@@ -129,6 +202,7 @@ dependenciesRules:
         - "conf/internal/execx"
         - "conf/internal/registry"
         - "conf/internal/term"
+        - "conf/internal/tui.**"
       external:
         - "github.com/spf13/cobra"
     shouldNotDependsOn:

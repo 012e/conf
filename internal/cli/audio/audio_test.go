@@ -52,10 +52,10 @@ func TestAudioSwitcherErrorDoesNotHardcodeBackends(t *testing.T) {
 	cmd.SilenceErrors = true
 
 	for _, args := range [][]string{
-		{"input", "list"},
-		{"input", "get"},
-		{"input", "set", "mic"},
-		{"output", "set", "speakers"},
+		{"mic", "list"},
+		{"mic", "get"},
+		{"mic", "set", "mic"},
+		{"speaker", "set", "speakers"},
 	} {
 		cmd.SetArgs(args)
 		err := cmd.Execute()
@@ -63,7 +63,7 @@ func TestAudioSwitcherErrorDoesNotHardcodeBackends(t *testing.T) {
 			t.Fatalf("args %v: expected error for non-switcher backend", args)
 		}
 		msg := err.Error()
-		if !strings.Contains(msg, `audio backend "fake-basic" does not support switching devices or listing inputs`) {
+		if !strings.Contains(msg, `audio backend "fake-basic" does not support switching devices or listing microphones`) {
 			t.Fatalf("args %v: unexpected error message %q", args, msg)
 		}
 		if strings.Contains(msg, "wpctl") || strings.Contains(msg, "pactl") {
@@ -245,8 +245,8 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 
 func TestAudioListJSONReturnsEmptyArrayWhenNil(t *testing.T) {
 	for _, args := range [][]string{
-		{"audio", "output", "list", "--json"},
-		{"audio", "input", "list", "--json"},
+		{"audio", "speaker", "list", "--json"},
+		{"audio", "mic", "list", "--json"},
 	} {
 		rec := &recordingAudio{sinks: nil, sources: nil}
 		root, stdout := newTestRoot(rec, "fake-rec")

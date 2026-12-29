@@ -53,3 +53,29 @@ func (b *setxkbmapBackend) SetKeyboardRepeat(delayMs, rateHz int) (domain.Keyboa
 	}
 	return b.GetKeyboardRepeat()
 }
+
+func (b *setxkbmapBackend) SetKeyboardRepeatEnabled(mode domain.SwitchMode) (domain.KeyboardRepeatState, error) {
+	var arg string
+	switch mode {
+	case domain.SwitchOn:
+		arg = "on"
+	case domain.SwitchOff:
+		arg = "off"
+	case domain.SwitchToggle:
+		cur, err := b.GetKeyboardRepeat()
+		if err != nil {
+			return domain.KeyboardRepeatState{}, err
+		}
+		if cur.Enabled {
+			arg = "off"
+		} else {
+			arg = "on"
+		}
+	default:
+		return domain.KeyboardRepeatState{}, fmt.Errorf("invalid repeat mode %q", mode)
+	}
+	if _, err := b.r.Run("xset", "r", arg); err != nil {
+		return domain.KeyboardRepeatState{}, err
+	}
+	return b.GetKeyboardRepeat()
+}

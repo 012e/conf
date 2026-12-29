@@ -1,11 +1,14 @@
 package bluetooth_test
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"conf/internal/backends/bluetooth"
+	"conf/internal/domain"
 )
 
 type fakeRunner struct {
@@ -156,5 +159,311 @@ func TestBluetoothctlSetPower(t *testing.T) {
 				t.Fatalf("SetPower(%q): arg=%q powered=%v, want arg=%q powered=%v", tc.mode, gotArg, st.Powered, tc.wantArg, tc.wantPowered)
 			}
 		})
+	}
+}
+
+func newManager(t *testing.T, r *fakeRunner) domain.BluetoothManager {
+	t.Helper()
+	b, err := bluetooth.BluetoothctlFactory(r).New()
+	if err != nil {
+		t.Fatalf("New(): %v", err)
+	}
+	mgr, ok := b.(domain.BluetoothManager)
+	if !ok {
+		t.Fatalf("expected backend to implement domain.BluetoothManager")
+	}
+	return mgr
+}
+
+func TestBluetoothctlListAdaptersMultiController(t *testing.T) {
+	r := &fakeRunner{
+		bins: map[string]bool{"bluetoothctl": true},
+		runFn: func(name string, args ...string) (string, error) {
+			if name != "bluetoothctl" {
+				return "", errors.New("unexpected binary: " + name)
+			}
+			key := strings.Join(args, " ")
+			switch key {
+			case "list":
+				return "Controller 11:22:33:44:55:66 aux-bt\nController AA:BB:CC:DD:EE:FF primary-bt [default]\n", nil
+			case "show 11:22:33:44:55:66":
+				return strings.Join([]string{
+					"Controller 11:22:33:44:55:66 (public)",
+					"\tName: aux-bt",
+					"\tPowered: no",
+					"\tPairable: no",
+					"\tDiscoverable: no",
+					"\tDiscovering: no",
+				}, "\n"), nil
+			case "show AA:BB:CC:DD:EE:FF":
+				return strings.Join([]string{
+					"Controller AA:BB:CC:DD:EE:FF (public)",
+					"\tName: primary-bt",
+					"\tAlias: Desk BT",
+					"\tPowered: yes",
+					"\tPairable: yes",
+					"\tDiscoverable: no",
+					"\tDiscovering: yes",
+				}, "\n"), nil
+			case "devices":
+				return "Device DE:AD:BE:EF:00:01 WH-1000XM5\nDevice DE:AD:BE:EF:00:02\n", nil
+			case "info DE:AD:BE:EF:00:01":
+				return strings.Join([]string{
+					"Device DE:AD:BE:EF:00:01 (public)",
+					"\tName: WH-1000XM5",
+					"\tAlias: My Headphones",
+					"\tIcon: audio-headset",
+					"\tPaired: yes",
+					"\tTrusted: yes",
+					"\tConnected: yes",
+					"\tBattery Percentage: 0x64 (100)",
+				}, "\n"), nil
+			case "info DE:AD:BE:EF:00:02":
+				return "", errors.New("info failed")
+			default:
+				return "", errors.New("unexpected args: " + key)
+			}
+		},
+	}
+
+	mgr := newManager(t, r)
+	adapters, err := mgr.ListAdapters(context.Background())
+	if err != nil {
+		t.Fatalf("ListAdapters(): %v", err)
+	}
+	if len(adapters) != 2 {
+		t.Fatalf("len(adapters)=%d, want 2", len(adapters))
+	}
+
+	aux := adapters[0]
+	if aux.Address != "11:22:33:44:55:66" || aux.Name != "aux-bt" || aux.Alias != "aux-bt" || aux.Powered {
+		t.Fatalf("unexpected aux adapter: %+v", aux)
+	}
+	if aux.Devices == nil || len(aux.Devices) != 0 {
+		t.Fatalf("expected empty non-nil devices on aux adapter, got %#v", aux.Devices)
+	}
+
+	primary := adapters[1]
+	if primary.Address != "AA:BB:CC:DD:EE:FF" || primary.Name != "primary-bt" || primary.Alias != "Desk BT" {
+		t.Fatalf("unexpected primary adapter identity: %+v", primary)
+	}
+	if !primary.Powered || !primary.Pairable || primary.Discoverable || !primary.Discovering {
+		t.Fatalf("unexpected primary adapter flags: %+v", primary)
+	}
+	if len(primary.Devices) != 2 {
+		t.Fatalf("len(primary.Devices)=%d, want 2", len(primary.Devices))
+	}
+
+	d0 := primary.Devices[0]
+	if d0.Address != "DE:AD:BE:EF:00:01" || d0.Name != "WH-1000XM5" || d0.Alias != "My Headphones" || d0.Icon != "audio-headset" {
+		t.Fatalf("unexpected device 0 metadata: %+v", d0)
+	}
+	if !d0.Paired || !d0.Trusted || !d0.Connected {
+		t.Fatalf("unexpected device 0 flags: %+v", d0)
+	}
+	if d0.BatteryPercentage == nil || *d0.BatteryPercentage != 100 {
+		t.Fatalf("expected BatteryPercentage=100, got %v", d0.BatteryPercentage)
+	}
+
+	d1 := primary.Devices[1]
+	if d1.Address != "DE:AD:BE:EF:00:02" || d1.Alias != "DE:AD:BE:EF:00:02" {
+		t.Fatalf("unexpected fallback device 1: %+v", d1)
+	}
+}
+
+func TestBluetoothctlListAdaptersFallbackAndDevicesError(t *testing.T) {
+	cases := []struct {
+		name      string
+		listOut   string
+		listErr   error
+		deviceErr error
+	}{
+		{name: "list error", listErr: errors.New("list unsupported")},
+		{name: "empty list output", listOut: "\n"},
+		{name: "devices error non-fatal", listErr: errors.New("list unsupported"), deviceErr: errors.New("no devices")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &fakeRunner{
+				bins: map[string]bool{"bluetoothctl": true},
+				runFn: func(name string, args ...string) (string, error) {
+					key := strings.Join(args, " ")
+					switch key {
+					case "list":
+						return tc.listOut, tc.listErr
+					case "show":
+						return showOutput("yes") + "\tPairable: yes\n\tDiscoverable: yes\n\tDiscovering: no\n", nil
+					case "devices":
+						if tc.deviceErr != nil {
+							return "", tc.deviceErr
+						}
+						return "Device 00:11:22:33:44:55 Mouse\n", nil
+					case "info 00:11:22:33:44:55":
+						return "Device 00:11:22:33:44:55\n\tName: Mouse\n\tPaired: yes\n\tTrusted: no\n\tConnected: no\n\tBattery Percentage: 0x32 (50)\n", nil
+					default:
+						return "", errors.New("unexpected args: " + key)
+					}
+				},
+			}
+			mgr := newManager(t, r)
+			adapters, err := mgr.ListAdapters(context.Background())
+			if err != nil {
+				t.Fatalf("ListAdapters(): %v", err)
+			}
+			if len(adapters) != 1 {
+				t.Fatalf("len(adapters)=%d, want 1", len(adapters))
+			}
+			a := adapters[0]
+			if a.Address != "AA:BB:CC:DD:EE:FF" || a.Name != "host-bt" || a.Alias != "host-bt" {
+				t.Fatalf("unexpected adapter: %+v", a)
+			}
+			if !a.Powered || !a.Pairable || !a.Discoverable || a.Discovering {
+				t.Fatalf("unexpected flags: %+v", a)
+			}
+			if tc.deviceErr != nil {
+				if a.Devices == nil || len(a.Devices) != 0 {
+					t.Fatalf("expected empty non-nil Devices slice, got %#v", a.Devices)
+				}
+				return
+			}
+			if len(a.Devices) != 1 || a.Devices[0].Alias != "Mouse" || a.Devices[0].BatteryPercentage == nil || *a.Devices[0].BatteryPercentage != 50 {
+				t.Fatalf("unexpected devices: %+v", a.Devices)
+			}
+		})
+	}
+}
+
+func TestBluetoothctlManagerMutations(t *testing.T) {
+	const (
+		adapterMAC = "AA:BB:CC:DD:EE:FF"
+		deviceMAC  = "11:22:33:44:55:66"
+	)
+
+	cases := []struct {
+		name     string
+		call     func(ctx context.Context, mgr domain.BluetoothManager) error
+		wantCmds [][]string
+	}{
+		{
+			name:     "SetAdapterPower on with MAC",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPower(ctx, adapterMAC, true) },
+			wantCmds: [][]string{{"select", adapterMAC}, {"power", "on"}},
+		},
+		{
+			name:     "SetAdapterPower off without MAC",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPower(ctx, "hci0", false) },
+			wantCmds: [][]string{{"power", "off"}},
+		},
+		{
+			name:     "SetAdapterPairable on",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPairable(ctx, "", true) },
+			wantCmds: [][]string{{"pairable", "on"}},
+		},
+		{
+			name:     "SetAdapterPairable off",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPairable(ctx, adapterMAC, false) },
+			wantCmds: [][]string{{"select", adapterMAC}, {"pairable", "off"}},
+		},
+		{
+			name:     "SetAdapterDiscoverable on",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterDiscoverable(ctx, "", true) },
+			wantCmds: [][]string{{"discoverable", "on"}},
+		},
+		{
+			name:     "SetAdapterDiscoverable off",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterDiscoverable(ctx, "", false) },
+			wantCmds: [][]string{{"discoverable", "off"}},
+		},
+		{
+			name:     "StartDiscovery",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.StartDiscovery(ctx, adapterMAC) },
+			wantCmds: [][]string{{"select", adapterMAC}, {"--timeout", "5", "scan", "on"}},
+		},
+		{
+			name:     "StopDiscovery",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.StopDiscovery(ctx, "") },
+			wantCmds: [][]string{{"scan", "off"}},
+		},
+		{
+			name:     "ConnectDevice",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.ConnectDevice(ctx, "", deviceMAC) },
+			wantCmds: [][]string{{"connect", deviceMAC}},
+		},
+		{
+			name:     "DisconnectDevice",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.DisconnectDevice(ctx, "", deviceMAC) },
+			wantCmds: [][]string{{"disconnect", deviceMAC}},
+		},
+		{
+			name:     "PairDevice",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.PairDevice(ctx, "", deviceMAC) },
+			wantCmds: [][]string{{"pair", deviceMAC}},
+		},
+		{
+			name:     "RemoveDevice",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.RemoveDevice(ctx, "", deviceMAC) },
+			wantCmds: [][]string{{"remove", deviceMAC}},
+		},
+		{
+			name:     "SetDeviceTrusted true",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetDeviceTrusted(ctx, "", deviceMAC, true) },
+			wantCmds: [][]string{{"trust", deviceMAC}},
+		},
+		{
+			name:     "SetDeviceTrusted false",
+			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetDeviceTrusted(ctx, "", deviceMAC, false) },
+			wantCmds: [][]string{{"untrust", deviceMAC}},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got [][]string
+			r := &fakeRunner{
+				bins: map[string]bool{"bluetoothctl": true},
+				runFn: func(name string, args ...string) (string, error) {
+					if name != "bluetoothctl" {
+						return "", errors.New("unexpected binary: " + name)
+					}
+					cp := slices.Clone(args)
+					got = append(got, cp)
+					return "", nil
+				},
+			}
+			mgr := newManager(t, r)
+			if err := tc.call(context.Background(), mgr); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(got) != len(tc.wantCmds) {
+				t.Fatalf("got commands %v, want %v", got, tc.wantCmds)
+			}
+			for i := range got {
+				if !slices.Equal(got[i], tc.wantCmds[i]) {
+					t.Fatalf("cmd[%d]=%v, want %v", i, got[i], tc.wantCmds[i])
+				}
+			}
+		})
+	}
+}
+
+func TestBluetoothctlSetDeviceAliasError(t *testing.T) {
+	var ran bool
+	r := &fakeRunner{
+		bins: map[string]bool{"bluetoothctl": true},
+		runFn: func(name string, args ...string) (string, error) {
+			ran = true
+			return "", nil
+		},
+	}
+	mgr := newManager(t, r)
+	err := mgr.SetDeviceAlias(context.Background(), "", "11:22:33:44:55:66", "My Speaker")
+	if err == nil {
+		t.Fatalf("expected error from SetDeviceAlias")
+	}
+	if !strings.Contains(err.Error(), "renaming devices requires the bluez D-Bus backend") {
+		t.Fatalf("unexpected error message: %v", err)
+	}
+	if ran {
+		t.Fatalf("SetDeviceAlias must not invoke bluetoothctl")
 	}
 }

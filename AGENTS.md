@@ -10,6 +10,7 @@
 - `internal/registry/` — generic `Registry[T]` / `Factory[T]` (`--backend` > `config.toml` > highest-priority passing `Probe()`).
 - `internal/backends/<domain>/` — backend implementations; run external commands via `execx.Runner` (not `os/exec`) so probes/commands stay testable and bounded by `execx.DefaultTimeout`.
 - `internal/cli/<group>/` — Cobra command groups sharing helpers in `internal/cli/` (`Env`, `NewBoolSwitchCmd`, `AddBackendFlag`, `AllowNegativeArgs`, `EmitJSON`, `NonNilSlice`).
+- `internal/tui/` — interactive Bubble Tea shell (`tab.go`, `shell.go`, `layoutcanvas/`, `tabs/<name>/`).
 - `internal/config/`, `internal/term/`, `internal/execx/` — Viper config (`CONF_*` env overrides), TTY-aware Lipgloss palettes, command runner.
 - `tests/e2e/` — `//go:build e2e` tests (run under Docker via `Dockerfile.e2e` / `tests/e2e/run.sh`).
 
@@ -18,8 +19,9 @@
 - **Version control**: use the GitButler CLI (`but`) for all git write operations (commit, branch, push, pull, stash, etc.) instead of `git` write commands.
 - **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()`, and register it in `internal/app/app.go`.
 - **New domain**: also update `knownDomains` in `internal/config/config.go`, `Env` + `Registries()` in `internal/cli/env.go`, and `NewRootCmd()` in `internal/app/app.go`.
+- **New TUI tab**: implement `tui.Tab` in `internal/tui/tabs/<name>/` and register it in `buildTUITabs` in `internal/app/tui_cmd.go`.
 - **CLI flags & output**:
-  - Scope `--backend` to the command/subgroup owning the registry (e.g. `display brightness`, `input pointer`).
+  - Scope `--backend` to the command/subgroup owning the registry (e.g. `display brightness`, `power battery`).
   - Use `cli.AllowNegativeArgs` on commands accepting negative values like `-5%`.
   - Support `--json` via `Env.EmitJSON`, wrap slices with `cli.NonNilSlice` (avoid `null`), and keep stdout clean in JSON mode.
   - Exit codes: `0` ok, `1` runtime error, `2` usage / unknown-backend error.

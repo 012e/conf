@@ -23,16 +23,16 @@ func TestAudioPactlFullFlow(t *testing.T) {
 	base := []string{"audio", "--backend", "pactl"}
 	baseJSON := []string{"--json", "audio", "--backend", "pactl"}
 
-	// Output list / get
-	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "list"), env...).Stdout)
+	// Speaker list / get
+	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "list"), env...).Stdout)
 	if len(sinks) == 0 {
 		t.Fatal("expected at least one pactl sink")
 	}
-	origSink := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "get"), env...).Stdout)
+	origSink := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "get"), env...).Stdout)
 	origVol := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "get"), env...).Stdout)["volume"]
 	origMute := mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "get"), env...).Stdout)["muted"]
 	t.Cleanup(func() {
-		_ = runConf(t, append(base, "output", "set", origSink.Name), env...)
+		_ = runConf(t, append(base, "speaker", "set", origSink.Name), env...)
 		_ = runConf(t, append(base, "volume", "set", intStr(origVol)+"%"), env...)
 		mode := "off"
 		if origMute {
@@ -87,13 +87,13 @@ func TestAudioPactlFullFlow(t *testing.T) {
 				break
 			}
 		}
-		switched := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "set", other), env...).Stdout)
+		switched := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "set", other), env...).Stdout)
 		if switched.Name != other || !switched.Default {
-			t.Fatalf("output set %q returned %+v", other, switched)
+			t.Fatalf("speaker set %q returned %+v", other, switched)
 		}
-		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "get"), env...).Stdout)
+		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "get"), env...).Stdout)
 		if cur.Name != other {
-			t.Fatalf("output get after switch = %q, want %q", cur.Name, other)
+			t.Fatalf("speaker get after switch = %q, want %q", cur.Name, other)
 		}
 
 		// Alias resolution via config file
@@ -102,25 +102,25 @@ func TestAudioPactlFullFlow(t *testing.T) {
 		if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		aliased := mustJSON[domain.AudioDevice](t, mustRunConf(t, append([]string{"--config", cfgPath}, append(baseJSON, "output", "set", "fav")...), env...).Stdout)
+		aliased := mustJSON[domain.AudioDevice](t, mustRunConf(t, append([]string{"--config", cfgPath}, append(baseJSON, "speaker", "set", "fav")...), env...).Stdout)
 		if aliased.Name != origSink.Name {
-			t.Fatalf("alias output set 'fav' = %q, want %q", aliased.Name, origSink.Name)
+			t.Fatalf("alias speaker set 'fav' = %q, want %q", aliased.Name, origSink.Name)
 		}
 	}
 
-	// Input sources (skipping *.monitor)
-	sources := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "list"), env...).Stdout)
+	// Mic sources (skipping *.monitor)
+	sources := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "list"), env...).Stdout)
 	if len(sources) == 0 {
 		t.Skip("no non-monitor PulseAudio sources configured")
 	}
 	for _, src := range sources {
 		if strings.HasSuffix(src.Name, ".monitor") {
-			t.Errorf("input list unexpectedly included monitor source %q", src.Name)
+			t.Errorf("mic list unexpectedly included monitor source %q", src.Name)
 		}
 	}
-	origSrc := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "get"), env...).Stdout)
+	origSrc := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "get"), env...).Stdout)
 	t.Cleanup(func() {
-		_ = runConf(t, append(base, "input", "set", origSrc.Name), env...)
+		_ = runConf(t, append(base, "mic", "set", origSrc.Name), env...)
 	})
 	if len(sources) >= 2 {
 		otherSrc := ""
@@ -130,13 +130,13 @@ func TestAudioPactlFullFlow(t *testing.T) {
 				break
 			}
 		}
-		sw := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "set", otherSrc), env...).Stdout)
+		sw := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "set", otherSrc), env...).Stdout)
 		if sw.Name != otherSrc {
-			t.Fatalf("input set %q returned %+v", otherSrc, sw)
+			t.Fatalf("mic set %q returned %+v", otherSrc, sw)
 		}
-		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "get"), env...).Stdout)
+		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "get"), env...).Stdout)
 		if cur.Name != otherSrc {
-			t.Fatalf("input get after switch = %q, want %q", cur.Name, otherSrc)
+			t.Fatalf("mic get after switch = %q, want %q", cur.Name, otherSrc)
 		}
 	}
 }
@@ -162,13 +162,13 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 		_ = runConf(t, append(base, "mute", mode), env...)
 	})
 
-	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "list"), env...).Stdout)
+	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "list"), env...).Stdout)
 	if len(sinks) == 0 {
 		t.Fatalf("expected at least one wpctl sink")
 	}
-	origSink := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "get"), env...).Stdout)
+	origSink := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "get"), env...).Stdout)
 	t.Cleanup(func() {
-		_ = runConf(t, append(base, "output", "set", origSink.Name), env...)
+		_ = runConf(t, append(base, "speaker", "set", origSink.Name), env...)
 	})
 
 	if len(sinks) >= 2 {
@@ -179,21 +179,21 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 				break
 			}
 		}
-		switched := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "set", other), env...).Stdout)
+		switched := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "set", other), env...).Stdout)
 		if switched.Name != other || !switched.Default {
-			t.Fatalf("wpctl output set %q returned %+v", other, switched)
+			t.Fatalf("wpctl speaker set %q returned %+v", other, switched)
 		}
-		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "get"), env...).Stdout)
+		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "get"), env...).Stdout)
 		if cur.Name != other {
-			t.Fatalf("wpctl output get after switch = %q, want %q", cur.Name, other)
+			t.Fatalf("wpctl speaker get after switch = %q, want %q", cur.Name, other)
 		}
 	}
 
-	sources := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "list"), env...).Stdout)
+	sources := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "list"), env...).Stdout)
 	if len(sources) >= 2 {
-		origSrc := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "get"), env...).Stdout)
+		origSrc := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "get"), env...).Stdout)
 		t.Cleanup(func() {
-			_ = runConf(t, append(base, "input", "set", origSrc.Name), env...)
+			_ = runConf(t, append(base, "mic", "set", origSrc.Name), env...)
 		})
 		otherSrc := ""
 		for _, s := range sources {
@@ -202,13 +202,13 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 				break
 			}
 		}
-		sw := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "set", otherSrc), env...).Stdout)
+		sw := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "set", otherSrc), env...).Stdout)
 		if sw.Name != otherSrc {
-			t.Fatalf("wpctl input set %q returned %+v", otherSrc, sw)
+			t.Fatalf("wpctl mic set %q returned %+v", otherSrc, sw)
 		}
-		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "get"), env...).Stdout)
+		cur := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "get"), env...).Stdout)
 		if cur.Name != otherSrc {
-			t.Fatalf("wpctl input get after switch = %q, want %q", cur.Name, otherSrc)
+			t.Fatalf("wpctl mic get after switch = %q, want %q", cur.Name, otherSrc)
 		}
 	}
 
@@ -250,21 +250,21 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 	base := []string{"audio", "--backend", "pactl"}
 	baseJSON := []string{"--json", "audio", "--backend", "pactl"}
 
-	origSink := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "get"), env...).Stdout)
+	origSink := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "get"), env...).Stdout)
 	origVol := mustJSON[map[string]int](t, mustRunConf(t, append(baseJSON, "volume", "get"), env...).Stdout)["volume"]
 	origMute := mustJSON[map[string]bool](t, mustRunConf(t, append(baseJSON, "mute", "get"), env...).Stdout)["muted"]
-	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "list"), env...).Stdout)
-	sources := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "list"), env...).Stdout)
+	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "list"), env...).Stdout)
+	sources := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "list"), env...).Stdout)
 
 	var origSrc string
 	if len(sources) > 0 {
-		origSrc = mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "get"), env...).Stdout).Name
+		origSrc = mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "get"), env...).Stdout).Name
 	}
 
 	t.Cleanup(func() {
-		_ = runConf(t, append(base, "output", "set", origSink.Name), env...)
+		_ = runConf(t, append(base, "speaker", "set", origSink.Name), env...)
 		if origSrc != "" {
-			_ = runConf(t, append(base, "input", "set", origSrc), env...)
+			_ = runConf(t, append(base, "mic", "set", origSrc), env...)
 		}
 		_ = runConf(t, append(base, "volume", "set", intStr(origVol)+"%"), env...)
 		mode := "off"
@@ -286,41 +286,41 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 	badRelMinus := runConf(t, append(baseJSON, "volume", "set", "-10%"), env...)
 	assertCleanJSONError(t, badRelMinus, 2, "unknown shorthand flag")
 
-	// Text output headers for output list and input list.
-	outListTxt := mustRunConf(t, append(base, "output", "list"), env...).Stdout
+	// Text output headers for speaker list and mic list.
+	outListTxt := mustRunConf(t, append(base, "speaker", "list"), env...).Stdout
 	for _, col := range []string{"ID", "VOL", "DEVICE", "NAME", origSink.Name} {
 		if !strings.Contains(outListTxt, col) {
-			t.Errorf("output list text missing %q:\n%s", col, outListTxt)
+			t.Errorf("speaker list text missing %q:\n%s", col, outListTxt)
 		}
 	}
 
 	if len(sinks) >= 2 {
 		// Substring/description matching for e2e_headphones.
-		swOut := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "output", "set", "Headphones"), env...).Stdout)
+		swOut := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "speaker", "set", "Headphones"), env...).Stdout)
 		if !strings.Contains(strings.ToLower(swOut.Description+swOut.Name), "headphone") {
-			t.Fatalf("substring output set Headphones returned %+v", swOut)
+			t.Fatalf("substring speaker set Headphones returned %+v", swOut)
 		}
 
 		// Ambiguous query fails cleanly.
-		amb := runConf(t, append(baseJSON, "output", "set", "e2e_"), env...)
+		amb := runConf(t, append(baseJSON, "speaker", "set", "e2e_"), env...)
 		assertCleanJSONError(t, amb, 1, "ambiguous")
 	}
 
 	// Unknown device fails cleanly.
-	unk := runConf(t, append(baseJSON, "output", "set", "no-such-sink-xyz"), env...)
+	unk := runConf(t, append(baseJSON, "speaker", "set", "no-such-sink-xyz"), env...)
 	assertCleanJSONError(t, unk, 1, "")
 
 	if len(sources) >= 2 {
-		inListTxt := mustRunConf(t, append(base, "input", "list"), env...).Stdout
+		inListTxt := mustRunConf(t, append(base, "mic", "list"), env...).Stdout
 		for _, col := range []string{"ID", "VOL", "DEVICE", "NAME", origSrc} {
 			if !strings.Contains(inListTxt, col) {
-				t.Errorf("input list text missing %q:\n%s", col, inListTxt)
+				t.Errorf("mic list text missing %q:\n%s", col, inListTxt)
 			}
 		}
 
-		swIn := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "input", "set", "Mic_B"), env...).Stdout)
+		swIn := mustJSON[domain.AudioDevice](t, mustRunConf(t, append(baseJSON, "mic", "set", "Mic_B"), env...).Stdout)
 		if !strings.Contains(strings.ToLower(swIn.Description+swIn.Name), "mic_b") {
-			t.Fatalf("substring input set Mic_B returned %+v", swIn)
+			t.Fatalf("substring mic set Mic_B returned %+v", swIn)
 		}
 
 		// [aliases.audio_inputs] resolution via config file.
@@ -329,9 +329,9 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 		if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		aliased := mustJSON[domain.AudioDevice](t, mustRunConf(t, append([]string{"--config", cfgPath}, append(baseJSON, "input", "set", "mainmic")...), env...).Stdout)
+		aliased := mustJSON[domain.AudioDevice](t, mustRunConf(t, append([]string{"--config", cfgPath}, append(baseJSON, "mic", "set", "mainmic")...), env...).Stdout)
 		if aliased.Name != origSrc {
-			t.Fatalf("alias input set mainmic = %q, want %q", aliased.Name, origSrc)
+			t.Fatalf("alias mic set mainmic = %q, want %q", aliased.Name, origSrc)
 		}
 	}
 }
@@ -386,25 +386,25 @@ func TestAudioAmixerLifecycleAndFallback(t *testing.T) {
 		t.Fatalf("amixer mute off failed")
 	}
 
-	// Output list / get.
-	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "output", "list"}, env...).Stdout)
+	// Speaker list / get.
+	sinks := mustJSON[[]domain.AudioDevice](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "speaker", "list"}, env...).Stdout)
 	if len(sinks) != 1 || sinks[0].Name != "Master" {
-		t.Fatalf("amixer output list = %+v, want [Master]", sinks)
+		t.Fatalf("amixer speaker list = %+v, want [Master]", sinks)
 	}
-	outGet := mustJSON[domain.AudioDevice](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "output", "get"}, env...).Stdout)
+	outGet := mustJSON[domain.AudioDevice](t, mustRunConf(t, []string{"--json", "audio", "--backend", "amixer", "speaker", "get"}, env...).Stdout)
 	if outGet.Name != "Master" {
-		t.Fatalf("amixer output get = %+v, want Master", outGet)
+		t.Fatalf("amixer speaker get = %+v, want Master", outGet)
 	}
 
 	// Unsupported switcher ops fail cleanly in JSON mode.
 	for _, args := range [][]string{
-		{"--json", "audio", "--backend", "amixer", "output", "set", "foo"},
-		{"--json", "audio", "--backend", "amixer", "input", "list"},
-		{"--json", "audio", "--backend", "amixer", "input", "get"},
-		{"--json", "audio", "--backend", "amixer", "input", "set", "foo"},
+		{"--json", "audio", "--backend", "amixer", "speaker", "set", "foo"},
+		{"--json", "audio", "--backend", "amixer", "mic", "list"},
+		{"--json", "audio", "--backend", "amixer", "mic", "get"},
+		{"--json", "audio", "--backend", "amixer", "mic", "set", "foo"},
 	} {
 		r := runConf(t, args, env...)
-		assertCleanJSONError(t, r, 1, "does not support switching devices or listing inputs")
+		assertCleanJSONError(t, r, 1, "does not support switching devices or listing microphones")
 	}
 
 	// Auto-fallback to real amixer when wpctl and pactl are absent from PATH.

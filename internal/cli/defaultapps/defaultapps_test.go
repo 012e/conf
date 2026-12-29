@@ -230,7 +230,7 @@ func TestListRolesStatesAndJSON(t *testing.T) {
 	}
 
 	root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
-	root.SetArgs([]string{"default-apps", "list"})
+	root.SetArgs([]string{"default-apps", "role", "list"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("list failed: %v", err)
 	}
@@ -249,7 +249,7 @@ func TestListRolesStatesAndJSON(t *testing.T) {
 
 	// JSON view
 	root, stdout, _ = newTestRoot(t, b, "mimeapps", nil)
-	root.SetArgs([]string{"--json", "default-apps", "list"})
+	root.SetArgs([]string{"--json", "default-apps", "role", "list"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("list --json failed: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestListRolesStatesAndJSON(t *testing.T) {
 func TestListAllFlagRemoved(t *testing.T) {
 	b := &basicBackend{}
 	root, _, _ := newTestRoot(t, b, "mimeapps", nil)
-	root.SetArgs([]string{"default-apps", "list", "--all"})
+	root.SetArgs([]string{"default-apps", "role", "list", "--all"})
 	if err := root.Execute(); err == nil {
 		t.Fatal("expected error for removed --all flag on default-apps list")
 	}
@@ -384,7 +384,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Role + shadowing note
 	t.Run("role with shadow note", func(t *testing.T) {
 		root, stdout, stderr := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "get", "pdf"})
+		root.SetArgs([]string{"default-apps", "role", "get", "pdf"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("get pdf failed: %v", err)
 		}
@@ -402,7 +402,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	for _, target := range []string{"application/pdf", ".pdf", "mailto:", "https://", "image/*"} {
 		t.Run("layer1_rejects_"+target, func(t *testing.T) {
 			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
-			root.SetArgs([]string{"default-apps", "get", target})
+			root.SetArgs([]string{"default-apps", "role", "get", target})
 			err := root.Execute()
 			if err == nil {
 				t.Fatalf("expected error for MIME target %q on Layer 1", target)
@@ -423,7 +423,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected error for role %q on Layer 2", role)
 			}
-			want := "conf default-apps get " + strings.ToLower(role)
+			want := "conf default-apps role get " + strings.ToLower(role)
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q missing %q", err.Error(), want)
 			}
@@ -512,7 +512,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Mixed multi-MIME role
 	t.Run("mixed role", func(t *testing.T) {
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "get", "browser"})
+		root.SetArgs([]string{"default-apps", "role", "get", "browser"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("get browser failed: %v", err)
 		}
@@ -526,7 +526,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Unknown role suggestions (Layer 1)
 	t.Run("unknown role suggestions", func(t *testing.T) {
 		root, _, _ := newTestRoot(t, b, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "get", "browsr"})
+		root.SetArgs([]string{"default-apps", "role", "get", "browsr"})
 		err := root.Execute()
 		if err == nil {
 			t.Fatal("expected error for unknown role")
@@ -594,7 +594,7 @@ myzen = "app.zen_browser.zen.desktop"
 		t.Run(tc.name, func(t *testing.T) {
 			b := &basicBackend{installed: sampleInstalled()}
 			root, stdout, _ := newTestRoot(t, b, "mimeapps", cfg)
-			root.SetArgs([]string{"default-apps", "set", "pdf", tc.query})
+			root.SetArgs([]string{"default-apps", "role", "set", "pdf", tc.query})
 			if err := root.Execute(); err != nil {
 				t.Fatalf("set pdf %q failed: %v", tc.query, err)
 			}
@@ -611,7 +611,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("ambiguous match", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"default-apps", "set", "pdf", "reader"})
+		root.SetArgs([]string{"default-apps", "role", "set", "pdf", "reader"})
 		err := root.Execute()
 		if err == nil {
 			t.Fatal("expected ambiguity error")
@@ -627,7 +627,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("typo suggestions", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"default-apps", "set", "browser", "firfox"})
+		root.SetArgs([]string{"default-apps", "role", "set", "browser", "firfox"})
 		err := root.Execute()
 		if err == nil {
 			t.Fatal("expected not-found error")
@@ -641,7 +641,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("force without .desktop errors", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"default-apps", "set", "--force", "pdf", "customapp"})
+		root.SetArgs([]string{"default-apps", "role", "set", "--force", "pdf", "customapp"})
 		err := root.Execute()
 		if err == nil || !strings.Contains(err.Error(), ".desktop") {
 			t.Fatalf("expected .desktop requirement error, got: %v", err)
@@ -651,7 +651,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("force with .desktop succeeds", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"default-apps", "set", "--force", "pdf", "custom.app.desktop"})
+		root.SetArgs([]string{"default-apps", "role", "set", "--force", "pdf", "custom.app.desktop"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("set --force failed: %v", err)
 		}
@@ -673,7 +673,7 @@ myzen = "app.zen_browser.zen.desktop"
 		}
 		root, stdout, stderr := newTestRoot(t, b, "mimeapps", cfg)
 		// mpv does not advertise application/pdf; duplicate zathura should be deduped.
-		root.SetArgs([]string{"default-apps", "set", "pdf", "mpv", "zathura", "org.pwmt.zathura.desktop", "evince"})
+		root.SetArgs([]string{"default-apps", "role", "set", "pdf", "mpv", "zathura", "org.pwmt.zathura.desktop", "evince"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("set with fallbacks failed: %v", err)
 		}
@@ -696,7 +696,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("dry run JSON and text", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"default-apps", "set", "--dry-run", "browser", "firefox", "chromium"})
+		root.SetArgs([]string{"default-apps", "role", "set", "--dry-run", "browser", "firefox", "chromium"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("set --dry-run failed: %v", err)
 		}
@@ -708,7 +708,7 @@ myzen = "app.zen_browser.zen.desktop"
 		}
 
 		root, stdout, stderr := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"--json", "default-apps", "set", "--dry-run", "pdf", "mpv"})
+		root.SetArgs([]string{"--json", "default-apps", "role", "set", "--dry-run", "pdf", "mpv"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("set --dry-run --json failed: %v", err)
 		}
@@ -733,7 +733,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("layer1 set rejects mime", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"default-apps", "set", "application/pdf", "zathura"})
+		root.SetArgs([]string{"default-apps", "role", "set", "application/pdf", "zathura"})
 		err := root.Execute()
 		if err == nil || !strings.Contains(err.Error(), "conf default-apps mime set application/pdf") {
 			t.Fatalf("expected hint for mime set, got: %v", err)
@@ -745,7 +745,7 @@ myzen = "app.zen_browser.zen.desktop"
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "mime", "set", "pdf", "zathura"})
 		err := root.Execute()
-		if err == nil || !strings.Contains(err.Error(), "conf default-apps set pdf") {
+		if err == nil || !strings.Contains(err.Error(), "conf default-apps role set pdf") {
 			t.Fatalf("expected hint for role set, got: %v", err)
 		}
 	})
@@ -770,7 +770,7 @@ myzen = "app.zen_browser.zen.desktop"
 	t.Run("set JSON", func(t *testing.T) {
 		b := &basicBackend{installed: sampleInstalled()}
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", cfg)
-		root.SetArgs([]string{"--json", "default-apps", "set", "--desktop", "KDE", "pdf", "zathura", "evince"})
+		root.SetArgs([]string{"--json", "default-apps", "role", "set", "--desktop", "KDE", "pdf", "zathura", "evince"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("set --json failed: %v", err)
 		}
@@ -796,7 +796,7 @@ func TestUnsetCommand(t *testing.T) {
 	t.Run("non-manager backend errors", func(t *testing.T) {
 		basic := &basicBackend{}
 		root, _, _ := newTestRoot(t, basic, "xdg-mime", nil)
-		root.SetArgs([]string{"default-apps", "unset", "pdf"})
+		root.SetArgs([]string{"default-apps", "role", "unset", "pdf"})
 		err := root.Execute()
 		if err == nil || !strings.Contains(err.Error(), "--backend mimeapps") {
 			t.Fatalf("expected manager error mentioning --backend mimeapps, got: %v", err)
@@ -815,7 +815,7 @@ func TestUnsetCommand(t *testing.T) {
 			},
 		}
 		root, stdout, _ := newTestRoot(t, mgr, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "unset", "browser"})
+		root.SetArgs([]string{"default-apps", "role", "unset", "browser"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("unset browser failed: %v", err)
 		}
@@ -834,7 +834,7 @@ func TestUnsetCommand(t *testing.T) {
 			unsetMap:     map[string]bool{},
 		}
 		root, stdout, _ := newTestRoot(t, mgr, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "unset", "pdf"})
+		root.SetArgs([]string{"default-apps", "role", "unset", "pdf"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("unset pdf failed: %v", err)
 		}
@@ -852,7 +852,7 @@ func TestUnsetCommand(t *testing.T) {
 			},
 		}
 		root, stdout, _ := newTestRoot(t, mgr, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "unset", "--dry-run", "pdf"})
+		root.SetArgs([]string{"default-apps", "role", "unset", "--dry-run", "pdf"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("unset --dry-run failed: %v", err)
 		}
@@ -868,7 +868,7 @@ func TestUnsetCommand(t *testing.T) {
 	t.Run("layer1 unset rejects mime", func(t *testing.T) {
 		mgr := &managerBackend{basicBackend: &basicBackend{}}
 		root, _, _ := newTestRoot(t, mgr, "mimeapps", nil)
-		root.SetArgs([]string{"default-apps", "unset", "application/pdf"})
+		root.SetArgs([]string{"default-apps", "role", "unset", "application/pdf"})
 		err := root.Execute()
 		if err == nil || !strings.Contains(err.Error(), "conf default-apps mime unset application/pdf") {
 			t.Fatalf("expected hint for mime unset, got: %v", err)
@@ -880,7 +880,7 @@ func TestUnsetCommand(t *testing.T) {
 		root, _, _ := newTestRoot(t, mgr, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "mime", "unset", "pdf"})
 		err := root.Execute()
-		if err == nil || !strings.Contains(err.Error(), "conf default-apps unset pdf") {
+		if err == nil || !strings.Contains(err.Error(), "conf default-apps role unset pdf") {
 			t.Fatalf("expected hint for role unset, got: %v", err)
 		}
 	})
@@ -908,7 +908,7 @@ func TestUnsetCommand(t *testing.T) {
 			unsetMap:     map[string]bool{"application/pdf": true},
 		}
 		root, stdout, _ := newTestRoot(t, mgr, "mimeapps", nil)
-		root.SetArgs([]string{"--json", "default-apps", "unset", "pdf"})
+		root.SetArgs([]string{"--json", "default-apps", "role", "unset", "pdf"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("unset --json failed: %v", err)
 		}
@@ -931,10 +931,11 @@ func TestHelpAvoidsJargon(t *testing.T) {
 	jargon := []string{"sink", "source", "dpms", "xset", "xkb", "xinput", "autorandr", "daemon"}
 	helpCmds := [][]string{
 		{"default-apps", "--help"},
-		{"default-apps", "list", "--help"},
-		{"default-apps", "get", "--help"},
-		{"default-apps", "set", "--help"},
-		{"default-apps", "unset", "--help"},
+		{"default-apps", "role", "--help"},
+		{"default-apps", "role", "list", "--help"},
+		{"default-apps", "role", "get", "--help"},
+		{"default-apps", "role", "set", "--help"},
+		{"default-apps", "role", "unset", "--help"},
 		{"default-apps", "mime", "--help"},
 		{"default-apps", "mime", "list", "--help"},
 		{"default-apps", "mime", "get", "--help"},

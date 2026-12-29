@@ -40,18 +40,18 @@ func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
 		t.Errorf("unexpected monitor list text output:\n%s", textList.Stdout)
 	}
 
-	// Layout (JSON and static --no-tui text)
-	layoutRes := mustRunConf(t, []string{"--json", "display", "layout"}, env...)
+	// Arrange (JSON and static --no-tui text)
+	layoutRes := mustRunConf(t, []string{"--json", "display", "arrange"}, env...)
 	screens := mustJSON[[]domain.DisplayScreen](t, layoutRes.Stdout)
 	if len(screens) == 0 {
-		t.Fatalf("expected at least one screen from display layout, got empty")
+		t.Fatalf("expected at least one screen from display arrange, got empty")
 	}
 	if screens[0].Width <= 0 || screens[0].Height <= 0 {
 		t.Errorf("unexpected screen dimensions: %+v", screens[0])
 	}
-	staticLayout := mustRunConf(t, []string{"display", "layout", "--no-tui"}, env...)
+	staticLayout := mustRunConf(t, []string{"display", "arrange", "--no-tui"}, env...)
 	if !strings.Contains(staticLayout.Stdout, screens[0].Name) {
-		t.Errorf("static layout missing output name %q:\n%s", screens[0].Name, staticLayout.Stdout)
+		t.Errorf("static arrange missing output name %q:\n%s", screens[0].Name, staticLayout.Stdout)
 	}
 
 	// Profiles start empty
@@ -133,6 +133,17 @@ func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
 		t.Fatalf("expected empty profile list after remove, got %v", afterRem)
 	}
 
+	// Remove profile via `rm` alias
+	mustRunConf(t, []string{"display", "profile", "save", "e2e-rm"}, env...)
+	rmRes := mustJSON[map[string]string](t, mustRunConf(t, []string{"--json", "display", "profile", "rm", "e2e-rm"}, env...).Stdout)
+	if rmRes["removed"] != "e2e-rm" {
+		t.Errorf("rm alias JSON = %v, want removed=e2e-rm", rmRes)
+	}
+	afterRm := mustJSON[[]string](t, mustRunConf(t, []string{"--json", "display", "profile", "list"}, env...).Stdout)
+	if len(afterRm) != 0 {
+		t.Fatalf("expected empty profile list after rm alias, got %v", afterRm)
+	}
+
 	// Backlight fallback to xrandr in container (no /sys/class/backlight devices expected).
 	entries, err := os.ReadDir("/sys/class/backlight")
 	if err != nil || len(entries) == 0 {
@@ -200,9 +211,9 @@ func TestDisplayProfileAutoNoMatchFallbackAndBrightnessDefaults(t *testing.T) {
 	}
 
 	// Save a profile and replace its setup EDID with a non-matching EDID so it acts as a fallback-only profile.
-	screens := mustJSON[[]domain.DisplayScreen](t, mustRunConf(t, []string{"--json", "display", "layout"}, env...).Stdout)
+	screens := mustJSON[[]domain.DisplayScreen](t, mustRunConf(t, []string{"--json", "display", "arrange"}, env...).Stdout)
 	if len(screens) == 0 {
-		t.Fatal("expected at least one screen from display layout")
+		t.Fatal("expected at least one screen from display arrange")
 	}
 	mustRunConf(t, []string{"display", "profile", "save", "fallback-prof"}, env...)
 	setupPath := filepath.Join(profileDir, "fallback-prof", "setup")
@@ -233,10 +244,10 @@ func TestDisplayProfileAutoNoMatchFallbackAndBrightnessDefaults(t *testing.T) {
 		t.Errorf("remove nonexistent profile exited %d, want 1", badRem.Code)
 	}
 
-	// Non-TTY `display layout` (without --no-tui) falls back to static layout.
-	pipeLayout := mustRunConf(t, []string{"display", "layout"}, env...).Stdout
+	// Non-TTY `display arrange` (without --no-tui) falls back to static layout.
+	pipeLayout := mustRunConf(t, []string{"display", "arrange"}, env...).Stdout
 	if !strings.Contains(pipeLayout, screens[0].Name) {
-		t.Errorf("non-TTY display layout missing output %q:\n%s", screens[0].Name, pipeLayout)
+		t.Errorf("non-TTY display arrange missing output %q:\n%s", screens[0].Name, pipeLayout)
 	}
 
 	// CONF_DEFAULTS_BACKLIGHT=nonexistent_bl surfaces device-not-found error cleanly in JSON mode.

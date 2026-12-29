@@ -10,6 +10,7 @@ import (
 	"conf/internal/cli"
 	"conf/internal/domain"
 	"conf/internal/term"
+	"conf/internal/tui/layoutcanvas"
 )
 
 func newLayoutCmd(env *cli.Env) *cobra.Command {
@@ -18,7 +19,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 	var noTUI bool
 
 	cmd := &cobra.Command{
-		Use:   "layout",
+		Use:   "arrange",
 		Short: "Visually arrange connected monitors",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -39,7 +40,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 			}
 			p := env.Palette(env.Stdout)
 			if noTUI || !isInteractiveFile(env.Stdout) || !isInteractiveFile(os.Stdin) {
-				_, err := fmt.Fprint(env.Stdout, renderStaticLayout(screens, term.TerminalWidth(env.Stdout), p))
+				_, err := fmt.Fprint(env.Stdout, layoutcanvas.RenderStatic(screens, term.TerminalWidth(env.Stdout), p))
 				return err
 			}
 			if len(screens) == 0 {
@@ -47,13 +48,17 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 				return err
 			}
 
-			m := newLayoutModel(arr, screens, ignoreLid, p)
+			m := layoutcanvas.New(arr, screens, p, layoutcanvas.Options{
+				IgnoreLid:  ignoreLid,
+				ShowHeader: true,
+				ShowHelp:   true,
+			})
 			prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(env.Stdout))
 			finalModel, err := prog.Run()
 			if err != nil {
 				return err
 			}
-			if fm, ok := finalModel.(layoutModel); ok && fm.applied {
+			if fm, ok := finalModel.(layoutcanvas.Model); ok && fm.Applied() {
 				env.MarkMutated()
 				_, err := fmt.Fprintln(env.Stdout, "applied display layout")
 				return err

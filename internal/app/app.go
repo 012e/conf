@@ -21,9 +21,7 @@ import (
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
-	"conf/internal/backends/keyboard"
 	"conf/internal/backends/notify"
-	"conf/internal/backends/pointer"
 	"conf/internal/backends/power"
 	"conf/internal/backends/session"
 	"conf/internal/cli"
@@ -32,7 +30,6 @@ import (
 	clidefaultapps "conf/internal/cli/defaultapps"
 	clidefaultdirs "conf/internal/cli/defaultdirs"
 	clidisplay "conf/internal/cli/display"
-	cliinput "conf/internal/cli/input"
 	clinotify "conf/internal/cli/notify"
 	clipersonalization "conf/internal/cli/personalization"
 	clipower "conf/internal/cli/power"
@@ -139,11 +136,7 @@ func (a *App) registerBackends() {
 	sessionReg := registry.New[domain.Session](domain.DomainSession)
 	sessionReg.Register(session.XsetFactory(a.Runner))
 
-	pointerReg := registry.New[domain.Pointer](domain.DomainPointer)
-	pointerReg.Register(pointer.XinputFactory(a.Runner))
-
-	keyboardReg := registry.New[domain.Keyboard](domain.DomainKeyboard)
-	keyboardReg.Register(keyboard.SetxkbmapFactory(a.Runner))
+	// Pointer and keyboard support are temporarily disabled.
 
 	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
@@ -153,6 +146,7 @@ func (a *App) registerBackends() {
 	batteryReg.Register(battery.UpowerFactory(a.Runner))
 
 	btReg := registry.New[domain.Bluetooth](domain.DomainBluetooth)
+	btReg.Register(bluetooth.BluezFactory())
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
 	notifyReg := registry.New[domain.Notify](domain.DomainNotify)
@@ -179,8 +173,6 @@ func (a *App) registerBackends() {
 	a.Display = displayReg
 	a.Backlight = backlightReg
 	a.Session = sessionReg
-	a.Pointer = pointerReg
-	a.Keyboard = keyboardReg
 	a.Power = powerReg
 	a.Battery = batteryReg
 	a.Bluetooth = btReg
@@ -295,10 +287,6 @@ func deriveDomainFromCommandPath(commandPath string) string {
 	switch {
 	case strings.HasPrefix(commandPath, "display brightness"):
 		return domain.DomainBacklight
-	case strings.HasPrefix(commandPath, "input pointer"):
-		return domain.DomainPointer
-	case strings.HasPrefix(commandPath, "input keyboard"):
-		return domain.DomainKeyboard
 	case strings.HasPrefix(commandPath, "power battery"):
 		return domain.DomainBattery
 	case strings.HasPrefix(commandPath, "personalization background"):
@@ -391,7 +379,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -438,7 +426,6 @@ func (a *App) NewRootCmd() *cobra.Command {
 		cliaudio.New(a.Env),
 		clidisplay.New(a.Env),
 		clisession.New(a.Env),
-		cliinput.New(a.Env),
 		clipower.New(a.Env),
 		clibluetooth.New(a.Env),
 		clinotify.New(a.Env),
@@ -456,9 +443,12 @@ func (a *App) NewRootCmd() *cobra.Command {
 	configCmd.GroupID = groupConfig
 	auditCmd := a.newAuditCmd()
 	auditCmd.GroupID = groupConfig
+	tuiCmd := a.newTUICmd()
+	tuiCmd.GroupID = groupDesktop
 
 	root.AddCommand(desktopCmds...)
 	root.AddCommand(
+		tuiCmd,
 		doctorCmd,
 		configCmd,
 		auditCmd,

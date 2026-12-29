@@ -65,27 +65,27 @@ func TestReconcileLiveOptionsAndPreserveAcrossLayoutSet(t *testing.T) {
 		},
 	}
 
-	st, err := b.GetKeyboard()
+	opts, err := b.GetKeyboardOptions()
 	if err != nil {
-		t.Fatalf("GetKeyboard: %v", err)
+		t.Fatalf("GetKeyboardOptions: %v", err)
 	}
-	if st.Options != "altwin:swap_lalt_lwin,caps:swapescape" {
-		t.Fatalf("Options = %q, want altwin:swap_lalt_lwin,caps:swapescape", st.Options)
+	if !reflect.DeepEqual(opts, []string{"altwin:swap_lalt_lwin", "caps:swapescape"}) {
+		t.Fatalf("Options = %#v, want [altwin:swap_lalt_lwin caps:swapescape]", opts)
 	}
 
-	if _, err := b.SetKeyboardLayout("fr", ""); err != nil {
-		t.Fatalf("SetKeyboardLayout: %v", err)
+	if _, err := b.SetLayout("fr", ""); err != nil {
+		t.Fatalf("SetLayout: %v", err)
 	}
 	want := []string{"setxkbmap -layout fr -option  -option altwin:swap_lalt_lwin -option caps:swapescape"}
 	if !reflect.DeepEqual(setCalls, want) {
 		t.Fatalf("setCalls = %#v, want %#v", setCalls, want)
 	}
 
-	opts, err := b.ListKeyboardOptions()
+	catOpts, err := b.ListKeyboardOptions()
 	if err != nil {
 		t.Fatalf("ListKeyboardOptions: %v", err)
 	}
-	if len(opts) != 2 || !opts[0].Active || !opts[1].Active {
-		t.Fatalf("expected both live options marked active, got %+v", opts)
+	if len(catOpts) != 2 || !catOpts[0].Active || !catOpts[1].Active {
+		t.Fatalf("expected both live options marked active, got %+v", catOpts)
 	}
 }

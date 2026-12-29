@@ -244,8 +244,9 @@ func newProfileSaveCmd(env *cli.Env, detect func() (domain.Display, error)) *cob
 
 func newProfileRemoveCmd(env *cli.Env, detect func() (domain.Display, error)) *cobra.Command {
 	return cli.MarkMutating(&cobra.Command{
-		Use:   "remove <profile>",
-		Short: "Remove a saved monitor profile",
+		Use:     "remove <profile>",
+		Aliases: []string{"rm"},
+		Short:   "Remove a saved monitor profile",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			b, err := detect()

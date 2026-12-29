@@ -28,7 +28,7 @@ func New(env *cli.Env) *cobra.Command {
 		}
 		sw, ok := b.(domain.AudioSwitcher)
 		if !ok {
-			return nil, fmt.Errorf("audio backend %q does not support switching devices or listing inputs", name)
+			return nil, fmt.Errorf("audio backend %q does not support switching devices or listing microphones", name)
 		}
 		return sw, nil
 	}
@@ -175,14 +175,14 @@ func New(env *cli.Env) *cobra.Command {
 		},
 	})
 
-	outputCmd := &cobra.Command{
-		Use:   "output",
-		Short: "List, get, or switch speaker/headphone outputs",
+	speakerCmd := &cobra.Command{
+		Use:   "speaker",
+		Short: "List, get, or switch speaker/headphone devices",
 	}
-	outputCmd.AddCommand(
+	speakerCmd.AddCommand(
 		&cobra.Command{
 			Use:   "list",
-			Short: "List speakers, headphones, and other outputs",
+			Short: "List speakers, headphones, and other audio outputs",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				b, err := detect()
@@ -201,7 +201,7 @@ func New(env *cli.Env) *cobra.Command {
 		},
 		&cobra.Command{
 			Use:   "get",
-			Short: "Show the default speaker/headphone output",
+			Short: "Show the default speaker/headphone device",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				b, err := detect()
@@ -213,7 +213,7 @@ func New(env *cli.Env) *cobra.Command {
 					return err
 				}
 				if st.Sink == nil {
-					return fmt.Errorf("no default output device found")
+					return fmt.Errorf("no default speaker device found")
 				}
 				if env.JSONOutput {
 					return env.EmitJSON(st.Sink)
@@ -224,7 +224,7 @@ func New(env *cli.Env) *cobra.Command {
 		},
 		cli.MarkMutating(&cobra.Command{
 			Use:   "set <name|alias|substring>",
-			Short: "Switch default speaker/headphone output",
+			Short: "Switch default speaker/headphone device",
 			Args:  cobra.MinimumNArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error {
 				sw, err := detectSwitcher()
@@ -239,20 +239,20 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(dev)
 				}
-				_, err = fmt.Fprintf(env.Stdout, "default output: %s (%s)\n", dev.Description, dev.Name)
+				_, err = fmt.Fprintf(env.Stdout, "default speaker: %s (%s)\n", dev.Description, dev.Name)
 				return err
 			},
 		}),
 	)
 
-	inputCmd := &cobra.Command{
-		Use:   "input",
-		Short: "List, get, or switch microphone inputs",
+	micCmd := &cobra.Command{
+		Use:   "mic",
+		Short: "List, get, or switch microphone devices",
 	}
-	inputCmd.AddCommand(
+	micCmd.AddCommand(
 		&cobra.Command{
 			Use:   "list",
-			Short: "List microphones and other inputs",
+			Short: "List microphones and other capture devices",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				sw, err := detectSwitcher()
@@ -271,7 +271,7 @@ func New(env *cli.Env) *cobra.Command {
 		},
 		&cobra.Command{
 			Use:   "get",
-			Short: "Show the default microphone input",
+			Short: "Show the default microphone device",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
 				sw, err := detectSwitcher()
@@ -291,12 +291,12 @@ func New(env *cli.Env) *cobra.Command {
 						return err
 					}
 				}
-				return fmt.Errorf("no default input device found")
+				return fmt.Errorf("no default microphone device found")
 			},
 		},
 		cli.MarkMutating(&cobra.Command{
 			Use:   "set <name|alias|substring>",
-			Short: "Switch default microphone input",
+			Short: "Switch default microphone device",
 			Args:  cobra.MinimumNArgs(1),
 			RunE: func(_ *cobra.Command, args []string) error {
 				sw, err := detectSwitcher()
@@ -311,7 +311,7 @@ func New(env *cli.Env) *cobra.Command {
 				if env.JSONOutput {
 					return env.EmitJSON(dev)
 				}
-				_, err = fmt.Fprintf(env.Stdout, "default input: %s (%s)\n", dev.Description, dev.Name)
+				_, err = fmt.Fprintf(env.Stdout, "default mic: %s (%s)\n", dev.Description, dev.Name)
 				return err
 			},
 		}),
@@ -325,8 +325,8 @@ func New(env *cli.Env) *cobra.Command {
 	cmd.AddCommand(
 		volCmd,
 		muteCmd,
-		outputCmd,
-		inputCmd,
+		speakerCmd,
+		micCmd,
 	)
 	return cmd
 }

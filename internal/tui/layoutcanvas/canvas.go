@@ -1,4 +1,4 @@
-package display
+package layoutcanvas
 
 import (
 	"fmt"
@@ -10,12 +10,12 @@ import (
 )
 
 const (
-	cellAspect   = 2.0 // terminal cells are roughly 2x taller than wide
-	defaultSnap  = 120 // magnetic edge-snap threshold in pixels
-	minCanvasW   = 44
-	minCanvasH   = 10
-	canvasPadX   = 2
-	canvasPadY   = 1
+	cellAspect  = 2.0 // terminal cells are roughly 2x taller than wide
+	DefaultSnap = 120 // magnetic edge-snap threshold in pixels
+	MinCanvasW  = 44
+	MinCanvasH  = 10
+	canvasPadX  = 2
+	canvasPadY  = 1
 )
 
 type boxRect struct {
@@ -37,13 +37,15 @@ type canvasProjection struct {
 	overlap map[int]bool
 }
 
-func cloneScreens(screens []domain.DisplayScreen) []domain.DisplayScreen {
+// CloneScreens returns a shallow copy of the screens slice.
+func CloneScreens(screens []domain.DisplayScreen) []domain.DisplayScreen {
 	cp := make([]domain.DisplayScreen, len(screens))
 	copy(cp, screens)
 	return cp
 }
 
-func normalizeOrigin(screens []domain.DisplayScreen) {
+// NormalizeOrigin shifts all enabled screens so the minimum X and Y are 0.
+func NormalizeOrigin(screens []domain.DisplayScreen) {
 	first := true
 	minX, minY := 0, 0
 	for _, s := range screens {
@@ -73,7 +75,8 @@ func normalizeOrigin(screens []domain.DisplayScreen) {
 	}
 }
 
-func enabledBounds(screens []domain.DisplayScreen) (minX, minY, maxX, maxY int, ok bool) {
+// EnabledBounds computes the bounding box of all enabled screens with positive effective size.
+func EnabledBounds(screens []domain.DisplayScreen) (minX, minY, maxX, maxY int, ok bool) {
 	for _, s := range screens {
 		if !s.Enabled {
 			continue
@@ -104,7 +107,8 @@ func enabledBounds(screens []domain.DisplayScreen) (minX, minY, maxX, maxY int, 
 	return minX, minY, maxX, maxY, ok
 }
 
-func detectOverlaps(screens []domain.DisplayScreen) map[int]bool {
+// DetectOverlaps returns a set of screen indices that overlap with at least one other enabled screen.
+func DetectOverlaps(screens []domain.DisplayScreen) map[int]bool {
 	overlaps := make(map[int]bool)
 	for i := 0; i < len(screens); i++ {
 		if !screens[i].Enabled {
@@ -128,8 +132,8 @@ func detectOverlaps(screens []domain.DisplayScreen) map[int]bool {
 	return overlaps
 }
 
-// snapScreen snaps screen idx's edges flush to sibling edges when within threshold pixels.
-func snapScreen(screens []domain.DisplayScreen, idx, threshold int) {
+// SnapScreen snaps screen idx's edges flush to sibling edges when within threshold pixels.
+func SnapScreen(screens []domain.DisplayScreen, idx, threshold int) {
 	if idx < 0 || idx >= len(screens) || !screens[idx].Enabled || threshold <= 0 {
 		return
 	}
@@ -183,18 +187,18 @@ func snapScreen(screens []domain.DisplayScreen, idx, threshold int) {
 }
 
 func projectScreens(screens []domain.DisplayScreen, canvasW, canvasH int) canvasProjection {
-	if canvasW < minCanvasW {
-		canvasW = minCanvasW
+	if canvasW < MinCanvasW {
+		canvasW = MinCanvasW
 	}
-	if canvasH < minCanvasH {
-		canvasH = minCanvasH
+	if canvasH < MinCanvasH {
+		canvasH = MinCanvasH
 	}
 	p := canvasProjection{
 		width:   canvasW,
 		height:  canvasH,
-		overlap: detectOverlaps(screens),
+		overlap: DetectOverlaps(screens),
 	}
-	minX, minY, maxX, maxY, ok := enabledBounds(screens)
+	minX, minY, maxX, maxY, ok := EnabledBounds(screens)
 	if !ok {
 		return p
 	}
@@ -438,8 +442,6 @@ func renderCanvas(screens []domain.DisplayScreen, proj canvasProjection, selecte
 		if r > 0 {
 			out.WriteByte('\n')
 		}
-		// Group consecutive runes sharing the same style pointer? Comparing func values isn't allowed;
-		// write rune by rune only when styled so plain output stays compact and fast.
 		for c := 0; c < proj.width; c++ {
 			ch := string(grid[r][c])
 			if styles[r][c] != nil && ch != " " {
@@ -452,7 +454,8 @@ func renderCanvas(screens []domain.DisplayScreen, proj canvasProjection, selecte
 	return out.String()
 }
 
-func renderStaticLayout(screens []domain.DisplayScreen, width int, p term.Palette) string {
+// RenderStatic renders a non-interactive bordered monitor layout diagram.
+func RenderStatic(screens []domain.DisplayScreen, width int, p term.Palette) string {
 	if len(screens) == 0 {
 		return "no connected monitors\n"
 	}
@@ -464,8 +467,8 @@ func renderStaticLayout(screens []domain.DisplayScreen, width int, p term.Palett
 	}
 	canvasW := width - 2
 	canvasH := 12
-	if canvasW < minCanvasW {
-		canvasW = minCanvasW
+	if canvasW < MinCanvasW {
+		canvasW = MinCanvasW
 	}
 
 	proj := projectScreens(screens, canvasW, canvasH)

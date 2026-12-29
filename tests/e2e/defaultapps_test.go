@@ -92,7 +92,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 
 	// 1. Set browser role using reverse-DNS leaf name ("firefox").
-	setRes := mustRunConf(t, []string{"--json", "default-apps", "set", "browser", "firefox"}, env...)
+	setRes := mustRunConf(t, []string{"--json", "default-apps", "role", "set", "browser", "firefox"}, env...)
 	setPayload := mustJSON[struct {
 		Target        string            `json:"target"`
 		ResolvedMimes []string          `json:"resolved_mimes"`
@@ -111,7 +111,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 		Consistent bool               `json:"consistent"`
 		Default    *domain.DesktopApp `json:"default"`
 		Source     string             `json:"source"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "browser"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "browser"}, env...).Stdout)
 	if !getBrowser.Consistent || getBrowser.Default == nil || getBrowser.Default.ID != "org.mozilla.firefox.desktop" {
 		t.Fatalf("unexpected get browser JSON: %+v", getBrowser)
 	}
@@ -137,7 +137,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	mustRunConf(t, []string{"default-apps", "mime", "set", "mailto:", "firefox"}, env...)
 	getMail := mustJSON[struct {
 		Default *domain.DesktopApp `json:"default"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "mail"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "mail"}, env...).Stdout)
 	if getMail.Default == nil || getMail.Default.ID != "org.mozilla.firefox.desktop" {
 		t.Fatalf("unexpected get mail JSON: %+v", getMail)
 	}
@@ -147,13 +147,13 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	getMixed := mustJSON[struct {
 		Consistent bool                 `json:"consistent"`
 		Entries    []domain.MimeDefault `json:"entries"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "browser"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "browser"}, env...).Stdout)
 	if getMixed.Consistent {
 		t.Fatalf("expected browser role to be inconsistent after changing text/html")
 	}
-	listText := mustRunConf(t, []string{"--no-color", "default-apps", "list"}, env...).Stdout
+	listText := mustRunConf(t, []string{"--no-color", "default-apps", "role", "list"}, env...).Stdout
 	if !strings.Contains(listText, "mixed (2)") || !strings.Contains(listText, "Zathura") {
-		t.Errorf("unexpected default-apps list output:\n%s", listText)
+		t.Errorf("unexpected default-apps role list output:\n%s", listText)
 	}
 
 	// 5. mime list returns every explicit entry in mimeapps.list.
@@ -169,7 +169,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 	dryRes := mustJSON[struct {
 		DryRun bool `json:"dry_run"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "set", "pdf", "firefox", "--dry-run"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "set", "pdf", "firefox", "--dry-run"}, env...).Stdout)
 	if !dryRes.DryRun {
 		t.Fatalf("expected dry_run=true")
 	}
@@ -184,7 +184,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	// 7. Unset removes application/pdf while preserving user comment and other entries.
 	unsetRes := mustJSON[struct {
 		Removed []string `json:"removed"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "unset", "pdf"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "unset", "pdf"}, env...).Stdout)
 	if len(unsetRes.Removed) != 1 || unsetRes.Removed[0] != "application/pdf" {
 		t.Fatalf("unexpected unset result: %+v", unsetRes)
 	}
@@ -200,13 +200,13 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	}
 
 	// 8. Desktop-specific override (--desktop gnome) shadows generic mimeapps.list under XDG_CURRENT_DESKTOP=GNOME.
-	mustRunConf(t, []string{"default-apps", "set", "pdf", "zathura"}, env...)
-	mustRunConf(t, []string{"default-apps", "set", "pdf", "firefox", "--desktop", "gnome"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "pdf", "zathura"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "pdf", "firefox", "--desktop", "gnome"}, env...)
 	gnomeEnv := append(append([]envOption(nil), env...), withEnv("XDG_CURRENT_DESKTOP", "GNOME"))
 	shadowed := mustJSON[struct {
 		Default    *domain.DesktopApp `json:"default"`
 		ShadowedBy string             `json:"shadowed_by"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, gnomeEnv...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "pdf"}, gnomeEnv...).Stdout)
 	if shadowed.Default == nil || shadowed.Default.ID != "org.mozilla.firefox.desktop" {
 		t.Fatalf("expected gnome-mimeapps.list override to win, got %+v", shadowed)
 	}
@@ -224,10 +224,10 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(confDir, "config.toml"), []byte(cfgContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mustRunConf(t, []string{"default-apps", "set", "pdf", "reader"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "pdf", "reader"}, env...)
 	getAliased := mustJSON[struct {
 		Default *domain.DesktopApp `json:"default"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "pdf"}, env...).Stdout)
 	if getAliased.Default == nil || getAliased.Default.ID != "org.pwmt.zathura.desktop" {
 		t.Fatalf("alias resolution failed: %+v", getAliased)
 	}
@@ -237,9 +237,9 @@ func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
 	_, _, env := setupIsolatedXDGApps(t)
 
 	// Layer 1 rejects MIME types and suggests `default-apps mime`.
-	res := runConf(t, []string{"default-apps", "get", "text/html"}, env...)
+	res := runConf(t, []string{"default-apps", "role", "get", "text/html"}, env...)
 	if res.Code == 0 {
-		t.Fatalf("expected default-apps get text/html to fail")
+		t.Fatalf("expected default-apps role get text/html to fail")
 	}
 	if !strings.Contains(res.Stderr, "mime") {
 		t.Errorf("expected stderr to mention mime, got: %s", res.Stderr)
@@ -255,19 +255,19 @@ func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
 	}
 
 	// --all flag is removed from Layer 1 list.
-	res = runConf(t, []string{"default-apps", "list", "--all"}, env...)
+	res = runConf(t, []string{"default-apps", "role", "list", "--all"}, env...)
 	if res.Code == 0 {
-		t.Fatalf("expected default-apps list --all to fail")
+		t.Fatalf("expected default-apps role list --all to fail")
 	}
 
 	// Seed a role and an explicit MIME entry so unset completions are non-empty.
-	mustRunConf(t, []string{"default-apps", "set", "browser", "firefox"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "browser", "firefox"}, env...)
 	mustRunConf(t, []string{"default-apps", "mime", "set", "application/pdf", "zathura"}, env...)
 
 	// Layer 1 get completes built-in roles only.
-	getRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "get", ""}, env...).Stdout
+	getRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "role", "get", ""}, env...).Stdout
 	if !strings.Contains(getRoleComp, "browser") || strings.Contains(getRoleComp, "text/html") {
-		t.Errorf("unexpected default-apps get completion:\n%s", getRoleComp)
+		t.Errorf("unexpected default-apps role get completion:\n%s", getRoleComp)
 	}
 
 	// Layer 2 get completes MIME types (including wildcards), not roles.
@@ -277,9 +277,9 @@ func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
 	}
 
 	// Layer 1 set completes installed apps.
-	setRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "set", "browser", ""}, env...).Stdout
+	setRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "role", "set", "browser", ""}, env...).Stdout
 	if !strings.Contains(setRoleComp, "org.mozilla.firefox.desktop") {
-		t.Errorf("unexpected default-apps set completion:\n%s", setRoleComp)
+		t.Errorf("unexpected default-apps role set completion:\n%s", setRoleComp)
 	}
 
 	// Layer 2 set completes installed apps.
@@ -289,9 +289,9 @@ func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
 	}
 
 	// Layer 1 unset completes configured roles only.
-	unsetRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "unset", ""}, env...).Stdout
+	unsetRoleComp := mustRunConf(t, []string{"__complete", "default-apps", "role", "unset", ""}, env...).Stdout
 	if !strings.Contains(unsetRoleComp, "browser") || strings.Contains(unsetRoleComp, "application/pdf") {
-		t.Errorf("unexpected default-apps unset completion:\n%s", unsetRoleComp)
+		t.Errorf("unexpected default-apps role unset completion:\n%s", unsetRoleComp)
 	}
 
 	// Layer 2 unset completes configured MIME types only.
@@ -319,7 +319,7 @@ func TestDefaultAppsXdgMimeBackend(t *testing.T) {
 	// Operations requiring DefaultAppsManager fail cleanly with guidance.
 	for _, args := range [][]string{
 		{"default-apps", "--backend", "xdg-mime", "mime", "list"},
-		{"default-apps", "--backend", "xdg-mime", "unset", "pdf"},
+		{"default-apps", "--backend", "xdg-mime", "role", "unset", "pdf"},
 	} {
 		res := runConf(t, args, env...)
 		if res.Code == 0 {
@@ -350,26 +350,26 @@ func TestDefaultAppsEdgeCasesAndXdgMimeGuards(t *testing.T) {
 	}
 
 	// 2. --force setting an uninstalled .desktop ID.
-	mustRunConf(t, []string{"default-apps", "set", "pdf", "com.example.missing.desktop", "--force"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "pdf", "com.example.missing.desktop", "--force"}, env...)
 	getMissingJSON := mustJSON[struct {
 		Default *domain.DesktopApp `json:"default"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, env...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "pdf"}, env...).Stdout)
 	if getMissingJSON.Default == nil || getMissingJSON.Default.ID != "com.example.missing.desktop" || getMissingJSON.Default.Installed {
 		t.Fatalf("expected installed=false for forced missing desktop ID, got %+v", getMissingJSON.Default)
 	}
-	getMissingText := mustRunConf(t, []string{"--no-color", "default-apps", "get", "pdf"}, env...).Stdout
+	getMissingText := mustRunConf(t, []string{"--no-color", "default-apps", "role", "get", "pdf"}, env...).Stdout
 	if !strings.Contains(getMissingText, "missing") {
 		t.Errorf("expected 'missing' in text output, got:\n%s", getMissingText)
 	}
 
 	// 3. Multi-desktop XDG_CURRENT_DESKTOP=Ubuntu:GNOME precedence (first desktop wins).
-	mustRunConf(t, []string{"default-apps", "set", "pdf", "firefox", "--desktop", "gnome"}, env...)
-	mustRunConf(t, []string{"default-apps", "set", "pdf", "zathura", "--desktop", "ubuntu"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "pdf", "firefox", "--desktop", "gnome"}, env...)
+	mustRunConf(t, []string{"default-apps", "role", "set", "pdf", "zathura", "--desktop", "ubuntu"}, env...)
 	multiEnv := append(append([]envOption(nil), env...), withEnv("XDG_CURRENT_DESKTOP", "Ubuntu:GNOME"))
 	multiGet := mustJSON[struct {
 		Default    *domain.DesktopApp `json:"default"`
 		ShadowedBy string             `json:"shadowed_by"`
-	}](t, mustRunConf(t, []string{"--json", "default-apps", "get", "pdf"}, multiEnv...).Stdout)
+	}](t, mustRunConf(t, []string{"--json", "default-apps", "role", "get", "pdf"}, multiEnv...).Stdout)
 	if multiGet.Default == nil || multiGet.Default.ID != "org.pwmt.zathura.desktop" {
 		t.Fatalf("expected ubuntu-mimeapps.list to win over gnome-mimeapps.list, got %+v", multiGet)
 	}
@@ -379,7 +379,7 @@ func TestDefaultAppsEdgeCasesAndXdgMimeGuards(t *testing.T) {
 	}
 
 	// 4. Unknown app error in JSON mode.
-	badApp := runConf(t, []string{"--json", "default-apps", "set", "pdf", "no-such-app-xyz"}, env...)
+	badApp := runConf(t, []string{"--json", "default-apps", "role", "set", "pdf", "no-such-app-xyz"}, env...)
 	assertCleanJSONError(t, badApp, 1, "")
 
 	// 5. xdg-mime backend rejects --desktop and multiple fallback apps.

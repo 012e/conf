@@ -1,0 +1,630 @@
+package display
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"conf/internal/cli"
+	"conf/internal/domain"
+	"conf/internal/registry"
+	"conf/internal/term"
+	"conf/internal/tui"
+	"conf/internal/tui/layoutcanvas"
+)
+
+type fakeDisplay struct {
+	status         domain.DisplayStatus
+	statusErr      error
+	outputs        []domain.DisplayOutput
+	profiles       []string
+	detected       []string
+	screens        []domain.DisplayScreen
+	layoutErr      error
+	applyErr       error
+	autoRes        domain.DisplayApplyResult
+	autoErr        error
+	saveErr        error
+	removeErr      error
+	applyLayoutErr error
+
+	appliedProfiles []string
+	autoCalls       int
+	saved           []struct {
+		name  string
+		force bool
+	}
+	removed        []string
+	appliedLayouts [][]domain.DisplayScreen
+}
+
+func (f *fakeDisplay) Status() (domain.DisplayStatus, error) {
+	if f.statusErr != nil {
+		return domain.DisplayStatus{}, f.statusErr
+	}
+	return f.status, nil
+}
+
+func (f *fakeDisplay) ListOutputs() ([]domain.DisplayOutput, error) {
+	return append([]domain.DisplayOutput(nil), f.outputs...), nil
+}
+
+func (f *fakeDisplay) ListProfiles() ([]string, error) {
+	return append([]string(nil), f.profiles...), nil
+}
+
+func (f *fakeDisplay) DetectedProfiles(bool) ([]string, error) {
+	return append([]string(nil), f.detected...), nil
+}
+
+func (f *fakeDisplay) ApplyProfile(profile string, _ domain.DisplayApplyOptions) (domain.DisplayApplyResult, error) {
+	f.appliedProfiles = append(f.appliedProfiles, profile)
+	if f.applyErr != nil {
+		return domain.DisplayApplyResult{}, f.applyErr
+	}
+	f.status.ActiveProfile = profile
+	return domain.DisplayApplyResult{Profile: profile, Changed: true}, nil
+}
+
+func (f *fakeDisplay) AutoProfile(domain.DisplayApplyOptions) (domain.DisplayApplyResult, error) {
+	f.autoCalls++
+	if f.autoErr != nil {
+		return domain.DisplayApplyResult{}, f.autoErr
+	}
+	return f.autoRes, nil
+}
+
+func (f *fakeDisplay) SaveProfile(profile string, force, _ bool) error {
+	f.saved = append(f.saved, struct {
+		name  string
+		force bool
+	}{name: profile, force: force})
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	for _, p := range f.profiles {
+		if p == profile {
+			return nil
+		}
+	}
+	f.profiles = append(f.profiles, profile)
+	return nil
+}
+
+func (f *fakeDisplay) RemoveProfile(profile string) error {
+	f.removed = append(f.removed, profile)
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	var next []string
+	for _, p := range f.profiles {
+		if p != profile {
+			next = append(next, p)
+		}
+	}
+	f.profiles = next
+	return nil
+}
+
+func (f *fakeDisplay) GetLayout(bool) ([]domain.DisplayScreen, error) {
+	if f.layoutErr != nil {
+		return nil, f.layoutErr
+	}
+	return layoutcanvas.CloneScreens(f.screens), nil
+}
+
+func (f *fakeDisplay) ApplyLayout(screens []domain.DisplayScreen, _ bool) error {
+	if f.applyLayoutErr != nil {
+		return f.applyLayoutErr
+	}
+	cp := layoutcanvas.CloneScreens(screens)
+	f.appliedLayouts = append(f.appliedLayouts, cp)
+	f.screens = cp
+	return nil
+}
+
+type fakeBacklight struct {
+	state     domain.BrightnessState
+	getErr    error
+	adjustErr error
+	deltas    []int
+}
+
+func (f *fakeBacklight) GetBrightness() (domain.BrightnessState, error) {
+	if f.getErr != nil {
+		return domain.BrightnessState{}, f.getErr
+	}
+	return f.state, nil
+}
+
+func (f *fakeBacklight) SetBrightness(pct int) (domain.BrightnessState, error) {
+	f.state.Percent = pct
+	return f.state, nil
+}
+
+func (f *fakeBacklight) AdjustBrightness(delta int) (domain.BrightnessState, error) {
+	f.deltas = append(f.deltas, delta)
+	if f.adjustErr != nil {
+		return domain.BrightnessState{}, f.adjustErr
+	}
+	pct := f.state.Percent + delta
+	if pct < 1 {
+		pct = 1
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	f.state.Percent = pct
+	return f.state, nil
+}
+
+func makeDisplayReg(b domain.Display, probeErr bool) *registry.Registry[domain.Display] {
+	reg := registry.New[domain.Display](domain.DomainDisplay)
+	reg.Register(registry.Factory[domain.Display]{
+		Name:     "fake-display",
+		Priority: 10,
+		Probe: func() registry.ProbeResult {
+			if probeErr {
+				return registry.Fail("probe failed")
+			}
+			return registry.OK("ok")
+		},
+		New: func() (domain.Display, error) {
+			return b, nil
+		},
+	})
+	return reg
+}
+
+func makeBacklightReg(b domain.Backlight, probeErr bool) *registry.Registry[domain.Backlight] {
+	reg := registry.New[domain.Backlight](domain.DomainBacklight)
+	reg.Register(registry.Factory[domain.Backlight]{
+		Name:     "fake-backlight",
+		Priority: 10,
+		Probe: func() registry.ProbeResult {
+			if probeErr {
+				return registry.Fail("probe failed")
+			}
+			return registry.OK("ok")
+		},
+		New: func() (domain.Backlight, error) {
+			return b, nil
+		},
+	})
+	return reg
+}
+
+func defaultFakeDisplay() *fakeDisplay {
+	return &fakeDisplay{
+		status: domain.DisplayStatus{
+			Backend:       "xrandr",
+			ActiveProfile: "desk",
+		},
+		outputs: []domain.DisplayOutput{
+			{Name: "eDP-1", Connected: true, Primary: true, Resolution: "1920x1080", Refresh: "60Hz"},
+			{Name: "DP-1", Connected: true, Resolution: "2560x1440", Refresh: "144Hz"},
+		},
+		profiles: []string{"desk", "mobile"},
+		detected: []string{"desk"},
+		screens: []domain.DisplayScreen{
+			{Name: "eDP-1", Enabled: true, Primary: true, X: 0, Y: 0, Width: 1920, Height: 1080, Rotate: "normal"},
+			{Name: "DP-1", Enabled: true, X: 1920, Y: 0, Width: 2560, Height: 1440, Rotate: "normal"},
+		},
+	}
+}
+
+func defaultFakeBacklight() *fakeBacklight {
+	return &fakeBacklight{
+		state: domain.BrightnessState{
+			Backend: "brightnessctl",
+			Device:  "intel_backlight",
+			Percent: 50,
+			Raw:     500,
+			Max:     1000,
+		},
+	}
+}
+
+// collectMsgs executes cmd (including tea.BatchMsg) recursively and returns all produced messages.
+func collectMsgs(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if msg == nil {
+		return nil
+	}
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, sub := range batch {
+			out = append(out, collectMsgs(sub)...)
+		}
+		return out
+	}
+	return []tea.Msg{msg}
+}
+
+func pumpCmd(tab *Tab, cmd tea.Cmd) []tea.Msg {
+	var seen []tea.Msg
+	for _, msg := range collectMsgs(cmd) {
+		seen = append(seen, msg)
+		_, next := tab.Update(msg)
+		if next != nil {
+			seen = append(seen, pumpCmd(tab, next)...)
+		}
+	}
+	return seen
+}
+
+func newLoadedTab(fd *fakeDisplay, fb *fakeBacklight) *Tab {
+	env := &cli.Env{}
+	if fd != nil {
+		env.Display = makeDisplayReg(fd, false)
+	}
+	if fb != nil {
+		env.Backlight = makeBacklightReg(fb, false)
+	}
+	tab := New(env, term.Plain()).(*Tab)
+	tab.SetFocused(true)
+	pumpCmd(tab, tab.Init())
+	return tab
+}
+
+func keyRune(r rune) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+}
+
+func keyType(kt tea.KeyType) tea.KeyMsg {
+	return tea.KeyMsg{Type: kt}
+}
+
+func TestAsyncLoadSuccessAndView(t *testing.T) {
+	fd := defaultFakeDisplay()
+	fb := defaultFakeBacklight()
+	tab := newLoadedTab(fd, fb)
+
+	if tab.ID() != "display" || tab.Title() != "Display" {
+		t.Fatalf("unexpected identity: id=%q title=%q", tab.ID(), tab.Title())
+	}
+
+	view := tab.View(80, 40)
+	for _, want := range []string{"Brightness", "50%", "500/1000", "intel_backlight", "Monitors & Layout", "eDP-1*", "DP-1", "Profiles", "desk", "(active)", "(match)", "mobile"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view missing %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestPartialFailures(t *testing.T) {
+	t.Run("display ok backlight missing", func(t *testing.T) {
+		tab := newLoadedTab(defaultFakeDisplay(), nil)
+		view := tab.View(80, 40)
+		if !strings.Contains(view, "unavailable") {
+			t.Errorf("expected backlight unavailable message:\n%s", view)
+		}
+		if !strings.Contains(view, "eDP-1") || !strings.Contains(view, "desk") {
+			t.Errorf("display section should still render:\n%s", view)
+		}
+	})
+
+	t.Run("display ok backlight failing", func(t *testing.T) {
+		fb := defaultFakeBacklight()
+		fb.getErr = errors.New("permission denied")
+		tab := newLoadedTab(defaultFakeDisplay(), fb)
+		view := tab.View(80, 40)
+		if !strings.Contains(view, "permission denied") {
+			t.Errorf("expected backlight error:\n%s", view)
+		}
+		if !strings.Contains(view, "eDP-1") {
+			t.Errorf("display section should still render:\n%s", view)
+		}
+	})
+
+	t.Run("display missing backlight ok", func(t *testing.T) {
+		tab := newLoadedTab(nil, defaultFakeBacklight())
+		view := tab.View(80, 40)
+		if !strings.Contains(view, "50%") {
+			t.Errorf("brightness should still render:\n%s", view)
+		}
+		if !strings.Contains(view, "unavailable") {
+			t.Errorf("expected display unavailable message:\n%s", view)
+		}
+	})
+
+	t.Run("display failing backlight ok", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		fd.statusErr = errors.New("xrandr failed")
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		view := tab.View(80, 40)
+		if !strings.Contains(view, "50%") {
+			t.Errorf("brightness should still render:\n%s", view)
+		}
+		if !strings.Contains(view, "xrandr failed") {
+			t.Errorf("expected display error:\n%s", view)
+		}
+	})
+}
+
+func TestBrightnessAdjustments(t *testing.T) {
+	fb := defaultFakeBacklight()
+	tab := newLoadedTab(defaultFakeDisplay(), fb)
+
+	cases := []struct {
+		key     tea.KeyMsg
+		wantD   int
+		wantPct int
+	}{
+		{keyRune('+'), 5, 55},
+		{keyRune('-'), -5, 50},
+		{keyRune('H'), -10, 40},
+		{keyRune('L'), 10, 50},
+		{keyRune('h'), -5, 45},
+		{keyRune('l'), 5, 50},
+		{keyRune('['), -10, 40},
+		{keyRune(']'), 10, 50},
+	}
+
+	for _, tc := range cases {
+		_, cmd := tab.Update(tc.key)
+		msgs := pumpCmd(tab, cmd)
+
+		var gotMutated, gotStatus bool
+		for _, m := range msgs {
+			switch mm := m.(type) {
+			case tui.MutatedMsg:
+				if mm.Domain == domain.DomainBacklight && mm.Action == "brightness" {
+					gotMutated = true
+				}
+			case tui.StatusMsg:
+				if !mm.IsErr && strings.Contains(mm.Text, "brightness:") {
+					gotStatus = true
+				}
+			}
+		}
+		if !gotMutated {
+			t.Errorf("key %q: expected MutatedMsg for backlight brightness", tc.key.String())
+		}
+		if !gotStatus {
+			t.Errorf("key %q: expected StatusMsg for brightness", tc.key.String())
+		}
+		if tab.brightness.Percent != tc.wantPct {
+			t.Errorf("key %q: got percent %d, want %d", tc.key.String(), tab.brightness.Percent, tc.wantPct)
+		}
+	}
+
+	wantDeltas := []int{5, -5, -10, 10, -5, 5, -10, 10}
+	if len(fb.deltas) != len(wantDeltas) {
+		t.Fatalf("got deltas %v, want %v", fb.deltas, wantDeltas)
+	}
+	for i := range wantDeltas {
+		if fb.deltas[i] != wantDeltas[i] {
+			t.Errorf("delta[%d] = %d, want %d", i, fb.deltas[i], wantDeltas[i])
+		}
+	}
+}
+
+func TestProfileOperations(t *testing.T) {
+	t.Run("apply profile", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		// Move to Profiles section (0 -> 2 via shift+tab).
+		tab.Update(keyType(tea.KeyShiftTab))
+		// Select second profile ("mobile").
+		tab.Update(keyRune('j'))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		msgs := pumpCmd(tab, cmd)
+
+		if len(fd.appliedProfiles) != 1 || fd.appliedProfiles[0] != "mobile" {
+			t.Fatalf("expected apply mobile, got %v", fd.appliedProfiles)
+		}
+		var mutated bool
+		for _, m := range msgs {
+			if mm, ok := m.(tui.MutatedMsg); ok && mm.Domain == domain.DomainDisplay && mm.Action == "profile-apply" {
+				mutated = true
+			}
+		}
+		if !mutated {
+			t.Errorf("expected MutatedMsg for profile-apply")
+		}
+	})
+
+	t.Run("auto apply changed", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		fd.autoRes = domain.DisplayApplyResult{Profile: "desk", Changed: true}
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab.Update(keyType(tea.KeyShiftTab))
+		_, cmd := tab.Update(keyRune('u'))
+		msgs := pumpCmd(tab, cmd)
+
+		if fd.autoCalls != 1 {
+			t.Fatalf("expected 1 auto call, got %d", fd.autoCalls)
+		}
+		var mutated bool
+		for _, m := range msgs {
+			if mm, ok := m.(tui.MutatedMsg); ok && mm.Domain == domain.DomainDisplay {
+				mutated = true
+			}
+		}
+		if !mutated {
+			t.Errorf("expected MutatedMsg when auto-apply changed")
+		}
+	})
+
+	t.Run("save new profile", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyRune('s'))
+		if !tab.CapturesKeys() {
+			t.Fatalf("expected CapturesKeys in save input mode")
+		}
+		for _, r := range "home" {
+			tab.Update(keyRune(r))
+		}
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		msgs := pumpCmd(tab, cmd)
+
+		if tab.CapturesKeys() {
+			t.Fatalf("expected CapturesKeys false after submit")
+		}
+		if len(fd.saved) != 1 || fd.saved[0].name != "home" || fd.saved[0].force {
+			t.Fatalf("unexpected saved calls: %+v", fd.saved)
+		}
+		var mutated bool
+		for _, m := range msgs {
+			if mm, ok := m.(tui.MutatedMsg); ok && mm.Action == "profile-save" {
+				mutated = true
+			}
+		}
+		if !mutated {
+			t.Errorf("expected MutatedMsg for profile-save")
+		}
+	})
+
+	t.Run("save empty profile shows error", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyRune('s'))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		msgs := pumpCmd(tab, cmd)
+		if len(fd.saved) != 0 {
+			t.Fatalf("should not save empty name")
+		}
+		var gotErr bool
+		for _, m := range msgs {
+			if sm, ok := m.(tui.StatusMsg); ok && sm.IsErr {
+				gotErr = true
+			}
+		}
+		if !gotErr {
+			t.Errorf("expected error StatusMsg for empty profile name")
+		}
+	})
+
+	t.Run("save overwrite confirm accept and cancel", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab.Update(keyType(tea.KeyShiftTab))
+
+		// Cancel overwrite.
+		tab.Update(keyRune('s'))
+		for _, r := range "desk" {
+			tab.Update(keyRune(r))
+		}
+		tab.Update(keyType(tea.KeyEnter))
+		if !tab.CapturesKeys() || !strings.Contains(tab.View(80, 40), `Overwrite "desk"? [y/n]`) {
+			t.Fatalf("expected overwrite prompt, got:\n%s", tab.View(80, 40))
+		}
+		tab.Update(keyRune('n'))
+		if tab.CapturesKeys() || len(fd.saved) != 0 {
+			t.Fatalf("cancel overwrite should exit modal without saving")
+		}
+
+		// Accept overwrite.
+		tab.Update(keyRune('s'))
+		for _, r := range "desk" {
+			tab.Update(keyRune(r))
+		}
+		tab.Update(keyType(tea.KeyEnter))
+		_, cmd := tab.Update(keyRune('y'))
+		pumpCmd(tab, cmd)
+		if len(fd.saved) != 1 || fd.saved[0].name != "desk" || !fd.saved[0].force {
+			t.Fatalf("expected force save for desk, got %+v", fd.saved)
+		}
+	})
+
+	t.Run("delete confirm accept and cancel", func(t *testing.T) {
+		fd := defaultFakeDisplay()
+		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab.Update(keyType(tea.KeyShiftTab))
+
+		// Cancel delete.
+		tab.Update(keyRune('d'))
+		if !tab.CapturesKeys() || !strings.Contains(tab.View(80, 40), `Remove profile "desk"? [y/n]`) {
+			t.Fatalf("expected delete confirm prompt, got:\n%s", tab.View(80, 40))
+		}
+		tab.Update(keyRune('n'))
+		if tab.CapturesKeys() || len(fd.removed) != 0 {
+			t.Fatalf("cancel delete should exit modal without removing")
+		}
+
+		// Accept delete.
+		tab.Update(keyRune('x'))
+		_, cmd := tab.Update(keyRune('y'))
+		msgs := pumpCmd(tab, cmd)
+		if len(fd.removed) != 1 || fd.removed[0] != "desk" {
+			t.Fatalf("expected remove desk, got %v", fd.removed)
+		}
+		var mutated bool
+		for _, m := range msgs {
+			if mm, ok := m.(tui.MutatedMsg); ok && mm.Action == "profile-remove" {
+				mutated = true
+			}
+		}
+		if !mutated {
+			t.Errorf("expected MutatedMsg for profile-remove")
+		}
+	})
+}
+
+func TestEmbeddedArrangeMode(t *testing.T) {
+	fd := defaultFakeDisplay()
+	tab := newLoadedTab(fd, defaultFakeBacklight())
+
+	// Move to Monitors & Layout section.
+	tab.Update(keyType(tea.KeyTab))
+	tab.SetContentOrigin(20, 4)
+
+	// Enter arrange mode.
+	tab.Update(keyType(tea.KeyEnter))
+	if !tab.CapturesKeys() {
+		t.Fatalf("expected CapturesKeys() == true in arrange mode")
+	}
+	if got := tab.ShortHelp(); got != tab.arrangeModel.HelpLine() {
+		t.Fatalf("ShortHelp = %q, want %q", got, tab.arrangeModel.HelpLine())
+	}
+
+	// Forwarding 'r' rotates selected screen inside layoutcanvas.
+	tab.Update(keyRune('r'))
+	if got := tab.arrangeModel.Screens()[0].Rotate; got != "right" {
+		t.Fatalf("expected rotated screen, got %q", got)
+	}
+
+	// ExitMsg returns to normal mode.
+	tab.Update(layoutcanvas.ExitMsg{})
+	if tab.CapturesKeys() {
+		t.Fatalf("expected CapturesKeys() == false after ExitMsg")
+	}
+
+	// Re-enter and simulate AppliedMsg.
+	tab.Update(keyRune('a'))
+	if !tab.CapturesKeys() {
+		t.Fatalf("expected CapturesKeys() == true after 'a'")
+	}
+	updated := layoutcanvas.CloneScreens(fd.screens)
+	updated[1].X = 2000
+	_, cmd := tab.Update(layoutcanvas.AppliedMsg{Screens: updated})
+	msgs := pumpCmd(tab, cmd)
+	if tab.CapturesKeys() {
+		t.Fatalf("expected CapturesKeys() == false after AppliedMsg")
+	}
+	var mutated, status bool
+	for _, m := range msgs {
+		switch mm := m.(type) {
+		case tui.MutatedMsg:
+			if mm.Domain == domain.DomainDisplay && mm.Action == "arrange" {
+				mutated = true
+			}
+		case tui.StatusMsg:
+			if !mm.IsErr && strings.Contains(mm.Text, "applied display layout") {
+				status = true
+			}
+		}
+	}
+	if !mutated || !status {
+		t.Fatalf("expected MutatedMsg and StatusMsg on AppliedMsg, got mutated=%v status=%v", mutated, status)
+	}
+}

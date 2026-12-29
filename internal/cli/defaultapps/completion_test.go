@@ -49,7 +49,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	}
 
 	t.Run("empty returns built-in roles only", func(t *testing.T) {
-		items, dir := runComplete(t, b, nil, "default-apps", "get", "")
+		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "")
 		vals := completionValues(items)
 		for _, want := range []string{"browser", "pdf", "files", "mail", "image", "video", "audio"} {
 			if !slices.Contains(vals, want) {
@@ -67,7 +67,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("prefix filters roles", func(t *testing.T) {
-		items, _ := runComplete(t, b, nil, "default-apps", "get", "b")
+		items, _ := runComplete(t, b, nil, "default-apps", "role", "get", "b")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"browser"}) {
 			t.Errorf("expected [browser], got %v", vals)
@@ -75,7 +75,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("mime prefix returns no MIME types on Layer 1", func(t *testing.T) {
-		items, dir := runComplete(t, b, nil, "default-apps", "get", "app")
+		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "app")
 		if len(items) != 0 {
 			t.Errorf("expected no items for 'app' on Layer 1, got %v", items)
 		}
@@ -85,7 +85,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("slash returns no MIME types on Layer 1", func(t *testing.T) {
-		items, dir := runComplete(t, b, nil, "default-apps", "get", "image/")
+		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "image/")
 		if len(items) != 0 {
 			t.Errorf("expected no items for 'image/' on Layer 1, got %v", items)
 		}
@@ -95,7 +95,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("no completion after first arg", func(t *testing.T) {
-		items, dir := runComplete(t, b, nil, "default-apps", "get", "pdf", "")
+		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "pdf", "")
 		if len(items) != 0 {
 			t.Errorf("expected no items after first arg, got %v", items)
 		}
@@ -189,7 +189,7 @@ func TestCompleteSet(t *testing.T) {
 	}
 
 	t.Run("layer1 arg 0 completes roles only", func(t *testing.T) {
-		items, _ := runComplete(t, b, nil, "default-apps", "set", "p")
+		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "p")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"pdf"}) {
 			t.Errorf("expected [pdf], got %v", vals)
@@ -205,7 +205,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("layer1 arg 1 prioritizes visible apps advertising target mime", func(t *testing.T) {
-		items, dir := runComplete(t, b, nil, "default-apps", "set", "browser", "")
+		items, dir := runComplete(t, b, nil, "default-apps", "role", "set", "browser", "")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"chromium.desktop", "firefox.desktop"}) {
 			t.Errorf("expected [chromium.desktop firefox.desktop], got %v", vals)
@@ -227,7 +227,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("arg 1 falls back to other installed apps when prefix does not match advertising apps", func(t *testing.T) {
-		items, _ := runComplete(t, b, nil, "default-apps", "set", "pdf", "mp")
+		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "pdf", "mp")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"mpv.desktop"}) {
 			t.Errorf("expected [mpv.desktop], got %v", vals)
@@ -235,7 +235,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("arg 1 matches reverse-DNS leaf", func(t *testing.T) {
-		items, _ := runComplete(t, b, nil, "default-apps", "set", "pdf", "zat")
+		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "pdf", "zat")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"org.pwmt.zathura.desktop"}) {
 			t.Errorf("expected [org.pwmt.zathura.desktop], got %v", vals)
@@ -243,7 +243,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("arg 2 excludes already chosen app including short name", func(t *testing.T) {
-		items, _ := runComplete(t, b, nil, "default-apps", "set", "browser", "firefox", "")
+		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "browser", "firefox", "")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"chromium.desktop"}) {
 			t.Errorf("expected [chromium.desktop], got %v", vals)
@@ -253,7 +253,7 @@ func TestCompleteSet(t *testing.T) {
 	t.Run("includes configured aliases", func(t *testing.T) {
 		cfg := config.Default()
 		cfg.Aliases["default_apps"] = map[string]string{"reader": "org.pwmt.zathura.desktop"}
-		items, _ := runComplete(t, b, cfg, "default-apps", "set", "pdf", "read")
+		items, _ := runComplete(t, b, cfg, "default-apps", "role", "set", "pdf", "read")
 		vals := completionValues(items)
 		if !slices.Contains(vals, "reader") {
 			t.Errorf("expected alias reader in completions, got %v", vals)
@@ -273,7 +273,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 				{MimeType: "text/html", Default: firefox},
 			},
 		}
-		items, dir := runComplete(t, b, nil, "default-apps", "unset", "")
+		items, dir := runComplete(t, b, nil, "default-apps", "role", "unset", "")
 		vals := completionValues(items)
 		for _, want := range []string{"browser", "pdf"} {
 			if !slices.Contains(vals, want) {
@@ -313,7 +313,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 			basicBackend: &basicBackend{},
 			configured:   []domain.MimeDefault{{MimeType: "application/pdf", Default: zathura}},
 		}
-		_, _ = runComplete(t, b, nil, "default-apps", "unset", "--desktop", "sway", "")
+		_, _ = runComplete(t, b, nil, "default-apps", "role", "unset", "--desktop", "sway", "")
 		if b.lastDesktop != "sway" {
 			t.Errorf("expected lastDesktop=sway for Layer 1 unset, got %q", b.lastDesktop)
 		}
@@ -326,7 +326,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 
 	t.Run("layer1 basic backend falls back to built-in roles", func(t *testing.T) {
 		b := &basicBackend{}
-		items, _ := runComplete(t, b, nil, "default-apps", "unset", "b")
+		items, _ := runComplete(t, b, nil, "default-apps", "role", "unset", "b")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"browser"}) {
 			t.Errorf("expected [browser], got %v", vals)
@@ -351,10 +351,10 @@ func TestCompleteDesktopFlag(t *testing.T) {
 	t.Setenv("XDG_CURRENT_DESKTOP", "Hyprland:wlroots")
 	b := &basicBackend{}
 	cmds := [][]string{
-		{"default-apps", "list", "--desktop", ""},
-		{"default-apps", "get", "--desktop", ""},
-		{"default-apps", "set", "--desktop", ""},
-		{"default-apps", "unset", "--desktop", ""},
+		{"default-apps", "role", "list", "--desktop", ""},
+		{"default-apps", "role", "get", "--desktop", ""},
+		{"default-apps", "role", "set", "--desktop", ""},
+		{"default-apps", "role", "unset", "--desktop", ""},
 		{"default-apps", "mime", "list", "--desktop", ""},
 		{"default-apps", "mime", "get", "--desktop", ""},
 		{"default-apps", "mime", "set", "--desktop", ""},
