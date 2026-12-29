@@ -21,9 +21,9 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
-- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`).
+- **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `input`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`, `personalization`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `input.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`, `background.go`, `cursor.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `pointer`, `keyboard`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`, `background`, `cursor`).
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -107,9 +107,17 @@ conf default-dirs list               # show XDG user directories
 conf default-dirs get download       # print path for a user directory
 conf default-dirs set download ~/dl --mkdir  # set user directory (creating if missing)
 conf default-dirs unset download     # remove override from user-dirs.dirs
+
+conf personalization background get                        # show current wallpaper / color / mode
+conf personalization background set ~/Pictures/wall.png    # set wallpaper (--mode, --output, --bg-color, --no-save, --dry-run)
+conf personalization background set --bg-color '#1e1e2e'   # set solid background color
+conf personalization background restore                    # re-apply saved background
+conf personalization cursor list                           # list installed cursor themes
+conf personalization cursor get                            # show active cursor theme, size, and target sync status
+conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor theme and/or size (--force, --dry-run)
 ```
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`, `conf power battery --backend upower get`). Note that `display`, `input`, and `power` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`, `power profile`/`battery`) rather than directly on the parent group.
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf input pointer --backend xinput list`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `input`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`layout`/`profile`/`brightness`, `input pointer`/`keyboard`, `power profile`/`battery`, `personalization background`/`cursor`) rather than directly on the parent group.
 
 ## Color output
 

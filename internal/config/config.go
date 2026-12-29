@@ -34,13 +34,17 @@ const (
 	AliasInputDevices = "input_devices"
 	AliasDefaultApps  = "default_apps"
 	AliasDefaultDirs  = "default_dirs"
+	AliasBackgrounds  = "backgrounds"
+	AliasCursors      = "cursors"
 )
 
 // Default setting keys used under [defaults].
 const (
-	DefaultTouchpad  = "touchpad"
-	DefaultBacklight = "backlight"
-	DefaultBattery   = "battery"
+	DefaultTouchpad       = "touchpad"
+	DefaultBacklight      = "backlight"
+	DefaultBattery        = "battery"
+	DefaultBackgroundMode = "background_mode"
+	DefaultCursorSize     = "cursor_size"
 )
 
 // Audit configuration keys and environment variable overrides.
@@ -173,8 +177,10 @@ var knownDomains = []string{
 	domain.DomainNotify,
 	domain.DomainDefaultApps,
 	domain.DomainDefaultDirs,
+	domain.DomainBackground,
+	domain.DomainCursor,
 }
-var knownDefaults = []string{DefaultTouchpad, DefaultBacklight, DefaultBattery}
+var knownDefaults = []string{DefaultTouchpad, DefaultBacklight, DefaultBattery, DefaultBackgroundMode, DefaultCursorSize}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
 func KnownDomains() []string {
@@ -338,11 +344,15 @@ func Template() string {
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
+# background = "feh"          # gsettings | feh | xwallpaper
+# cursor = "xcursor"          # gsettings | xcursor
 
 [defaults]
 touchpad = "touchpad"
 # backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
 # battery = "BAT0"               # default battery name for 'power battery get'
+# background_mode = "fill"       # fill | fit | stretch | center | tile | span
+# cursor_size = "24"
 
 [aliases.audio_outputs]
 # speakers / headphones
@@ -362,6 +372,12 @@ touchpad = "touchpad"
 
 [aliases.default_dirs]
 # dl = "download"
+
+[aliases.backgrounds]
+# nord = "~/Pictures/wallpapers/nord.png"
+
+[aliases.cursors]
+# bibata = "Bibata-Modern-Classic"
 
 [audit]
 # enabled = true

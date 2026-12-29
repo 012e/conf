@@ -14,4 +14,6 @@ const (
 	DomainNotify      = "notify"
 	DomainDefaultApps = "default-apps"
 	DomainDefaultDirs = "default-dirs"
+	DomainBackground  = "background"
+	DomainCursor      = "cursor"
 )

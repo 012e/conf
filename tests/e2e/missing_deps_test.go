@@ -47,6 +47,9 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		"dunstctl":         true,
 		"xdg-mime":         true,
 		"xdg-user-dirs":    true,
+		"feh":              true,
+		"xwallpaper":       true,
+		"gsettings":        true,
 	}
 	seenCLI := map[string]bool{}
 	seenPureGo := map[string]bool{}
@@ -62,7 +65,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 					t.Errorf("expected backend %q reason to mention 'not found in PATH', got %q", br.Name, br.Reason)
 				}
 			}
-			if (dr.Domain == "default-apps" && br.Name == "mimeapps") || (dr.Domain == "default-dirs" && br.Name == "user-dirs") {
+			if (dr.Domain == "default-apps" && br.Name == "mimeapps") || (dr.Domain == "default-dirs" && br.Name == "user-dirs") || (dr.Domain == "cursor" && br.Name == "xcursor") {
 				seenPureGo[br.Name] = true
 				if !br.OK || !br.Selected {
 					t.Errorf("expected pure-Go backend %q (%s) OK=true Selected=true, got %+v", br.Name, dr.Domain, br)
@@ -73,8 +76,8 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 	if len(seenCLI) != len(cliBackends) {
 		t.Errorf("doctor missing CLI backends: got %d, want %d", len(seenCLI), len(cliBackends))
 	}
-	if !seenPureGo["mimeapps"] || !seenPureGo["user-dirs"] {
-		t.Errorf("expected both mimeapps and user-dirs in doctor report: %v", seenPureGo)
+	if !seenPureGo["mimeapps"] || !seenPureGo["user-dirs"] || !seenPureGo["xcursor"] {
+		t.Errorf("expected mimeapps, user-dirs, and xcursor in doctor report: %v", seenPureGo)
 	}
 
 	// Failing --json commands for every CLI-backed domain must exit 1 with clean stdout and "not found in PATH" in stderr.
@@ -87,6 +90,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "power", "profile", "get"},
 		{"--json", "bluetooth", "power", "get"},
 		{"--json", "notify", "pause", "get"},
+		{"--json", "personalization", "background", "get"},
 	} {
 		r := runConf(t, args, env...)
 		assertCleanJSONError(t, r, 1, "not found in PATH")
@@ -102,6 +106,9 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "power", "battery", "--backend", "upower", "get"},
 		{"--json", "default-apps", "--backend", "xdg-mime", "mime", "get", "application/pdf"},
 		{"--json", "default-dirs", "--backend", "xdg-user-dirs", "get", "download"},
+		{"--json", "personalization", "background", "--backend", "feh", "get"},
+		{"--json", "personalization", "background", "--backend", "xwallpaper", "get"},
+		{"--json", "personalization", "cursor", "--backend", "gsettings", "get"},
 	} {
 		r := runConf(t, args, env...)
 		assertCleanJSONError(t, r, 1, "not found in PATH")
@@ -116,6 +123,8 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "bluetooth", "--backend", "nope", "power", "get"},
 		{"--json", "default-apps", "--backend", "nope", "list"},
 		{"--json", "default-dirs", "--backend", "nope", "list"},
+		{"--json", "personalization", "background", "--backend", "nope", "get"},
+		{"--json", "personalization", "cursor", "--backend", "nope", "get"},
 	} {
 		r := runConf(t, args, env...)
 		assertCleanJSONError(t, r, 2, "unknown backend")

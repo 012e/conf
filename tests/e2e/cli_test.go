@@ -40,6 +40,9 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 		{"default-apps", "--help"},
 		{"default-apps", "mime", "--help"},
 		{"default-dirs", "--help"},
+		{"personalization", "--help"},
+		{"personalization", "background", "--help"},
+		{"personalization", "cursor", "--help"},
 		{"config", "--help"},
 		{"audit", "--help"},
 		{"doctor", "--help"},
@@ -134,8 +137,8 @@ func TestDoctorAndOverrides(t *testing.T) {
 		ConfigPath string                  `json:"config_path"`
 		Domains    []registry.DomainReport `json:"domains"`
 	}](t, res.Stdout)
-	if len(report.Domains) != 12 {
-		t.Fatalf("expected 12 domains in doctor report, got %d", len(report.Domains))
+	if len(report.Domains) != 14 {
+		t.Fatalf("expected 14 domains in doctor report, got %d", len(report.Domains))
 	}
 
 	// Text table output works and respects --color=never / --color=always
@@ -239,7 +242,7 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 	}](t, res.Stdout)
 	for _, dr := range report.Domains {
 		switch dr.Domain {
-		case "display", "session", "pointer", "keyboard", "notify":
+		case "display", "session", "pointer", "keyboard", "notify", "background":
 			if dr.Selected != "" {
 				t.Errorf("expected domain %q unavailable offline, got selected=%q", dr.Domain, dr.Selected)
 			}
@@ -269,7 +272,7 @@ func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
 		t.Fatalf("expected Desktop Settings: before Configuration & Diagnostics: in --help:\n%s", helpOut)
 	}
 
-	desktopOrder := []string{"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs"}
+	desktopOrder := []string{"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization"}
 	prev := desktopIdx
 	for _, name := range desktopOrder {
 		idx := strings.Index(helpOut[prev:], "\n  "+name)
@@ -402,6 +405,7 @@ func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
 		{"display", "--backend", "xrandr"},
 		{"input", "--backend", "xinput"},
 		{"power", "--backend", "powerprofilesctl"},
+		{"personalization", "--backend", "feh"},
 	} {
 		if r := runConf(t, args, env...); r.Code != 2 {
 			t.Errorf("parent-level --backend %v exited %d, want 2 (stderr: %s)", args, r.Code, r.Stderr)

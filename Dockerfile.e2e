@@ -4,6 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     alsa-utils \
     dbus \
     dunst \
+    feh \
     libasound2-plugins \
     libnotify-bin \
     pipewire \
@@ -17,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xdg-utils \
     xinput \
     xkb-data \
+    xwallpaper \
     xvfb \
     && rm -rf /var/lib/apt/lists/*
 

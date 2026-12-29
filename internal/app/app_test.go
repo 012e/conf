@@ -86,6 +86,12 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"default-dirs", "get"}, "get"},
 		{[]string{"default-dirs", "set"}, "set"},
 		{[]string{"default-dirs", "unset"}, "unset"},
+		{[]string{"personalization", "background", "get"}, "get"},
+		{[]string{"personalization", "background", "set"}, "set"},
+		{[]string{"personalization", "background", "restore"}, "restore"},
+		{[]string{"personalization", "cursor", "list"}, "list"},
+		{[]string{"personalization", "cursor", "get"}, "get"},
+		{[]string{"personalization", "cursor", "set"}, "set"},
 		{[]string{"audit", "list"}, "list"},
 		{[]string{"audit", "path"}, "path"},
 		{[]string{"audit", "clear"}, "clear"},
@@ -206,6 +212,15 @@ func TestHelpAvoidsJargon(t *testing.T) {
 		{"default-dirs", "get", "--help"},
 		{"default-dirs", "set", "--help"},
 		{"default-dirs", "unset", "--help"},
+		{"personalization", "--help"},
+		{"personalization", "background", "--help"},
+		{"personalization", "background", "get", "--help"},
+		{"personalization", "background", "set", "--help"},
+		{"personalization", "background", "restore", "--help"},
+		{"personalization", "cursor", "--help"},
+		{"personalization", "cursor", "list", "--help"},
+		{"personalization", "cursor", "get", "--help"},
+		{"personalization", "cursor", "set", "--help"},
 		{"audit", "--help"},
 		{"audit", "list", "--help"},
 		{"audit", "path", "--help"},
@@ -407,8 +422,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 12 {
-			t.Fatalf("expected 12 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 14 {
+			t.Fatalf("expected 14 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -737,6 +752,9 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"default-apps"},
 		{"default-apps", "mime"},
 		{"default-dirs"},
+		{"personalization"},
+		{"personalization", "background"},
+		{"personalization", "cursor"},
 		{"audit"},
 	}
 
@@ -755,6 +773,8 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Notify = registry.New[domain.Notify]("notify")
 		a.DefaultApps = registry.New[domain.DefaultApps]("default-apps")
 		a.DefaultDirs = registry.New[domain.DefaultDirs]("default-dirs")
+		a.Background = registry.New[domain.Background]("background")
+		a.Cursor = registry.New[domain.Cursor]("cursor")
 
 		root := a.NewRootCmd()
 		root.SetOut(&out)
@@ -1066,6 +1086,24 @@ func TestSessionUsageExitCodes(t *testing.T) {
 	}
 }
 
+func TestPersonalizationUsageExitCodes(t *testing.T) {
+	for _, args := range [][]string{
+		{"personalization", "--backend", "feh"},
+		{"personalization", "background", "set"},
+		{"personalization", "background", "set", "--bg-color", "nope"},
+		{"personalization", "background", "set", "--bg-color", "#1e1e2e", "--mode", "bogus"},
+		{"personalization", "cursor", "set"},
+		{"personalization", "cursor", "set", "--size", "0"},
+		{"personalization", "cursor", "set", "--size", "999"},
+	} {
+		var out, errBuf bytes.Buffer
+		a := New(config.Default(), "", nil, &out, &errBuf)
+		if code := a.Execute(args); code != 2 {
+			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
+		}
+	}
+}
+
 func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
@@ -1200,7 +1238,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 		lastIdx = idx
 	}
 	wantRootCmds := []string{
-		"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs",
+		"audio", "display", "session", "input", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization",
 		"doctor", "config", "audit",
 		"version", "help", "completion",
 	}
@@ -1230,6 +1268,9 @@ func TestHelpCommandOrdering(t *testing.T) {
 		{[]string{"default-apps"}, []string{"list", "get", "set", "unset", "mime"}},
 		{[]string{"default-apps", "mime"}, []string{"list", "get", "set", "unset"}},
 		{[]string{"default-dirs"}, []string{"list", "get", "set", "unset"}},
+		{[]string{"personalization"}, []string{"background", "cursor"}},
+		{[]string{"personalization", "background"}, []string{"get", "set", "restore"}},
+		{[]string{"personalization", "cursor"}, []string{"list", "get", "set"}},
 		{[]string{"audit"}, []string{"list", "path", "clear"}},
 	}
 

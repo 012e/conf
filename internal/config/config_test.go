@@ -329,6 +329,51 @@ func TestBatteryConfig(t *testing.T) {
 	}
 }
 
+func TestPersonalizationConfig(t *testing.T) {
+	known := config.KnownDomains()
+	if !slices.Contains(known, "background") || !slices.Contains(known, "cursor") {
+		t.Fatalf("expected KnownDomains() to include background and cursor, got %v", known)
+	}
+
+	t.Setenv("CONF_BACKENDS_BACKGROUND", "xwallpaper")
+	t.Setenv("CONF_BACKENDS_CURSOR", "xcursor")
+	t.Setenv("CONF_DEFAULTS_BACKGROUND_MODE", "fit")
+	t.Setenv("CONF_DEFAULTS_CURSOR_SIZE", "32")
+
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if got := cfg.BackendOverride("background"); got != "xwallpaper" {
+		t.Errorf("background override = %q, want xwallpaper", got)
+	}
+	if got := cfg.BackendOverride("cursor"); got != "xcursor" {
+		t.Errorf("cursor override = %q, want xcursor", got)
+	}
+	if got := cfg.GetDefault(config.DefaultBackgroundMode, ""); got != "fit" {
+		t.Errorf("background_mode default = %q, want fit", got)
+	}
+	if got := cfg.GetDefault(config.DefaultCursorSize, ""); got != "32" {
+		t.Errorf("cursor_size default = %q, want 32", got)
+	}
+
+	parsed, err := config.ParseString(`
+[aliases.backgrounds]
+nord = "~/Pictures/nord.png"
+
+[aliases.cursors]
+bibata = "Bibata-Modern-Classic"
+`)
+	if err != nil {
+		t.Fatalf("ParseString failed: %v", err)
+	}
+	if got := parsed.ResolveAlias(config.AliasBackgrounds, "nord"); got != "~/Pictures/nord.png" {
+		t.Errorf("backgrounds alias = %q, want ~/Pictures/nord.png", got)
+	}
+	if got := parsed.ResolveAlias(config.AliasCursors, "bibata"); got != "Bibata-Modern-Classic" {
+		t.Errorf("cursors alias = %q, want Bibata-Modern-Classic", got)
+	}
+}
 func TestAuditConfig(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		cfg := config.Default()
