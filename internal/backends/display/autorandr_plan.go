@@ -3,6 +3,7 @@ package display
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"sort"
@@ -118,9 +119,7 @@ func cloneConfig(cfg map[string]*XrandrOutput) map[string]*XrandrOutput {
 	cp := make(map[string]*XrandrOutput, len(cfg))
 	for k, v := range cfg {
 		opts := make(map[string]string, len(v.Options))
-		for ok, ov := range v.Options {
-			opts[ok] = ov
-		}
+		maps.Copy(opts, v.Options)
 		cp[k] = &XrandrOutput{
 			Name:      v.Name,
 			Connected: v.Connected,
@@ -306,7 +305,9 @@ func BuildApplyCommands(target, current map[string]*XrandrOutput, skipOpts []str
 		enableOps = append([][]string{enableOps[0]}, enableOps...)
 	}
 
-	ops := append(disableOps, enableOps...)
+	ops := make([][]string, 0, len(disableOps)+len(enableOps))
+	ops = append(ops, disableOps...)
+	ops = append(ops, enableOps...)
 	for i := 0; i < len(ops); i += 2 {
 		argv := append([]string{}, fbArgs...)
 		argv = append(argv, ops[i]...)

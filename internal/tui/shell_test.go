@@ -52,7 +52,7 @@ func (t *stubTab) Update(msg tea.Msg) (Tab, tea.Cmd) {
 	}
 	return t, nil
 }
-func (t *stubTab) View(width, height int) string {
+func (t *stubTab) View(_, _ int) string {
 	return "tab:" + t.id
 }
 func (t *stubTab) SetFocused(focused bool)    { t.focused = focused }
@@ -91,13 +91,16 @@ func updateModel(t *testing.T, m Model, msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func TestNewValidationAndInitialFocus(t *testing.T) {
+	t.Parallel()
 	t.Run("empty tabs", func(t *testing.T) {
+		t.Parallel()
 		if _, err := New(Config{}); err == nil {
 			t.Fatal("expected error for empty tabs")
 		}
 	})
 
 	t.Run("duplicate IDs", func(t *testing.T) {
+		t.Parallel()
 		_, err := New(Config{Tabs: []Tab{
 			&stubTab{id: "a", title: "A"},
 			&stubTab{id: "a", title: "A2"},
@@ -108,6 +111,7 @@ func TestNewValidationAndInitialFocus(t *testing.T) {
 	})
 
 	t.Run("empty ID", func(t *testing.T) {
+		t.Parallel()
 		_, err := New(Config{Tabs: []Tab{
 			&stubTab{id: "", title: "Empty"},
 		}})
@@ -117,6 +121,7 @@ func TestNewValidationAndInitialFocus(t *testing.T) {
 	})
 
 	t.Run("unknown initial tab lists available IDs", func(t *testing.T) {
+		t.Parallel()
 		_, err := New(Config{
 			Tabs: []Tab{
 				&stubTab{id: "display", title: "Display"},
@@ -134,6 +139,7 @@ func TestNewValidationAndInitialFocus(t *testing.T) {
 	})
 
 	t.Run("single tab starts focused in content", func(t *testing.T) {
+		t.Parallel()
 		tab := &stubTab{id: "only", title: "Only"}
 		m, err := New(Config{Tabs: []Tab{tab}})
 		if err != nil {
@@ -148,6 +154,7 @@ func TestNewValidationAndInitialFocus(t *testing.T) {
 	})
 
 	t.Run("initial tab starts focused in content", func(t *testing.T) {
+		t.Parallel()
 		t1 := &stubTab{id: "one", title: "One"}
 		t2 := &stubTab{id: "two", title: "Two"}
 		m, err := New(Config{Tabs: []Tab{t1, t2}, InitialTab: "two"})
@@ -163,6 +170,7 @@ func TestNewValidationAndInitialFocus(t *testing.T) {
 	})
 
 	t.Run("multi tab without initial tab starts in sidebar", func(t *testing.T) {
+		t.Parallel()
 		t1 := &stubTab{id: "one", title: "One"}
 		t2 := &stubTab{id: "two", title: "Two"}
 		m, err := New(Config{Tabs: []Tab{t1, t2}})
@@ -179,6 +187,7 @@ func TestNewValidationAndInitialFocus(t *testing.T) {
 }
 
 func TestLazyInitAndTabSwitching(t *testing.T) {
+	t.Parallel()
 	t1 := &stubTab{id: "one", title: "One"}
 	t2 := &stubTab{id: "two", title: "Two"}
 	t3 := &stubTab{id: "three", title: "Three"}
@@ -232,6 +241,7 @@ func TestLazyInitAndTabSwitching(t *testing.T) {
 }
 
 func TestFocusTransitions(t *testing.T) {
+	t.Parallel()
 	t1 := &stubTab{id: "one", title: "One"}
 	t2 := &stubTab{id: "two", title: "Two"}
 	m, err := New(Config{Tabs: []Tab{t1, t2}, Palette: term.Plain()})
@@ -265,6 +275,7 @@ func TestFocusTransitions(t *testing.T) {
 }
 
 func TestModalTabCapturesAllKeys(t *testing.T) {
+	t.Parallel()
 	tab := &stubTab{id: "one", title: "One", modal: true}
 	m, err := New(Config{Tabs: []Tab{tab}, Palette: term.Plain()})
 	if err != nil {
@@ -288,6 +299,7 @@ func TestModalTabCapturesAllKeys(t *testing.T) {
 }
 
 func TestRefreshableTabInSidebarAndContent(t *testing.T) {
+	t.Parallel()
 	tab := &stubTab{id: "one", title: "One"}
 	t2 := &stubTab{id: "two", title: "Two"}
 	m, err := New(Config{Tabs: []Tab{tab, t2}, Palette: term.Plain()})
@@ -308,6 +320,7 @@ func TestRefreshableTabInSidebarAndContent(t *testing.T) {
 }
 
 func TestMutatedMsgAndStatusMsg(t *testing.T) {
+	t.Parallel()
 	var got MutatedMsg
 	var calls int
 	tab := &stubTab{id: "one", title: "One"}
@@ -337,6 +350,7 @@ func TestMutatedMsgAndStatusMsg(t *testing.T) {
 }
 
 func TestAsyncMessageDeliveredToInactiveInitializedTab(t *testing.T) {
+	t.Parallel()
 	t1 := &stubTab{id: "one", title: "One"}
 	t2 := &stubTab{id: "two", title: "Two"}
 	t3 := &stubTab{id: "three", title: "Three"}
@@ -362,6 +376,7 @@ func TestAsyncMessageDeliveredToInactiveInitializedTab(t *testing.T) {
 }
 
 func TestLayoutNarrowAndWide(t *testing.T) {
+	t.Parallel()
 	tab := &stubTab{id: "one", title: "One"}
 	m, err := New(Config{Title: "conf", Subtitle: "demo", Tabs: []Tab{tab}, Palette: term.Plain()})
 	if err != nil {
@@ -393,6 +408,7 @@ func TestLayoutNarrowAndWide(t *testing.T) {
 }
 
 func TestWidgets(t *testing.T) {
+	t.Parallel()
 	plain := term.Plain()
 
 	if got := RenderProgressBar(50, 0, plain); got != "" {
@@ -433,6 +449,7 @@ func TestWidgets(t *testing.T) {
 }
 
 func TestCloseCallsOnlyInitializedTabs(t *testing.T) {
+	t.Parallel()
 	t1 := &stubTab{id: "one", title: "One"}
 	t2 := &stubTab{id: "two", title: "Two"}
 	t3 := &stubTab{id: "three", title: "Three"}

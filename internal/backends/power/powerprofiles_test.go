@@ -28,7 +28,9 @@ func (f *fakeRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestPowerProfilesProbe(t *testing.T) {
+	t.Parallel()
 	t.Run("missing binary", func(t *testing.T) {
+		t.Parallel()
 		f := power.PowerProfilesFactory(&fakeRunner{})
 		if res := f.Probe(); res.OK {
 			t.Fatalf("expected Probe failure, got %+v", res)
@@ -36,9 +38,10 @@ func TestPowerProfilesProbe(t *testing.T) {
 	})
 
 	t.Run("daemon unavailable", func(t *testing.T) {
+		t.Parallel()
 		f := power.PowerProfilesFactory(&fakeRunner{
 			bins: map[string]bool{"powerprofilesctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return "", errors.New("dbus error")
 			},
 		})
@@ -48,9 +51,10 @@ func TestPowerProfilesProbe(t *testing.T) {
 	})
 
 	t.Run("available", func(t *testing.T) {
+		t.Parallel()
 		f := power.PowerProfilesFactory(&fakeRunner{
 			bins: map[string]bool{"powerprofilesctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return "balanced\n", nil
 			},
 		})
@@ -61,7 +65,9 @@ func TestPowerProfilesProbe(t *testing.T) {
 }
 
 func TestPowerProfilesStatus(t *testing.T) {
+	t.Parallel()
 	t.Run("success", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{
 			bins: map[string]bool{"powerprofilesctl": true},
 			runFn: func(name string, args ...string) (string, error) {
@@ -94,6 +100,7 @@ func TestPowerProfilesStatus(t *testing.T) {
 	})
 
 	t.Run("list error populates warnings", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{
 			bins: map[string]bool{"powerprofilesctl": true},
 			runFn: func(name string, args ...string) (string, error) {
@@ -123,9 +130,10 @@ func TestPowerProfilesStatus(t *testing.T) {
 	})
 
 	t.Run("get error", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{
 			bins: map[string]bool{"powerprofilesctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return "", errors.New("get failed")
 			},
 		}
@@ -140,6 +148,7 @@ func TestPowerProfilesStatus(t *testing.T) {
 }
 
 func TestPowerProfilesSetProfile(t *testing.T) {
+	t.Parallel()
 	current := "balanced"
 	r := &fakeRunner{
 		bins: map[string]bool{"powerprofilesctl": true},
@@ -168,7 +177,7 @@ func TestPowerProfilesSetProfile(t *testing.T) {
 
 	rErr := &fakeRunner{
 		bins: map[string]bool{"powerprofilesctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, _ ...string) (string, error) {
 			return "", errors.New("set failed")
 		},
 	}
@@ -179,7 +188,7 @@ func TestPowerProfilesSetProfile(t *testing.T) {
 
 	rGetErr := &fakeRunner{
 		bins: map[string]bool{"powerprofilesctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, args ...string) (string, error) {
 			if args[0] == "set" {
 				return "", nil
 			}

@@ -1,11 +1,13 @@
 package display
 
 import (
+	"bytes"
 	"crypto/md5"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -70,9 +72,7 @@ type Profile struct {
 // NewXrandrOutput constructs an XrandrOutput, extracts its EDID serial, and strips default option values.
 func NewXrandrOutput(name, edid string, opts map[string]string) *XrandrOutput {
 	cp := make(map[string]string, len(opts))
-	for k, v := range opts {
-		cp[k] = v
-	}
+	maps.Copy(cp, opts)
 	o := &XrandrOutput{
 		Name:      name,
 		Connected: edid != "",
@@ -184,12 +184,8 @@ func (o *XrandrOutput) optionsWithDefaults(skip map[string]bool) map[string]stri
 		return map[string]string{"off": ""}
 	}
 	out := make(map[string]string, len(defaultXrandrOptions)+len(o.Options))
-	for k, v := range defaultXrandrOptions {
-		out[k] = v
-	}
-	for k, v := range o.Options {
-		out[k] = v
-	}
+	maps.Copy(out, defaultXrandrOptions)
+	maps.Copy(out, o.Options)
 	skipProps := skip["set"]
 	for k := range out {
 		if skip[k] || (skipProps && strings.HasPrefix(k, "x-prop-")) {
@@ -211,15 +207,16 @@ func (o *XrandrOutput) OptionVector(skip map[string]bool) []string {
 	args := []string{"--output", o.Name}
 	for _, k := range keys {
 		v := opts[k]
-		if strings.HasPrefix(k, "x-prop-") {
+		switch {
+		case strings.HasPrefix(k, "x-prop-"):
 			propName, ok := propKeyToName[strings.TrimPrefix(k, "x-prop-")]
 			if !ok {
 				continue
 			}
 			args = append(args, "--set", propName)
-		} else if strings.HasPrefix(k, "x-") {
+		case strings.HasPrefix(k, "x-"):
 			continue
-		} else {
+		default:
 			args = append(args, "--"+k)
 		}
 		if v != "" {
@@ -312,7 +309,7 @@ func ParseSerialFromEDID(edidHex string) string {
 		desc := raw[off : off+18]
 		if desc[0] == 0x00 && desc[1] == 0x00 && desc[3] == 0xff {
 			text := desc[5:]
-			if idx := strings.IndexByte(string(text), 0x0a); idx >= 0 {
+			if idx := bytes.IndexByte(text, 0x0a); idx >= 0 {
 				text = text[:idx]
 			}
 			if s := strings.TrimSpace(string(text)); s != "" {

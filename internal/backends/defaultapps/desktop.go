@@ -126,7 +126,7 @@ func (e xdgEnv) currentDesktops() []string {
 	}
 	var out []string
 	seen := make(map[string]bool)
-	for _, part := range strings.Split(raw, ":") {
+	for part := range strings.SplitSeq(raw, ":") {
 		de := strings.ToLower(strings.TrimSpace(part))
 		if de == "" || strings.ContainsAny(de, "/\\") || seen[de] {
 			continue
@@ -158,7 +158,7 @@ func splitAbsPaths(raw string) []string {
 	}
 	var out []string
 	seen := make(map[string]bool)
-	for _, part := range strings.Split(raw, ":") {
+	for part := range strings.SplitSeq(raw, ":") {
 		p := strings.TrimSpace(part)
 		if p == "" || !filepath.IsAbs(p) {
 			continue
@@ -268,7 +268,7 @@ func scanDesktopApps(env xdgEnv) (map[string]domain.DesktopApp, []domain.Desktop
 		walkErr := filepath.WalkDir(appDir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				// Skip unreadable subdirectories/files gracefully.
-				return nil
+				return nil //nolint:nilerr // skip unreadable or malformed desktop entries while walking XDG dirs
 			}
 			if d.IsDir() {
 				return nil
@@ -278,7 +278,7 @@ func scanDesktopApps(env xdgEnv) (map[string]domain.DesktopApp, []domain.Desktop
 			}
 			rel, err := filepath.Rel(appDir, path)
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // skip unreadable or malformed desktop entries while walking XDG dirs
 			}
 			id := strings.ReplaceAll(filepath.ToSlash(rel), "/", "-")
 			if seen[id] {
@@ -286,7 +286,7 @@ func scanDesktopApps(env xdgEnv) (map[string]domain.DesktopApp, []domain.Desktop
 			}
 			parsed, err := parseDesktopFile(path, id)
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // skip unreadable or malformed desktop entries while walking XDG dirs
 			}
 			// Mark seen even when Hidden=true so lower-priority duplicates are masked.
 			seen[id] = true
@@ -379,7 +379,7 @@ func parseMimeinfoCacheFile(path, mimeType string) []string {
 func parseSemicolonList(val string) []string {
 	var out []string
 	seen := make(map[string]bool)
-	for _, tok := range strings.Split(val, ";") {
+	for tok := range strings.SplitSeq(val, ";") {
 		tok = strings.TrimSpace(tok)
 		if tok == "" || seen[tok] {
 			continue

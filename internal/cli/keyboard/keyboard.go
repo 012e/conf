@@ -2,6 +2,7 @@ package keyboard
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -127,14 +128,14 @@ func New(env *cli.Env) *cobra.Command {
 		}
 	}
 
-	completeLayoutNames := func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	layoutNameCompletions := func(toComplete string) []string {
 		b, _, err := detect()
 		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
+			return nil
 		}
 		layouts, err := loadLayouts(b)
 		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
+			return nil
 		}
 		prefix := strings.ToLower(toComplete)
 		var comps []string
@@ -148,12 +149,12 @@ func New(env *cli.Env) *cobra.Command {
 				comps = append(comps, l.Name)
 			}
 		}
-		return comps, cobra.ShellCompDirectiveNoFileComp
+		return comps
 	}
 
-	completeLayoutSet := func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	completeLayoutSet := func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
-			return completeLayoutNames(cmd, args, toComplete)
+			return layoutNameCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
 		}
 		if len(args) > 1 {
 			return nil, cobra.ShellCompDirectiveNoFileComp
@@ -217,7 +218,9 @@ func New(env *cli.Env) *cobra.Command {
 	}
 	layoutListCmd.Flags().StringVar(&listLayoutFilter, "layout", "", "Filter to a specific layout and show its variants")
 	layoutListCmd.Flags().BoolVar(&listVariants, "variants", false, "Show layout variants in table output")
-	_ = layoutListCmd.RegisterFlagCompletionFunc("layout", completeLayoutNames)
+	_ = layoutListCmd.RegisterFlagCompletionFunc("layout", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return layoutNameCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
+	})
 
 	layoutCmd := &cobra.Command{
 		Use:   "layout",
@@ -652,13 +655,7 @@ func New(env *cli.Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			isActive := false
-			for _, opt := range cur {
-				if opt == target {
-					isActive = true
-					break
-				}
-			}
+			isActive := slices.Contains(cur, target)
 			var (
 				next     []string
 				replaced []optionReplacement

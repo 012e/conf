@@ -36,7 +36,7 @@ func parsePreferredModes(out string) map[string]preferredMode {
 		firstMode = ""
 	}
 
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if strings.HasPrefix(line, "Screen ") {
 			continue
 		}

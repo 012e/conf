@@ -3,6 +3,7 @@ package display
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -61,9 +62,7 @@ type parsedOutput struct {
 
 func (p *parsedOutput) finalize() *XrandrOutput {
 	opts := make(map[string]string, len(p.opts)+4)
-	for k, v := range p.opts {
-		opts[k] = v
-	}
+	maps.Copy(opts, p.opts)
 	edid := ""
 	if p.connected {
 		if len(p.edidChunks) > 0 {
@@ -352,7 +351,7 @@ func invertGamma(raw string) string {
 // ParseConfigFile parses a profile's `config` and `setup` contents into XrandrOutputs.
 func ParseConfigFile(profileName, configText, setupText string) (map[string]*XrandrOutput, error) {
 	edids := make(map[string]string)
-	for _, line := range strings.Split(setupText, "\n") {
+	for line := range strings.SplitSeq(setupText, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -370,7 +369,7 @@ func ParseConfigFile(profileName, configText, setupText string) (map[string]*Xra
 
 	var blocks [][]string
 	var cur []string
-	for _, line := range strings.Split(configText, "\n") {
+	for line := range strings.SplitSeq(configText, "\n") {
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "output ") {
 			if len(cur) > 0 {

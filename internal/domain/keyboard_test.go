@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseCapsLockMode(t *testing.T) {
+	t.Parallel()
 	valid := []struct {
 		in   string
 		want domain.CapsLockMode
@@ -44,6 +45,7 @@ func TestParseCapsLockMode(t *testing.T) {
 }
 
 func TestParseRepeatDelayAndRate(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		in   string
 		want int

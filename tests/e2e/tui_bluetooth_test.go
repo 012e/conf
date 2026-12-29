@@ -28,6 +28,7 @@ func waitForBluezCondition(t *testing.T, desc string, timeout time.Duration, pre
 }
 
 func TestTUIBluetoothDegradedBluetoothctl(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	binDir := t.TempDir()
 	xdgData := t.TempDir()
@@ -100,6 +101,7 @@ esac
 }
 
 func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	xdgData := t.TempDir()
 
@@ -211,7 +213,7 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	sess.SendText("y")
 	sess.WaitFor("unpaired Work Mouse", defaultTUITimeout)
 	sess.WaitForFunc("Work Mouse removed from paired list", defaultTUITimeout, func(screen string) bool {
-		for _, line := range strings.Split(screen, "\n") {
+		for line := range strings.SplitSeq(screen, "\n") {
 			if strings.Contains(line, "Work Mouse") && !strings.Contains(line, "unpaired Work Mouse") {
 				return false
 			}

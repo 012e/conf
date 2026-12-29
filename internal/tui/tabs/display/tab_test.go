@@ -2,6 +2,7 @@ package display
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,10 +85,8 @@ func (f *fakeDisplay) SaveProfile(profile string, force, _ bool) error {
 	if f.saveErr != nil {
 		return f.saveErr
 	}
-	for _, p := range f.profiles {
-		if p == profile {
-			return nil
-		}
+	if slices.Contains(f.profiles, profile) {
+		return nil
 	}
 	f.profiles = append(f.profiles, profile)
 	return nil
@@ -149,14 +148,7 @@ func (f *fakeBacklight) AdjustBrightness(delta int) (domain.BrightnessState, err
 	if f.adjustErr != nil {
 		return domain.BrightnessState{}, f.adjustErr
 	}
-	pct := f.state.Percent + delta
-	if pct < 1 {
-		pct = 1
-	}
-	if pct > 100 {
-		pct = 100
-	}
-	f.state.Percent = pct
+	f.state.Percent = min(max(f.state.Percent+delta, 1), 100)
 	return f.state, nil
 }
 
@@ -281,6 +273,7 @@ func keyType(kt tea.KeyType) tea.KeyMsg {
 }
 
 func TestAsyncLoadSuccessAndView(t *testing.T) {
+	t.Parallel()
 	fd := defaultFakeDisplay()
 	fb := defaultFakeBacklight()
 	tab := newLoadedTab(fd, fb)
@@ -298,7 +291,9 @@ func TestAsyncLoadSuccessAndView(t *testing.T) {
 }
 
 func TestPartialFailures(t *testing.T) {
+	t.Parallel()
 	t.Run("display ok backlight missing", func(t *testing.T) {
+		t.Parallel()
 		tab := newLoadedTab(defaultFakeDisplay(), nil)
 		view := tab.View(80, 40)
 		if !strings.Contains(view, "unavailable") {
@@ -310,6 +305,7 @@ func TestPartialFailures(t *testing.T) {
 	})
 
 	t.Run("display ok backlight failing", func(t *testing.T) {
+		t.Parallel()
 		fb := defaultFakeBacklight()
 		fb.getErr = errors.New("permission denied")
 		tab := newLoadedTab(defaultFakeDisplay(), fb)
@@ -323,6 +319,7 @@ func TestPartialFailures(t *testing.T) {
 	})
 
 	t.Run("display missing backlight ok", func(t *testing.T) {
+		t.Parallel()
 		tab := newLoadedTab(nil, defaultFakeBacklight())
 		view := tab.View(80, 40)
 		if !strings.Contains(view, "50%") {
@@ -334,6 +331,7 @@ func TestPartialFailures(t *testing.T) {
 	})
 
 	t.Run("display failing backlight ok", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		fd.statusErr = errors.New("xrandr failed")
 		tab := newLoadedTab(fd, defaultFakeBacklight())
@@ -348,6 +346,7 @@ func TestPartialFailures(t *testing.T) {
 }
 
 func TestBrightnessAdjustments(t *testing.T) {
+	t.Parallel()
 	fb := defaultFakeBacklight()
 	tab := newLoadedTab(defaultFakeDisplay(), fb)
 
@@ -406,7 +405,9 @@ func TestBrightnessAdjustments(t *testing.T) {
 }
 
 func TestProfileOperations(t *testing.T) {
+	t.Parallel()
 	t.Run("apply profile", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(fd, defaultFakeBacklight())
 		// Move to Profiles section (0 -> 2 via shift+tab).
@@ -431,6 +432,7 @@ func TestProfileOperations(t *testing.T) {
 	})
 
 	t.Run("auto apply changed", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		fd.autoRes = domain.DisplayApplyResult{Profile: "desk", Changed: true}
 		tab := newLoadedTab(fd, defaultFakeBacklight())
@@ -453,6 +455,7 @@ func TestProfileOperations(t *testing.T) {
 	})
 
 	t.Run("save new profile", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
@@ -484,6 +487,7 @@ func TestProfileOperations(t *testing.T) {
 	})
 
 	t.Run("save empty profile shows error", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
@@ -505,6 +509,7 @@ func TestProfileOperations(t *testing.T) {
 	})
 
 	t.Run("save overwrite confirm accept and cancel", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
@@ -537,6 +542,7 @@ func TestProfileOperations(t *testing.T) {
 	})
 
 	t.Run("delete confirm accept and cancel", func(t *testing.T) {
+		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
@@ -571,6 +577,7 @@ func TestProfileOperations(t *testing.T) {
 }
 
 func TestEmbeddedArrangeMode(t *testing.T) {
+	t.Parallel()
 	fd := defaultFakeDisplay()
 	tab := newLoadedTab(fd, defaultFakeBacklight())
 

@@ -80,7 +80,9 @@ func writeDesktopEntry(t *testing.T, appDir, relPath, name, execCmd, mimeTypes s
 }
 
 func TestMimeappsProbe(t *testing.T) {
+	t.Parallel()
 	t.Run("ok when config home resolvable", func(t *testing.T) {
+		t.Parallel()
 		x := newTestXDG(t)
 		f := mimeappsFactoryWithEnv(x.env())
 		if f.Name != "mimeapps" || f.Priority != 100 {
@@ -97,6 +99,7 @@ func TestMimeappsProbe(t *testing.T) {
 	})
 
 	t.Run("fails when config home cannot be resolved", func(t *testing.T) {
+		t.Parallel()
 		env := xdgEnv{
 			getenv: func(string) string { return "" },
 			userHomeDir: func() (string, error) {
@@ -110,6 +113,7 @@ func TestMimeappsProbe(t *testing.T) {
 	})
 
 	t.Run("fails when config home is a regular file", func(t *testing.T) {
+		t.Parallel()
 		x := newTestXDG(t)
 		writeTestFile(t, x.configHome, "not a dir")
 		res := mimeappsFactoryWithEnv(x.env()).Probe()
@@ -120,6 +124,7 @@ func TestMimeappsProbe(t *testing.T) {
 }
 
 func TestXDGReadPrecedenceAndFallbacks(t *testing.T) {
+	t.Parallel()
 	x := newTestXDG(t)
 	x.desktop = "ubuntu:GNOME"
 
@@ -274,6 +279,7 @@ func TestXDGReadPrecedenceAndFallbacks(t *testing.T) {
 }
 
 func TestMissingDesktopTargets(t *testing.T) {
+	t.Parallel()
 	x := newTestXDG(t)
 	sysApps := filepath.Join(x.dataDir, "applications")
 	writeDesktopEntry(t, sysApps, "valid.desktop", "Valid App", "valid %u", "application/pdf;")
@@ -318,6 +324,7 @@ func TestMissingDesktopTargets(t *testing.T) {
 }
 
 func TestSetAndUnsetPreserveCommentsAndOrder(t *testing.T) {
+	t.Parallel()
 	x := newTestXDG(t)
 	x.desktop = "gnome"
 	cfgPath := filepath.Join(x.configHome, "mimeapps.list")
@@ -424,6 +431,7 @@ func TestSetAndUnsetPreserveCommentsAndOrder(t *testing.T) {
 }
 
 func TestAtomicWriteCreatesParentDirsAndDesktopFile(t *testing.T) {
+	t.Parallel()
 	x := newTestXDG(t)
 	x.configHome = filepath.Join(x.root, "nested", "does-not-exist", "config")
 	b := &mimeappsBackend{env: x.env()}
@@ -463,6 +471,7 @@ func TestAtomicWriteCreatesParentDirsAndDesktopFile(t *testing.T) {
 }
 
 func TestDesktopSubdirFlatteningAndHiddenMasking(t *testing.T) {
+	t.Parallel()
 	x := newTestXDG(t)
 	userApps := filepath.Join(x.dataHome, "applications")
 	sysApps := filepath.Join(x.dataDir, "applications")
@@ -532,6 +541,7 @@ func TestDesktopSubdirFlatteningAndHiddenMasking(t *testing.T) {
 }
 
 func TestGlobs2AndKnownMimes(t *testing.T) {
+	t.Parallel()
 	x := newTestXDG(t)
 
 	writeTestFile(t, filepath.Join(x.dataDir, "mime", "globs2"), strings.Join([]string{
@@ -617,7 +627,9 @@ func (f *fakeRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestXdgMimeBackend(t *testing.T) {
+	t.Parallel()
 	t.Run("probe missing vs present", func(t *testing.T) {
+		t.Parallel()
 		fMissing := XdgMimeFactory(&fakeRunner{})
 		if fMissing.Name != "xdg-mime" || fMissing.Priority != 50 {
 			t.Fatalf("unexpected metadata: name=%q priority=%d", fMissing.Name, fMissing.Priority)
@@ -633,6 +645,7 @@ func TestXdgMimeBackend(t *testing.T) {
 	})
 
 	t.Run("does not implement DefaultAppsManager", func(t *testing.T) {
+		t.Parallel()
 		b, err := XdgMimeFactory(&fakeRunner{bins: map[string]bool{"xdg-mime": true}}).New()
 		if err != nil {
 			t.Fatalf("New(): %v", err)
@@ -643,6 +656,7 @@ func TestXdgMimeBackend(t *testing.T) {
 	})
 
 	t.Run("get and set with enrichment and validation", func(t *testing.T) {
+		t.Parallel()
 		x := newTestXDG(t)
 		writeDesktopEntry(t, filepath.Join(x.dataDir, "applications"), "firefox.desktop", "Firefox", "firefox %u", "text/html;")
 		writeTestFile(t, filepath.Join(x.dataDir, "mime", "globs2"), "50:application/x-test:*.tst\n")

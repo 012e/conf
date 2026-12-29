@@ -75,7 +75,7 @@ func isTouchpadName(name string) bool {
 // ParseXinputList parses `xinput list` output into PointerDevice entries with stable names.
 func ParseXinputList(out string) []domain.PointerDevice {
 	var devices []domain.PointerDevice
-	for _, raw := range strings.Split(out, "\n") {
+	for raw := range strings.SplitSeq(out, "\n") {
 		clean := strings.TrimLeft(raw, "⎡⎜⎣↳∼~ \t")
 		clean = strings.TrimSpace(clean)
 		m := reXinputDev.FindStringSubmatch(clean)
@@ -109,7 +109,7 @@ type xinputProp struct {
 // ParseXinputProps parses `xinput list-props <id>` output.
 func ParseXinputProps(out string) []xinputProp {
 	var props []xinputProp
-	for _, raw := range strings.Split(out, "\n") {
+	for raw := range strings.SplitSeq(out, "\n") {
 		line := strings.TrimSpace(raw)
 		m := reXinputProp.FindStringSubmatch(line)
 		if m == nil {

@@ -28,16 +28,19 @@ func (f *fakeRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestDunstctlProbe(t *testing.T) {
+	t.Parallel()
 	t.Run("missing binary", func(t *testing.T) {
+		t.Parallel()
 		if res := notify.DunstctlFactory(&fakeRunner{}).Probe(); res.OK {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
 
 	t.Run("daemon unavailable", func(t *testing.T) {
+		t.Parallel()
 		f := notify.DunstctlFactory(&fakeRunner{
 			bins: map[string]bool{"dunstctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return "", errors.New("dbus unavailable")
 			},
 		})
@@ -47,9 +50,10 @@ func TestDunstctlProbe(t *testing.T) {
 	})
 
 	t.Run("available", func(t *testing.T) {
+		t.Parallel()
 		f := notify.DunstctlFactory(&fakeRunner{
 			bins: map[string]bool{"dunstctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return "false\n", nil
 			},
 		})
@@ -60,6 +64,7 @@ func TestDunstctlProbe(t *testing.T) {
 }
 
 func TestDunstctlStatus(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		out  string
 		want bool
@@ -69,7 +74,7 @@ func TestDunstctlStatus(t *testing.T) {
 	} {
 		r := &fakeRunner{
 			bins: map[string]bool{"dunstctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return tc.out, nil
 			},
 		}
@@ -88,7 +93,7 @@ func TestDunstctlStatus(t *testing.T) {
 
 	rErr := &fakeRunner{
 		bins: map[string]bool{"dunstctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, _ ...string) (string, error) {
 			return "", errors.New("failed")
 		},
 	}
@@ -99,6 +104,7 @@ func TestDunstctlStatus(t *testing.T) {
 }
 
 func TestDunstctlSetPaused(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		initial    bool
@@ -119,6 +125,7 @@ func TestDunstctlSetPaused(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			paused := tc.initial
 			var gotArg string
 			r := &fakeRunner{
@@ -167,6 +174,7 @@ func TestDunstctlSetPaused(t *testing.T) {
 }
 
 func TestDunstctlCloseAll(t *testing.T) {
+	t.Parallel()
 	called := false
 	r := &fakeRunner{
 		bins: map[string]bool{"dunstctl": true},
@@ -191,7 +199,7 @@ func TestDunstctlCloseAll(t *testing.T) {
 
 	rErr := &fakeRunner{
 		bins: map[string]bool{"dunstctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, _ ...string) (string, error) {
 			return "", errors.New("close failed")
 		},
 	}

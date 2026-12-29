@@ -107,6 +107,7 @@ HDMI-1 connected 1920x1080+0+0 (0x48) normal (normal left inverted right x axis 
 `
 
 func TestParseSerialFromEDID(t *testing.T) {
+	t.Parallel()
 	if got := ParseSerialFromEDID(testEDIDExternal); got != "1C3NT13" {
 		t.Fatalf("expected serial 1C3NT13, got %q", got)
 	}
@@ -119,6 +120,7 @@ func TestParseSerialFromEDID(t *testing.T) {
 }
 
 func TestParseXrandrVerbose(t *testing.T) {
+	t.Parallel()
 	outs, err := parseXrandrVerboseWithLid(sampleXrandrVerboseMobile, false, func(string) bool { return false })
 	if err != nil {
 		t.Fatalf("ParseXrandrVerbose failed: %v", err)
@@ -149,6 +151,7 @@ func TestParseXrandrVerbose(t *testing.T) {
 }
 
 func TestParseXrandrVerboseClosedLid(t *testing.T) {
+	t.Parallel()
 	// With two connected outputs, closed lid marks eDP-1 as disconnected.
 	outs, err := parseXrandrVerboseWithLid(sampleXrandrVerboseDesk, false, func(name string) bool {
 		return name == "eDP-1"
@@ -183,6 +186,7 @@ func TestParseXrandrVerboseClosedLid(t *testing.T) {
 }
 
 func TestParseXrandrVerboseTransformAndGamma(t *testing.T) {
+	t.Parallel()
 	sample := `Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
 eDP-1 connected 1920x1080+0+0 (0x45) left (normal left inverted right x axis y axis) 344mm x 193mm
 	Gamma:      2.0:2.0:1.0
@@ -216,6 +220,7 @@ eDP-1 connected 1920x1080+0+0 (0x45) left (normal left inverted right x axis y a
 }
 
 func TestProfileRoundTripAndSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mobileOuts, err := parseXrandrVerboseWithLid(sampleXrandrVerboseMobile, true, nil)
 	if err != nil {
@@ -267,6 +272,7 @@ func TestProfileRoundTripAndSymlink(t *testing.T) {
 }
 
 func TestEDIDMatchingLegacyMD5AndWildcard(t *testing.T) {
+	t.Parallel()
 	raw, _ := hex.DecodeString(testEDIDLaptop)
 	sum := md5.Sum(raw)
 	md5Hex := hex.EncodeToString(sum[:])
@@ -288,6 +294,7 @@ func TestEDIDMatchingLegacyMD5AndWildcard(t *testing.T) {
 }
 
 func TestValidateAndPreSave(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, " lead"} {
 		if err := ValidateProfileName(bad); err == nil {
 			t.Errorf("expected error for invalid profile name %q", bad)
@@ -302,6 +309,7 @@ func TestValidateAndPreSave(t *testing.T) {
 }
 
 func TestComputeFBSizeAndBuildApplyCommands(t *testing.T) {
+	t.Parallel()
 	desk, _ := parseXrandrVerboseWithLid(sampleXrandrVerboseDesk, true, nil)
 	w, h, ok := ComputeFBSize(desk)
 	if !ok || w != 3840 || h != 1080 {
@@ -361,6 +369,7 @@ func (f *fakeRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestBackendAutoSaveApplyRemoveAndRetry(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	r := &fakeRunner{verboseOut: sampleXrandrVerboseMobile}
 	b := &xrandrBackend{
@@ -417,6 +426,7 @@ func TestBackendAutoSaveApplyRemoveAndRetry(t *testing.T) {
 }
 
 func TestLoadProfileNotFoundMessage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	_, err := LoadProfile(dir, "missing")
 	if err == nil {
@@ -431,6 +441,7 @@ func TestLoadProfileNotFoundMessage(t *testing.T) {
 }
 
 func TestRunXrandrWithRetryCancelDuringWait(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{failOnce: true}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -475,6 +486,7 @@ func (s *statusRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestXrandrStatusSingleVerboseCall(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	desk, err := parseXrandrVerboseWithLid(sampleXrandrVerboseDesk, true, nil)
 	if err != nil {
@@ -536,6 +548,7 @@ func TestXrandrStatusSingleVerboseCall(t *testing.T) {
 }
 
 func TestXrandrStatusSingleVerboseCallDisconnectedAndLidClosed(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{verboseOut: sampleXrandrVerboseMobile}
 	b := &xrandrBackend{
 		r:          r,
@@ -579,6 +592,7 @@ func TestXrandrStatusSingleVerboseCallDisconnectedAndLidClosed(t *testing.T) {
 }
 
 func TestFormatXrandrPosition(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"0x0":       "+0+0",
 		"1920x0":    "+1920+0",
@@ -594,6 +608,7 @@ func TestFormatXrandrPosition(t *testing.T) {
 }
 
 func TestXrandrStatusRecordsWarnings(t *testing.T) {
+	t.Parallel()
 	query := `Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
 eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 344mm x 193mm
    1920x1080     60.00*+

@@ -6,6 +6,7 @@ import (
 )
 
 func TestValidateCursorSize(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []int{1, 16, 24, 32, 48, 512} {
 		if err := ValidateCursorSize(ok); err != nil {
 			t.Errorf("ValidateCursorSize(%d) unexpected error: %v", ok, err)

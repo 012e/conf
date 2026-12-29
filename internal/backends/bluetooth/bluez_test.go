@@ -11,6 +11,7 @@ import (
 )
 
 func TestBluezFactoryMetadata(t *testing.T) {
+	t.Parallel()
 	f := BluezFactory()
 	if f.Name != "bluez" {
 		t.Fatalf("Name = %q, want %q", f.Name, "bluez")
@@ -24,6 +25,7 @@ func TestBluezFactoryMetadata(t *testing.T) {
 }
 
 func TestParseManagedObjects(t *testing.T) {
+	t.Parallel()
 	objs := map[dbus.ObjectPath]map[string]map[string]dbus.Variant{
 		"/org/bluez/hci1": {
 			bluezAdapterIface: {
@@ -123,6 +125,7 @@ func TestParseManagedObjects(t *testing.T) {
 }
 
 func TestParseManagedObjectsEmpty(t *testing.T) {
+	t.Parallel()
 	adapters := parseManagedObjects(nil)
 	if adapters == nil || len(adapters) != 0 {
 		t.Fatalf("expected non-nil empty slice, got %#v", adapters)
@@ -130,7 +133,9 @@ func TestParseManagedObjectsEmpty(t *testing.T) {
 }
 
 func TestObjectPathHelpers(t *testing.T) {
+	t.Parallel()
 	t.Run("adapterObjectPath", func(t *testing.T) {
+		t.Parallel()
 		got, err := adapterObjectPath("hci0")
 		if err != nil || got != "/org/bluez/hci0" {
 			t.Fatalf("got (%q, %v), want (/org/bluez/hci0, nil)", got, err)
@@ -143,6 +148,7 @@ func TestObjectPathHelpers(t *testing.T) {
 	})
 
 	t.Run("deviceObjectPath", func(t *testing.T) {
+		t.Parallel()
 		got, err := deviceObjectPath("hci0", "aa:bb:cc:dd:ee:ff")
 		if err != nil || got != "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF" {
 			t.Fatalf("got (%q, %v), want (/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF, nil)", got, err)
@@ -169,6 +175,7 @@ func TestObjectPathHelpers(t *testing.T) {
 	})
 
 	t.Run("parseDevicePath", func(t *testing.T) {
+		t.Parallel()
 		adapter, mac := parseDevicePath("/org/bluez/hci0/dev_aa_bb_cc_dd_ee_ff")
 		if adapter != "hci0" || mac != "AA:BB:CC:DD:EE:FF" {
 			t.Fatalf("got (%q, %q), want (hci0, AA:BB:CC:DD:EE:FF)", adapter, mac)
@@ -190,9 +197,11 @@ func TestObjectPathHelpers(t *testing.T) {
 }
 
 func TestBluezAgentFlows(t *testing.T) {
+	t.Parallel()
 	devPath := dbus.ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF")
 
 	t.Run("RequestConfirmation accept", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -212,6 +221,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("RequestConfirmation reject", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -229,6 +239,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("RequestPinCode accept", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -254,6 +265,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("RequestPasskey accept and cancel", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -292,6 +304,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("DisplayPinCode and DisplayPasskey", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -313,6 +326,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("auto-accept authorization methods", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -325,6 +339,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("concurrent Cancel unblocks pending requests", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 		defer a.close()
 
@@ -332,11 +347,9 @@ func TestBluezAgentFlows(t *testing.T) {
 		var wg sync.WaitGroup
 		errCh := make(chan *dbus.Error, waiters)
 		for range waiters {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				errCh <- a.RequestConfirmation(devPath, 111111)
-			}()
+			})
 		}
 
 		// Drain all requests so we know every waiter is blocked waiting on reply/cancelCh.
@@ -362,6 +375,7 @@ func TestBluezAgentFlows(t *testing.T) {
 	})
 
 	t.Run("Release and close", func(t *testing.T) {
+		t.Parallel()
 		a := newBluezAgent()
 
 		errCh := make(chan *dbus.Error, 1)

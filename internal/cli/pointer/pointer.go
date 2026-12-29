@@ -34,10 +34,7 @@ func New(env *cli.Env) *cobra.Command {
 		return ""
 	}
 
-	completeDevice := func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		if len(args) > 0 {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
+	deviceCompletions := func(toComplete string) []string {
 		prefix := strings.ToLower(strings.TrimSpace(toComplete))
 		var comps []string
 		seen := map[string]bool{}
@@ -62,15 +59,15 @@ func New(env *cli.Env) *cobra.Command {
 
 		b, _, err := detect()
 		if err != nil {
-			return comps, cobra.ShellCompDirectiveNoFileComp
+			return comps
 		}
 		lister, ok := b.(domain.PointerDeviceLister)
 		if !ok {
-			return comps, cobra.ShellCompDirectiveNoFileComp
+			return comps
 		}
 		devs, err := lister.ListDevices()
 		if err != nil {
-			return comps, cobra.ShellCompDirectiveNoFileComp
+			return comps
 		}
 		for _, d := range devs {
 			ld := strings.ToLower(d.Name)
@@ -84,16 +81,23 @@ func New(env *cli.Env) *cobra.Command {
 				comps = append(comps, fmt.Sprintf("%s\tid=%s", d.Name, d.ID))
 			}
 		}
-		return comps, cobra.ShellCompDirectiveNoFileComp
+		return comps
 	}
 
-	completeDeviceFlag := func(cmd *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		return completeDevice(cmd, nil, toComplete)
+	completeDevice := func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) > 0 {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		return deviceCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
 
-	completeOption := func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	completeDeviceFlag := func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return deviceCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
+	}
+
+	completeOption := func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
-			return completeDevice(cmd, args, toComplete)
+			return deviceCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
 		}
 		if len(args) > 1 {
 			return nil, cobra.ShellCompDirectiveNoFileComp

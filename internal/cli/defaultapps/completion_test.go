@@ -41,6 +41,7 @@ func completionValues(items []string) []string {
 }
 
 func TestCompleteRoleGetTarget(t *testing.T) {
+	t.Parallel()
 	b := &basicBackend{
 		knownMimes: map[string][]string{
 			"image/": {"image/png", "image/jpeg", "image/webp"},
@@ -49,6 +50,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	}
 
 	t.Run("empty returns built-in roles only", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "")
 		vals := completionValues(items)
 		for _, want := range []string{"browser", "pdf", "files", "mail", "image", "video", "audio"} {
@@ -67,6 +69,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("prefix filters roles", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "role", "get", "b")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"browser"}) {
@@ -75,6 +78,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("mime prefix returns no MIME types on Layer 1", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "app")
 		if len(items) != 0 {
 			t.Errorf("expected no items for 'app' on Layer 1, got %v", items)
@@ -85,6 +89,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("slash returns no MIME types on Layer 1", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "image/")
 		if len(items) != 0 {
 			t.Errorf("expected no items for 'image/' on Layer 1, got %v", items)
@@ -95,6 +100,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 	})
 
 	t.Run("no completion after first arg", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "role", "get", "pdf", "")
 		if len(items) != 0 {
 			t.Errorf("expected no items after first arg, got %v", items)
@@ -106,6 +112,7 @@ func TestCompleteRoleGetTarget(t *testing.T) {
 }
 
 func TestCompleteMimeGetTarget(t *testing.T) {
+	t.Parallel()
 	b := &basicBackend{
 		knownMimes: map[string][]string{
 			"":        {"application/pdf", "image/png", "text/plain"},
@@ -116,6 +123,7 @@ func TestCompleteMimeGetTarget(t *testing.T) {
 	}
 
 	t.Run("empty returns known mimes and no built-in roles", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "mime", "get", "")
 		vals := completionValues(items)
 		for _, want := range []string{"application/pdf", "image/png", "text/plain"} {
@@ -134,6 +142,7 @@ func TestCompleteMimeGetTarget(t *testing.T) {
 	})
 
 	t.Run("slash completes wildcard and known mimes", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "mime", "get", "image/")
 		vals := completionValues(items)
 		for _, want := range []string{"image/*", "image/png", "image/jpeg", "image/webp"} {
@@ -144,6 +153,7 @@ func TestCompleteMimeGetTarget(t *testing.T) {
 	})
 
 	t.Run("prefix completes known mimes", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "mime", "get", "app")
 		vals := completionValues(items)
 		for _, want := range []string{"application/pdf", "application/zip"} {
@@ -154,6 +164,7 @@ func TestCompleteMimeGetTarget(t *testing.T) {
 	})
 
 	t.Run("dot extension disables file completion with no candidates", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "mime", "get", ".pd")
 		if len(items) != 0 {
 			t.Errorf("expected no items for .pd, got %v", items)
@@ -164,6 +175,7 @@ func TestCompleteMimeGetTarget(t *testing.T) {
 	})
 
 	t.Run("no completion after first arg", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "mime", "get", "application/pdf", "")
 		if len(items) != 0 {
 			t.Errorf("expected no items after first arg, got %v", items)
@@ -175,6 +187,7 @@ func TestCompleteMimeGetTarget(t *testing.T) {
 }
 
 func TestCompleteSet(t *testing.T) {
+	t.Parallel()
 	b := &basicBackend{
 		installed: []domain.DesktopApp{
 			{ID: "firefox.desktop", Name: "Firefox", Exec: "firefox %u", MimeTypes: []string{"text/html", "x-scheme-handler/http", "x-scheme-handler/https"}},
@@ -189,6 +202,7 @@ func TestCompleteSet(t *testing.T) {
 	}
 
 	t.Run("layer1 arg 0 completes roles only", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "p")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"pdf"}) {
@@ -197,6 +211,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("layer2 arg 0 completes mimes only", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "mime", "set", "app")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"application/pdf"}) {
@@ -205,6 +220,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("layer1 arg 1 prioritizes visible apps advertising target mime", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "role", "set", "browser", "")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"chromium.desktop", "firefox.desktop"}) {
@@ -216,6 +232,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("layer2 arg 1 prioritizes visible apps advertising mime target", func(t *testing.T) {
+		t.Parallel()
 		items, dir := runComplete(t, b, nil, "default-apps", "mime", "set", "application/pdf", "")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"org.pwmt.zathura.desktop"}) {
@@ -227,6 +244,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("arg 1 falls back to other installed apps when prefix does not match advertising apps", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "pdf", "mp")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"mpv.desktop"}) {
@@ -235,6 +253,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("arg 1 matches reverse-DNS leaf", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "pdf", "zat")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"org.pwmt.zathura.desktop"}) {
@@ -243,6 +262,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("arg 2 excludes already chosen app including short name", func(t *testing.T) {
+		t.Parallel()
 		items, _ := runComplete(t, b, nil, "default-apps", "role", "set", "browser", "firefox", "")
 		vals := completionValues(items)
 		if !slices.Equal(vals, []string{"chromium.desktop"}) {
@@ -251,6 +271,7 @@ func TestCompleteSet(t *testing.T) {
 	})
 
 	t.Run("includes configured aliases", func(t *testing.T) {
+		t.Parallel()
 		cfg := config.Default()
 		cfg.Aliases["default_apps"] = map[string]string{"reader": "org.pwmt.zathura.desktop"}
 		items, _ := runComplete(t, b, cfg, "default-apps", "role", "set", "pdf", "read")
@@ -262,10 +283,12 @@ func TestCompleteSet(t *testing.T) {
 }
 
 func TestCompleteUnsetTarget(t *testing.T) {
+	t.Parallel()
 	firefox := &domain.DesktopApp{ID: "firefox.desktop", Name: "Firefox", Installed: true}
 	zathura := &domain.DesktopApp{ID: "zathura.desktop", Name: "Zathura", Installed: true}
 
 	t.Run("layer1 manager backend completes only configured roles", func(t *testing.T) {
+		t.Parallel()
 		b := &managerBackend{
 			basicBackend: &basicBackend{},
 			configured: []domain.MimeDefault{
@@ -291,6 +314,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 	})
 
 	t.Run("layer2 manager backend completes only configured mimes", func(t *testing.T) {
+		t.Parallel()
 		b := &managerBackend{
 			basicBackend: &basicBackend{},
 			configured: []domain.MimeDefault{
@@ -309,6 +333,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 	})
 
 	t.Run("manager backend forwards --desktop flag on both layers", func(t *testing.T) {
+		t.Parallel()
 		b := &managerBackend{
 			basicBackend: &basicBackend{},
 			configured:   []domain.MimeDefault{{MimeType: "application/pdf", Default: zathura}},
@@ -325,6 +350,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 	})
 
 	t.Run("layer1 basic backend falls back to built-in roles", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{}
 		items, _ := runComplete(t, b, nil, "default-apps", "role", "unset", "b")
 		vals := completionValues(items)
@@ -334,6 +360,7 @@ func TestCompleteUnsetTarget(t *testing.T) {
 	})
 
 	t.Run("layer2 basic backend falls back to known mimes", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{
 			knownMimes: map[string][]string{
 				"app": {"application/pdf"},

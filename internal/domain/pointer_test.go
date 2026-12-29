@@ -7,6 +7,7 @@ import (
 )
 
 func TestParsePointerSpeed(t *testing.T) {
+	t.Parallel()
 	valid := []struct {
 		in   string
 		want int
@@ -56,6 +57,7 @@ func TestParsePointerSpeed(t *testing.T) {
 }
 
 func TestParsePointerSpeedStep(t *testing.T) {
+	t.Parallel()
 	valid := []struct {
 		in   string
 		want int
@@ -95,6 +97,7 @@ func TestParsePointerSpeedStep(t *testing.T) {
 }
 
 func TestClampPointerSpeed(t *testing.T) {
+	t.Parallel()
 	if got := domain.ClampPointerSpeed(-5); got != 0 {
 		t.Errorf("ClampPointerSpeed(-5) = %d, want 0", got)
 	}

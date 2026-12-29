@@ -19,6 +19,7 @@ func (s *stubRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestReconcileLiveOptionsAndPreserveAcrossLayoutSet(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	xmlData := `<xkbConfigRegistry>
   <optionList>

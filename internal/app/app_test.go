@@ -14,6 +14,7 @@ import (
 )
 
 func TestCanonicalCommandTree(t *testing.T) {
+	t.Parallel()
 	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
 	root := a.NewRootCmd()
 
@@ -104,6 +105,7 @@ func TestCanonicalCommandTree(t *testing.T) {
 }
 
 func TestLegacyAliasesRemoved(t *testing.T) {
+	t.Parallel()
 	removed := [][]string{
 		{"sound"},
 		{"audio", "vol"},
@@ -179,6 +181,7 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 }
 
 func TestHelpAvoidsJargon(t *testing.T) {
+	t.Parallel()
 	jargon := []string{"sink", "source", "dpms", "xset", "xkb", "xinput", "autorandr", "daemon"}
 	cmds := [][]string{
 		{"--help"},
@@ -307,6 +310,7 @@ func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
 }
 
 func TestNewPreservesInjectedConfigAndRegistries(t *testing.T) {
+	t.Parallel()
 	badCfg := filepath.Join(t.TempDir(), "broken.toml")
 	if err := os.WriteFile(badCfg, []byte("this is = [not valid toml"), 0o600); err != nil {
 		t.Fatal(err)
@@ -362,6 +366,7 @@ audio = "custom"
 }
 
 func TestVersionAndConfigPathSkipBrokenConfig(t *testing.T) {
+	t.Parallel()
 	badCfg := filepath.Join(t.TempDir(), "broken.toml")
 	if err := os.WriteFile(badCfg, []byte("[invalid toml"), 0o600); err != nil {
 		t.Fatal(err)
@@ -387,6 +392,7 @@ func TestVersionAndConfigPathSkipBrokenConfig(t *testing.T) {
 }
 
 func TestDoctorBackendOverride(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 
@@ -510,6 +516,7 @@ func TestDoctorBackendOverride(t *testing.T) {
 }
 
 func TestDoctorSharedBackendNameAcrossDomains(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 
@@ -601,6 +608,7 @@ func TestDoctorSharedBackendNameAcrossDomains(t *testing.T) {
 }
 
 func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	a.Display = registry.New[domain.Display]("display")
@@ -657,6 +665,7 @@ type stubBattery struct {
 func (s stubBattery) Status() (domain.BatteryStatus, error) { return s.status, nil }
 
 func TestPowerBatteryDecoupledFromPower(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	a.Power = registry.New[domain.Power](domain.DomainPower)
@@ -688,6 +697,7 @@ func TestPowerBatteryDecoupledFromPower(t *testing.T) {
 }
 
 func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
+	t.Parallel()
 	cmds := [][]string{
 		{"config"},
 		{"audio"},
@@ -747,6 +757,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 }
 
 func TestDisplayBrightnessRejectsInvalidArgs(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	a.Backlight = registry.New[domain.Backlight]("backlight")
@@ -781,6 +792,7 @@ func TestDisplayBrightnessRejectsInvalidArgs(t *testing.T) {
 }
 
 func TestAudioVolumeConsistentJSON(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	a.Audio = registry.New[domain.Audio]("audio")
@@ -816,6 +828,7 @@ func TestAudioVolumeConsistentJSON(t *testing.T) {
 }
 
 func TestDisplayBrightnessConsistentJSON(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	a.Backlight = registry.New[domain.Backlight]("backlight")
@@ -853,6 +866,7 @@ func TestDisplayBrightnessConsistentJSON(t *testing.T) {
 }
 
 func TestAudioSwitcherRequiredErrors(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	a.Audio = registry.New[domain.Audio]("audio")
@@ -882,6 +896,7 @@ func TestAudioSwitcherRequiredErrors(t *testing.T) {
 }
 
 func TestNewRootCmdPreservesPresetFlagsAndAllowsOverride(t *testing.T) {
+	t.Parallel()
 	presetPath := filepath.Join(t.TempDir(), "preset.toml")
 	overridePath := filepath.Join(t.TempDir(), "override.toml")
 
@@ -924,6 +939,7 @@ func TestNewRootCmdPreservesPresetFlagsAndAllowsOverride(t *testing.T) {
 }
 
 func TestHelpAndCompletionSkipBrokenConfig(t *testing.T) {
+	t.Parallel()
 	badCfg := filepath.Join(t.TempDir(), "broken.toml")
 	if err := os.WriteFile(badCfg, []byte("[invalid toml"), 0o600); err != nil {
 		t.Fatal(err)
@@ -1050,6 +1066,7 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 }
 
 func TestSessionUsageExitCodes(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"session", "idle", "set"},
 		{"session", "idle", "set", "10m", "--standby", "5m"},
@@ -1058,7 +1075,9 @@ func TestSessionUsageExitCodes(t *testing.T) {
 		{"session", "screensaver", "set", "soon"},
 	} {
 		var out, errBuf bytes.Buffer
-		a := New(config.Default(), "", nil, &out, &errBuf)
+		cfg := config.Default()
+		cfg.Audit.Enabled = false
+		a := New(cfg, "", nil, &out, &errBuf)
 		a.Session = registry.New[domain.Session](domain.DomainSession)
 		a.Session.Register(registry.Factory[domain.Session]{
 			Name:     "xset",
@@ -1073,6 +1092,7 @@ func TestSessionUsageExitCodes(t *testing.T) {
 }
 
 func TestPersonalizationUsageExitCodes(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"personalization", "--backend", "feh"},
 		{"personalization", "background", "set"},
@@ -1083,7 +1103,9 @@ func TestPersonalizationUsageExitCodes(t *testing.T) {
 		{"personalization", "cursor", "set", "--size", "999"},
 	} {
 		var out, errBuf bytes.Buffer
-		a := New(config.Default(), "", nil, &out, &errBuf)
+		cfg := config.Default()
+		cfg.Audit.Enabled = false
+		a := New(cfg, "", nil, &out, &errBuf)
 		if code := a.Execute(args); code != 2 {
 			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
 		}
@@ -1247,6 +1269,7 @@ func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 }
 
 func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
+	t.Parallel()
 	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
 	got := a.RegisteredDomains()
 	want := config.KnownDomains()
@@ -1261,6 +1284,7 @@ func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
 }
 
 func TestHelpCommandOrdering(t *testing.T) {
+	t.Parallel()
 	runHelp := func(args ...string) string {
 		t.Helper()
 		var out bytes.Buffer

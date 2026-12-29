@@ -53,6 +53,7 @@ func newTestEnv(f *fakeDisplay) (*cli.Env, *bytes.Buffer, *bytes.Buffer) {
 }
 
 func TestParseSkipOptions(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -66,6 +67,7 @@ func TestParseSkipOptions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := parseSkipOptions(tc.raw); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("parseSkipOptions(%q) = %#v, want %#v", tc.raw, got, tc.want)
 			}
@@ -74,6 +76,7 @@ func TestParseSkipOptions(t *testing.T) {
 }
 
 func TestProfileSkipOptionsNormalized(t *testing.T) {
+	t.Parallel()
 	fd := &fakeDisplay{}
 	env, _, _ := newTestEnv(fd)
 	cmd := New(env)
@@ -100,6 +103,7 @@ func TestProfileSkipOptionsNormalized(t *testing.T) {
 }
 
 func TestDisplayProfileGetWarningsAndOutput(t *testing.T) {
+	t.Parallel()
 	fd := &fakeDisplay{
 		status: domain.DisplayStatus{
 			Backend:       "fake-display",
@@ -168,6 +172,7 @@ func TestDisplayProfileGetWarningsAndOutput(t *testing.T) {
 }
 
 func TestProfileListNilSliceJSON(t *testing.T) {
+	t.Parallel()
 	fd := &fakeDisplay{}
 	env, stdout, _ := newTestEnv(fd)
 	env.JSONOutput = true
@@ -182,6 +187,7 @@ func TestProfileListNilSliceJSON(t *testing.T) {
 }
 
 func TestProfileApplyDryRunZeroActions(t *testing.T) {
+	t.Parallel()
 	fd := &fakeDisplay{}
 	env, stdout, _ := newTestEnv(fd)
 	cmd := New(env)
@@ -195,6 +201,7 @@ func TestProfileApplyDryRunZeroActions(t *testing.T) {
 }
 
 func TestProfileRemoveAlias(t *testing.T) {
+	t.Parallel()
 	fd := &fakeDisplay{}
 	env, stdout, _ := newTestEnv(fd)
 	cmd := New(env)

@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -22,7 +23,29 @@ var (
 	buildOnce sync.Once
 	builtBin  string
 	buildErr  error
+
+	audioDaemonMu sync.Mutex   // serializes tests mutating shared PulseAudio/PipeWire/ALSA
+	xvfbDisplayMu sync.RWMutex // coordinates Xvfb XRandR readers vs mutators
+	xvfbRootMu    sync.Mutex   // serializes tests mutating shared Xvfb root window pixmap
 )
+
+func lockResource(t *testing.T, mu *sync.Mutex) {
+	t.Helper()
+	mu.Lock()
+	t.Cleanup(mu.Unlock)
+}
+
+func lockShared(t *testing.T, mu *sync.RWMutex) {
+	t.Helper()
+	mu.RLock()
+	t.Cleanup(mu.RUnlock)
+}
+
+func lockExclusive(t *testing.T, mu *sync.RWMutex) {
+	t.Helper()
+	mu.Lock()
+	t.Cleanup(mu.Unlock)
+}
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -43,13 +66,13 @@ func confBinary(t *testing.T) string {
 		t.Fatalf("CONF_BIN=%q does not exist", env)
 	}
 	buildOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "conf-e2e-bin-*")
+		dir, err := os.MkdirTemp("", "conf-e2e-bin-*") //nolint:usetesting // temp dir holds built binary shared across all tests via buildOnce
 		if err != nil {
 			buildErr = err
 			return
 		}
 		bin := filepath.Join(dir, "conf")
-		cmd := exec.Command("go", "build", "-o", bin, ".")
+		cmd := exec.CommandContext(context.WithoutCancel(t.Context()), "go", "build", "-o", bin, ".")
 		cmd.Dir = repoRoot(t)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			buildErr = errors.New(string(out) + ": " + err.Error())
@@ -105,7 +128,7 @@ func withoutEnv(keys ...string) envOption {
 func runConf(t *testing.T, args []string, opts ...envOption) cmdResult {
 	t.Helper()
 	bin := confBinary(t)
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), bin, args...)
 	env := os.Environ()
 	for _, opt := range opts {
 		env = opt(env)
@@ -117,8 +140,7 @@ func runConf(t *testing.T, args []string, opts ...envOption) cmdResult {
 	err := cmd.Run()
 	code := 0
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			code = exitErr.ExitCode()
 		} else {
 			t.Fatalf("exec %s %v: %v", bin, args, err)
@@ -151,7 +173,7 @@ func mustJSON[T any](t *testing.T, raw string) T {
 
 func mustRunTool(t *testing.T, name string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(name, args...)
+	cmd := exec.CommandContext(t.Context(), name, args...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s %v failed: %v\noutput: %s", name, args, err, string(out))

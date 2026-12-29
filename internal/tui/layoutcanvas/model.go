@@ -185,13 +185,7 @@ func (m Model) HelpLine() string {
 }
 
 func (m *Model) canvasSize() (int, int) {
-	cw := m.width - 2
-	if cw < MinCanvasW {
-		cw = MinCanvasW
-	}
-	if cw > 110 {
-		cw = 110
-	}
+	cw := min(max(m.width-2, MinCanvasW), 110)
 	// Reserve rows for optional header (1), canvas border (2), off tray (1), info (1), optional help (1), padding (2).
 	reserve := 6
 	if m.opts.ShowHeader {
@@ -200,13 +194,7 @@ func (m *Model) canvasSize() (int, int) {
 	if m.opts.ShowHelp {
 		reserve++
 	}
-	ch := m.height - reserve
-	if ch < MinCanvasH {
-		ch = MinCanvasH
-	}
-	if ch > 24 {
-		ch = 24
-	}
+	ch := min(max(m.height-reserve, MinCanvasH), 24)
 	return cw, ch
 }
 
@@ -528,7 +516,7 @@ func (m Model) View() string {
 	b.WriteString(strings.Repeat("─", cw))
 	b.WriteRune('┐')
 	b.WriteByte('\n')
-	for _, line := range strings.Split(canvas, "\n") {
+	for line := range strings.SplitSeq(canvas, "\n") {
 		b.WriteRune('│')
 		b.WriteString(line)
 		b.WriteRune('│')

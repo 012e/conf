@@ -98,7 +98,7 @@ type logindBackend struct {
 
 func parseLogindSessionProps(out string) (bool, string, error) {
 	var lines []string
-	for _, raw := range strings.Split(out, "\n") {
+	for raw := range strings.SplitSeq(out, "\n") {
 		if s := strings.TrimSpace(raw); s != "" {
 			lines = append(lines, s)
 		}

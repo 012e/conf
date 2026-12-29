@@ -71,7 +71,7 @@ func ParseXrandrOutputs(out string) []domain.DisplayOutput {
 	var outputs []domain.DisplayOutput
 	currentIdx := -1
 
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if m := reXrandrOutput.FindStringSubmatch(line); m != nil {
 			o := domain.DisplayOutput{
 				Name:      m[1],
@@ -341,7 +341,7 @@ func (b *xrandrBackend) Status() (domain.DisplayStatus, error) {
 	if err != nil {
 		outputs, qErr := b.ListOutputs()
 		if qErr != nil {
-			return domain.DisplayStatus{}, fmt.Errorf("query display status: %w (fallback --query failed: %v)", err, qErr)
+			return domain.DisplayStatus{}, fmt.Errorf("query display status: %w (fallback --query failed: %w)", err, qErr)
 		}
 		return domain.DisplayStatus{
 			Backend:  xrandrBackendName,

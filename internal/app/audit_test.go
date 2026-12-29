@@ -63,6 +63,7 @@ func (stubDefaultDirs) ConfiguredKeys() ([]string, error)     { return nil, nil 
 func (stubDefaultDirs) Unset(string) (bool, error)            { return true, nil }
 
 func TestExecuteAuditLoggingAndFiltering(t *testing.T) {
+	t.Parallel()
 	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
 	a, out, errBuf := newAuditTestApp(t, auditPath, false)
 
@@ -149,6 +150,7 @@ func TestExecuteAuditLoggingAndFiltering(t *testing.T) {
 }
 
 func TestExecuteAuditIncludeReadsDisabledAndUnwritable(t *testing.T) {
+	t.Parallel()
 	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
 	a, out, errBuf := newAuditTestApp(t, auditPath, true)
 
@@ -204,6 +206,7 @@ func TestExecuteAuditIncludeReadsDisabledAndUnwritable(t *testing.T) {
 }
 
 func TestAuditSubcommands(t *testing.T) {
+	t.Parallel()
 	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
 	a, out, errBuf := newAuditTestApp(t, auditPath, false)
 
@@ -315,6 +318,7 @@ func TestAuditSubcommands(t *testing.T) {
 }
 
 func TestMutatingCommandAnnotationsComplete(t *testing.T) {
+	t.Parallel()
 	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
 	root := a.NewRootCmd()
 

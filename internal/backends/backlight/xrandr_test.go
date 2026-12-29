@@ -58,7 +58,9 @@ func makeEnvLookup(vals map[string]string) func(string) string {
 }
 
 func TestParseXrandrBrightness(t *testing.T) {
+	t.Parallel()
 	t.Run("single output", func(t *testing.T) {
+		t.Parallel()
 		out := `Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384
 eDP-1 connected primary 1920x1080+0+0 (0x45) normal (normal) 344mm x 193mm
 	Identifier: 0x42
@@ -76,6 +78,7 @@ eDP-1 connected primary 1920x1080+0+0 (0x45) normal (normal) 344mm x 193mm
 	})
 
 	t.Run("multi monitor with primary", func(t *testing.T) {
+		t.Parallel()
 		out := `HDMI-1 connected 2560x1440+0+0 (0x46) normal
 	Brightness: 0.80
 DP-1 connected primary 1920x1080+2560+0 (0x47) normal
@@ -92,6 +95,7 @@ DP-1 connected primary 1920x1080+2560+0 (0x47) normal
 	})
 
 	t.Run("primary connected but off and secondary active", func(t *testing.T) {
+		t.Parallel()
 		out := `eDP-1 connected primary (normal)
 	Identifier: 0x42
 HDMI-1 connected 1920x1080+0+0 (0x46) normal
@@ -107,6 +111,7 @@ HDMI-1 connected 1920x1080+0+0 (0x46) normal
 	})
 
 	t.Run("no primary", func(t *testing.T) {
+		t.Parallel()
 		out := `DP-1 connected 1920x1080+0+0 (0x47) normal
 	Brightness: 1.0
 HDMI-1 connected 1920x1080+1920+0 (0x48) normal
@@ -123,6 +128,7 @@ HDMI-1 connected 1920x1080+1920+0 (0x48) normal
 	})
 
 	t.Run("disconnected and unknown connection outputs ignored", func(t *testing.T) {
+		t.Parallel()
 		out := `DP-1 disconnected (normal)
 	Brightness: 1.0
 VGA-1 unknown connection (normal)
@@ -140,6 +146,7 @@ eDP-1 connected 1920x1080+0+0 (0x45) normal
 	})
 
 	t.Run("CRLF line endings", func(t *testing.T) {
+		t.Parallel()
 		out := "eDP-1 connected primary 1920x1080+0+0\r\n\tBrightness: 0.65\r\n"
 		got := backlight.ParseXrandrBrightness(out)
 		want := []backlight.XrandrBrightnessOutput{
@@ -151,6 +158,7 @@ eDP-1 connected 1920x1080+0+0 (0x45) normal
 	})
 
 	t.Run("malformed or negative brightness ignored and duplicate uses first", func(t *testing.T) {
+		t.Parallel()
 		out := `DP-1 connected 1920x1080+0+0
 	Brightness: NaN
 	Brightness: -0.5
@@ -169,9 +177,11 @@ eDP-1 connected 1920x1080+0+0 (0x45) normal
 }
 
 func TestXrandrProbeFailures(t *testing.T) {
+	t.Parallel()
 	verbose := "eDP-1 connected primary 1920x1080+0+0\n\tBrightness: 1.0\n"
 
 	t.Run("DISPLAY unset does not call xrandr", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{hasXrandr: true, verbose: verbose}
 		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{}), "")
 		res := f.Probe()
@@ -184,6 +194,7 @@ func TestXrandrProbeFailures(t *testing.T) {
 	})
 
 	t.Run("xrandr missing from PATH", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{hasXrandr: false}
 		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{"DISPLAY": ":0"}), "")
 		res := f.Probe()
@@ -193,6 +204,7 @@ func TestXrandrProbeFailures(t *testing.T) {
 	})
 
 	t.Run("xrandr query error", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{hasXrandr: true, queryErr: errors.New("can't open display")}
 		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{"DISPLAY": ":0"}), "")
 		res := f.Probe()
@@ -202,6 +214,7 @@ func TestXrandrProbeFailures(t *testing.T) {
 	})
 
 	t.Run("no active outputs", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{hasXrandr: true, verbose: "HDMI-1 disconnected\n"}
 		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{"DISPLAY": ":0"}), "")
 		res := f.Probe()
@@ -211,6 +224,7 @@ func TestXrandrProbeFailures(t *testing.T) {
 	})
 
 	t.Run("requested output missing or inactive", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{hasXrandr: true, verbose: verbose}
 		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{"DISPLAY": ":0"}), "HDMI-2")
 		res := f.Probe()
@@ -221,7 +235,9 @@ func TestXrandrProbeFailures(t *testing.T) {
 }
 
 func TestXrandrProbeSuccesses(t *testing.T) {
+	t.Parallel()
 	t.Run("single output", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{
 			hasXrandr: true,
 			verbose:   "eDP-1 connected 1920x1080+0+0\n\tBrightness: 1.0\n",
@@ -234,6 +250,7 @@ func TestXrandrProbeSuccesses(t *testing.T) {
 	})
 
 	t.Run("primary preferred over earlier non-primary", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{
 			hasXrandr: true,
 			verbose:   "HDMI-1 connected 1920x1080+0+0\n\tBrightness: 1.0\nDP-1 connected primary 2560x1440+1920+0\n\tBrightness: 0.8\n",
@@ -246,6 +263,7 @@ func TestXrandrProbeSuccesses(t *testing.T) {
 	})
 
 	t.Run("explicit default output", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{
 			hasXrandr: true,
 			verbose:   "HDMI-1 connected 1920x1080+0+0\n\tBrightness: 1.0\nDP-1 connected primary 2560x1440+1920+0\n\tBrightness: 0.8\n",
@@ -258,6 +276,7 @@ func TestXrandrProbeSuccesses(t *testing.T) {
 	})
 
 	t.Run("WAYLAND_DISPLAY adds XWayland note", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeXrandrRunner{
 			hasXrandr: true,
 			verbose:   "XWAYLAND0 connected primary 1920x1080+0+0\n\tBrightness: 1.0\n",
@@ -274,6 +293,7 @@ func TestXrandrProbeSuccesses(t *testing.T) {
 }
 
 func TestXrandrGetSetAndAdjustBrightness(t *testing.T) {
+	t.Parallel()
 	currentBrightness := "0.50"
 	var r *fakeXrandrRunner
 	r = &fakeXrandrRunner{
@@ -374,6 +394,7 @@ func TestXrandrGetSetAndAdjustBrightness(t *testing.T) {
 }
 
 func TestXrandrFactoryWithEnvFuncLazyOutput(t *testing.T) {
+	t.Parallel()
 	r := &fakeXrandrRunner{
 		hasXrandr: true,
 		verbose:   "eDP-1 connected primary 1920x1080+0+0\n\tBrightness: 0.40\nHDMI-1 connected 1920x1080+1920+0\n\tBrightness: 0.80\n",
@@ -408,10 +429,12 @@ func TestXrandrFactoryWithEnvFuncLazyOutput(t *testing.T) {
 }
 
 func TestBacklightRegistryPriorityAndXrandrFallback(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	writeFakeSysfsDevice(t, base, "intel_backlight", "500", "1000")
 
 	t.Run("prefers logind over sysfs and xrandr", func(t *testing.T) {
+		t.Parallel()
 		busctlR := &fakeBusctlRunner{
 			hasBusctl: true,
 			propOut:   "b true\n(so) \"seat0\" \"/org/freedesktop/login1/seat/seat0\"\n",
@@ -443,6 +466,7 @@ func TestBacklightRegistryPriorityAndXrandrFallback(t *testing.T) {
 	})
 
 	t.Run("prefers sysfs over xrandr when logind unavailable", func(t *testing.T) {
+		t.Parallel()
 		busctlR := &fakeBusctlRunner{hasBusctl: false}
 		xrR := &fakeXrandrRunner{
 			hasXrandr: true,
@@ -463,6 +487,7 @@ func TestBacklightRegistryPriorityAndXrandrFallback(t *testing.T) {
 	})
 
 	t.Run("falls back to xrandr when no sysfs backlight exists", func(t *testing.T) {
+		t.Parallel()
 		emptyBase := t.TempDir()
 		busctlR := &fakeBusctlRunner{hasBusctl: true}
 		xrR := &fakeXrandrRunner{

@@ -132,6 +132,7 @@ func newPointerEnv(fp domain.Pointer, cfg *config.Config, jsonOut bool) (*cli.En
 }
 
 func TestPointerListJSONAndTableAndUnsupported(t *testing.T) {
+	t.Parallel()
 	// Empty JSON array
 	fp := &fakePointerFull{fakePointer: &fakePointer{}, devices: nil}
 	env, stdout, _ := newPointerEnv(fp, nil, true)
@@ -180,6 +181,7 @@ func TestPointerListJSONAndTableAndUnsupported(t *testing.T) {
 }
 
 func TestPointerSpeedCommands(t *testing.T) {
+	t.Parallel()
 	dev := domain.PointerDevice{ID: "9", Name: "ELAN Touchpad", Role: "slave", Kind: "touchpad"}
 	cfg := config.Default()
 	cfg.Defaults[config.DefaultPointer] = "main-mouse"
@@ -238,12 +240,12 @@ func TestPointerSpeedCommands(t *testing.T) {
 }
 
 func TestPointerBoolSettings(t *testing.T) {
+	t.Parallel()
 	dev := domain.PointerDevice{ID: "9", Name: "ELAN Touchpad", Role: "slave", Kind: "touchpad"}
 	cfg := config.Default()
 	cfg.Defaults[config.DefaultTouchpad] = "tp"
 	cfg.Aliases[config.AliasInputDevices] = map[string]string{"tp": "ELAN Touchpad"}
 
-	fp := &fakePointer{dev: &dev, bools: map[domain.PointerSetting]bool{}}
 	for _, tc := range []struct {
 		cmdName string
 		setting domain.PointerSetting
@@ -256,6 +258,8 @@ func TestPointerBoolSettings(t *testing.T) {
 		{"tap", domain.PointerSettingTap, "ELAN Touchpad"},
 	} {
 		t.Run(tc.cmdName, func(t *testing.T) {
+			t.Parallel()
+			fp := &fakePointer{dev: &dev, bools: map[domain.PointerSetting]bool{}}
 			env, stdout, _ := newPointerEnv(fp, cfg, false)
 			cmd := pointer.New(env)
 			cmd.SetArgs([]string{tc.cmdName, "on"})
@@ -287,6 +291,7 @@ func TestPointerBoolSettings(t *testing.T) {
 }
 
 func TestPointerOptionSetNegativeArg(t *testing.T) {
+	t.Parallel()
 	dev := domain.PointerDevice{ID: "9", Name: "ELAN Touchpad", Role: "slave", Kind: "touchpad"}
 	fp := &fakePointerFull{fakePointer: &fakePointer{dev: &dev}}
 	env, stdout, _ := newPointerEnv(fp, nil, false)
@@ -307,6 +312,7 @@ func TestPointerOptionSetNegativeArg(t *testing.T) {
 }
 
 func TestPointerOptionListTextJSONFilterAndUnsupported(t *testing.T) {
+	t.Parallel()
 	dev := domain.PointerDevice{ID: "9", Name: "ELAN Touchpad", Role: "slave", Kind: "touchpad"}
 	props := []domain.PointerOption{
 		{ID: "181", Name: "Device Enabled", Value: "1"},
@@ -386,6 +392,7 @@ func TestPointerOptionListTextJSONFilterAndUnsupported(t *testing.T) {
 }
 
 func TestPointerOptionCompletions(t *testing.T) {
+	t.Parallel()
 	dev := domain.PointerDevice{ID: "9", Name: "ELAN Touchpad", Role: "slave", Kind: "touchpad"}
 	fp := &fakePointerFull{
 		fakePointer: &fakePointer{dev: &dev},

@@ -11,6 +11,7 @@ import (
 )
 
 func TestSessionScreensaverAndSleep(t *testing.T) {
+	t.Parallel() // sole xset screensaver/DPMS mutator
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xset")
 	_, env := isolatedConfigOpts(t)

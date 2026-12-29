@@ -430,7 +430,7 @@ func (m Model) View() string {
 	contentLines := strings.Split(contentView, "\n")
 	vdiv := m.styles.verticalDivider()
 
-	for row := 0; row < contentH; row++ {
+	for row := range contentH {
 		var side string
 		if row < len(m.tabs) {
 			side = m.styles.sidebarItem(m.tabs[row].Title(), row == m.active, m.focus == FocusSidebar, sidebarW)

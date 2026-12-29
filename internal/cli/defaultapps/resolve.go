@@ -111,8 +111,8 @@ func resolveMimeTarget(b domain.DefaultApps, raw string, cmdHint string) (resolv
 	}
 
 	// 3. MIME wildcard (e.g. image/*, video/*).
-	if strings.HasSuffix(q, "/*") {
-		mediaType := strings.ToLower(strings.TrimSuffix(q, "/*"))
+	if before, ok := strings.CutSuffix(q, "/*"); ok {
+		mediaType := strings.ToLower(before)
 		if !isValidMimeSegment(mediaType) {
 			return resolvedTarget{}, fmt.Errorf("invalid MIME wildcard %q (expected e.g. image/* or video/*)", q)
 		}
@@ -546,14 +546,7 @@ func levenshtein(a, b string) int {
 			del := prev[j] + 1
 			ins := cur[j-1] + 1
 			sub := prev[j-1] + cost
-			m := del
-			if ins < m {
-				m = ins
-			}
-			if sub < m {
-				m = sub
-			}
-			cur[j] = m
+			cur[j] = min(ins, del, sub)
 		}
 		prev, cur = cur, prev
 	}

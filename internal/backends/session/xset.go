@@ -62,7 +62,7 @@ func ParseDPMS(out string) domain.SessionState {
 	inSS := false
 	inDPMS := false
 
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(t, "Screen Saver:"):
@@ -76,15 +76,17 @@ func ParseDPMS(out string) domain.SessionState {
 				st.ScreenSaver = v > 0
 			}
 		case inDPMS:
-			if m := reDPMSLine.FindStringSubmatch(t); m != nil {
+			m := reDPMSLine.FindStringSubmatch(t)
+			switch {
+			case m != nil:
 				st.StandbySec, _ = strconv.Atoi(m[1])
 				st.SuspendSec, _ = strconv.Atoi(m[2])
 				st.OffSec, _ = strconv.Atoi(m[3])
-			} else if strings.Contains(t, "DPMS is Enabled") {
+			case strings.Contains(t, "DPMS is Enabled"):
 				st.Enabled = true
-			} else if strings.Contains(t, "DPMS is Disabled") {
+			case strings.Contains(t, "DPMS is Disabled"):
 				st.Enabled = false
-			} else if strings.HasPrefix(t, "Monitor is ") {
+			case strings.HasPrefix(t, "Monitor is "):
 				st.Monitor = strings.TrimPrefix(t, "Monitor is ")
 			}
 		}

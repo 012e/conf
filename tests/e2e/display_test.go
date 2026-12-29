@@ -12,6 +12,8 @@ import (
 )
 
 func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
+	t.Parallel()
+	lockExclusive(t, &xvfbDisplayMu)
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xrandr")
 	_, env := isolatedConfigOpts(t)
@@ -176,6 +178,8 @@ func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
 }
 
 func TestDisplayProfileFilesWrittenOnDisk(t *testing.T) {
+	t.Parallel()
+	lockShared(t, &xvfbDisplayMu)
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xrandr")
 	_, env := isolatedConfigOpts(t)
@@ -195,6 +199,8 @@ func TestDisplayProfileFilesWrittenOnDisk(t *testing.T) {
 }
 
 func TestDisplayProfileAutoNoMatchFallbackAndBrightnessDefaults(t *testing.T) {
+	t.Parallel()
+	lockShared(t, &xvfbDisplayMu)
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xrandr")
 	_, env := isolatedConfigOpts(t)

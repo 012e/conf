@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseDPMS(t *testing.T) {
+	t.Parallel()
 	sample := `Screen Saver:
   prefer blanking:  yes    allow exposures:  yes
   timeout:  600    cycle:  600
@@ -99,6 +100,7 @@ func (f *fakeXsetRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestXsetFactoryWithEnv(t *testing.T) {
+	t.Parallel()
 	r := &fakeXsetRunner{dpmsEnabled: true, ssEnabled: true, offSec: 300}
 
 	noDisplay := session.XsetFactoryWithEnv(r, func(string) string { return "" })
@@ -200,6 +202,7 @@ func TestXsetFactoryWithEnv(t *testing.T) {
 }
 
 func TestXsetSetSleepTimeouts(t *testing.T) {
+	t.Parallel()
 	r := &fakeXsetRunner{dpmsEnabled: false, standbySec: 300, suspendSec: 600, offSec: 900}
 	fac := session.XsetFactoryWithEnv(r, func(k string) string {
 		if k == "DISPLAY" {
@@ -303,6 +306,7 @@ func TestXsetSetSleepTimeouts(t *testing.T) {
 }
 
 func TestXsetSetScreenSaverTimeout(t *testing.T) {
+	t.Parallel()
 	r := &fakeXsetRunner{ssEnabled: true, ssTimeout: 600}
 	fac := session.XsetFactoryWithEnv(r, func(k string) string {
 		if k == "DISPLAY" {

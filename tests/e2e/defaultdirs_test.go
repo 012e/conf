@@ -22,6 +22,7 @@ func setupIsolatedUserDirs(t *testing.T) (home, xdgConfig string, env []envOptio
 }
 
 func TestDefaultDirsUserDirsLifecycle(t *testing.T) {
+	t.Parallel()
 	home, xdgConfig, env := setupIsolatedUserDirs(t)
 	userDirsPath := filepath.Join(xdgConfig, "user-dirs.dirs")
 
@@ -161,6 +162,7 @@ func TestDefaultDirsUserDirsLifecycle(t *testing.T) {
 }
 
 func TestDefaultDirsCompletion(t *testing.T) {
+	t.Parallel()
 	home, _, env := setupIsolatedUserDirs(t)
 
 	mustRunConf(t, []string{"default-dirs", "set", "download", filepath.Join(home, "dl"), "--mkdir"}, env...)
@@ -182,6 +184,7 @@ func TestDefaultDirsCompletion(t *testing.T) {
 }
 
 func TestDefaultDirsXdgUserDirsBackend(t *testing.T) {
+	t.Parallel()
 	requireTool(t, "xdg-user-dir")
 	requireTool(t, "xdg-user-dirs-update")
 	home, _, env := setupIsolatedUserDirs(t)
@@ -215,6 +218,7 @@ func TestDefaultDirsXdgUserDirsBackend(t *testing.T) {
 }
 
 func TestDefaultDirsEdgeCases(t *testing.T) {
+	t.Parallel()
 	home, xdgConfig, env := setupIsolatedUserDirs(t)
 	userDirsPath := filepath.Join(xdgConfig, "user-dirs.dirs")
 

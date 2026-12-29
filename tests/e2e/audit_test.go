@@ -15,6 +15,7 @@ import (
 )
 
 func TestAuditLifecycleAndFiltering(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	home := t.TempDir()
 	env := append(append([]envOption(nil), base...), withEnv("HOME", home))
@@ -98,6 +99,7 @@ func TestAuditLifecycleAndFiltering(t *testing.T) {
 }
 
 func TestAuditConfigAndEnvOverrides(t *testing.T) {
+	t.Parallel()
 	xdg, base := isolatedConfigOpts(t)
 	home := t.TempDir()
 	customLog := filepath.Join(t.TempDir(), "custom", "audit.jsonl")
@@ -147,6 +149,7 @@ func TestAuditConfigAndEnvOverrides(t *testing.T) {
 }
 
 func TestAuditUnwritablePathDoesNotBreakCommand(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	home := t.TempDir()
 	blockingFile := filepath.Join(t.TempDir(), "file-not-dir")
@@ -170,6 +173,7 @@ func TestAuditUnwritablePathDoesNotBreakCommand(t *testing.T) {
 }
 
 func TestAuditConcurrentInvocations(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	home := t.TempDir()
 	auditPath := filepath.Join(t.TempDir(), "concurrent-audit.jsonl")
@@ -182,7 +186,7 @@ func TestAuditConcurrentInvocations(t *testing.T) {
 	const workers = 6
 	var wg sync.WaitGroup
 	errs := make(chan error, workers)
-	for i := 0; i < workers; i++ {
+	for i := range workers {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()

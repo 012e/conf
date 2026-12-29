@@ -13,7 +13,7 @@ import (
 	"conf/internal/registry"
 )
 
-func writeSysfsBacklightDevice(t *testing.T, baseDir, name, cur, max string) string {
+func writeSysfsBacklightDevice(t *testing.T, baseDir, name, cur, maxVal string) string {
 	t.Helper()
 	devDir := filepath.Join(baseDir, name)
 	if err := os.MkdirAll(devDir, 0o755); err != nil {
@@ -22,13 +22,14 @@ func writeSysfsBacklightDevice(t *testing.T, baseDir, name, cur, max string) str
 	if err := os.WriteFile(filepath.Join(devDir, "brightness"), []byte(cur+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(devDir, "max_brightness"), []byte(max+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(devDir, "max_brightness"), []byte(maxVal+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return devDir
 }
 
 func TestBacklightSysfsLifecycleAndErrors(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	sysfsBase := t.TempDir()
 	writeSysfsBacklightDevice(t, sysfsBase, "acpi_video0", "50", "100")
@@ -120,6 +121,7 @@ func TestBacklightSysfsLifecycleAndErrors(t *testing.T) {
 }
 
 func TestBacklightLogindLifecycleAndFallback(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	sysfsBase := t.TempDir()
 	intelDir := writeSysfsBacklightDevice(t, sysfsBase, "intel_backlight", "400", "1000")
@@ -219,6 +221,7 @@ esac
 		{"probe error", []envOption{withEnv("LOGIND_FAIL_PROBE", "1")}, "session unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			tcEnv := append(append([]envOption(nil), env...), tc.extra...)
 			rep := mustJSON[struct {
 				Domains []registry.DomainReport `json:"domains"`

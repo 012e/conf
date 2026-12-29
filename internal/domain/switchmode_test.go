@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseSwitchMode(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw     string
 		label   string
@@ -35,6 +36,7 @@ func TestParseSwitchMode(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.label+"_"+tc.raw, func(t *testing.T) {
+			t.Parallel()
 			got, err := domain.ParseSwitchMode(tc.raw, tc.label)
 			if tc.wantErr != "" {
 				if err == nil {
@@ -56,6 +58,7 @@ func TestParseSwitchMode(t *testing.T) {
 }
 
 func TestParseSwitchModeWith(t *testing.T) {
+	t.Parallel()
 	onAliases := []string{"mute", "muted"}
 	offAliases := []string{"unmute", "unmuted"}
 

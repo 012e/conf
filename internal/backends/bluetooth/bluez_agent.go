@@ -51,7 +51,7 @@ func (b *bluezBackend) StartAgent(ctx context.Context) (<-chan domain.BluetoothA
 	}
 
 	var once sync.Once
-	stop := func() {
+	stop := func() { //nolint:contextcheck // cleanup uses a fresh timeout context so unregistering succeeds after caller cancellation
 		once.Do(func() {
 			agent.close()
 			unregCtx, cancel := context.WithTimeout(context.Background(), bluezCloseTimeout)
@@ -219,11 +219,11 @@ func (a *bluezAgent) DisplayPasskey(device dbus.ObjectPath, passkey uint32, ente
 	return nil
 }
 
-func (a *bluezAgent) RequestAuthorization(device dbus.ObjectPath) *dbus.Error {
+func (a *bluezAgent) RequestAuthorization(_ dbus.ObjectPath) *dbus.Error {
 	return nil
 }
 
-func (a *bluezAgent) AuthorizeService(device dbus.ObjectPath, uuid string) *dbus.Error {
+func (a *bluezAgent) AuthorizeService(_ dbus.ObjectPath, _ string) *dbus.Error {
 	return nil
 }
 

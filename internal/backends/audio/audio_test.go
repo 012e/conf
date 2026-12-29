@@ -24,6 +24,7 @@ func (f *fakeRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestParseWpctlStatusAndVolume(t *testing.T) {
+	t.Parallel()
 	sample := `PipeWire 'pipewire-0' [1.6.2]
 Audio
  ├─ Sinks:
@@ -56,6 +57,7 @@ Video
 }
 
 func TestMatchDevice(t *testing.T) {
+	t.Parallel()
 	devs := []domain.AudioDevice{
 		{ID: "58", Name: "alsa_output.speaker", Description: "Built-in Speaker"},
 		{ID: "65", Name: "alsa_output.usb-Plantronics", Description: "Blackwire C3220 Headset"},
@@ -70,7 +72,8 @@ func TestMatchDevice(t *testing.T) {
 }
 
 func TestAmixerDoesNotImplementAudioSwitcher(t *testing.T) {
-	r := &fakeRunner{run: func(name string, args ...string) (string, error) {
+	t.Parallel()
+	r := &fakeRunner{run: func(_ string, _ ...string) (string, error) {
 		return "", nil
 	}}
 	b, err := audio.AmixerFactory(r).New()
@@ -83,6 +86,7 @@ func TestAmixerDoesNotImplementAudioSwitcher(t *testing.T) {
 }
 
 func TestWpctlImplementsAudioSwitcherAndSetVolumeLimit(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 		cmd := strings.Join(append([]string{name}, args...), " ")
 		switch cmd {
@@ -115,7 +119,9 @@ func TestWpctlImplementsAudioSwitcherAndSetVolumeLimit(t *testing.T) {
 }
 
 func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
+	t.Parallel()
 	t.Run("wpctl", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 			cmd := strings.Join(append([]string{name}, args...), " ")
 			switch cmd {
@@ -149,6 +155,7 @@ func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
 	})
 
 	t.Run("pactl", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 			cmd := strings.Join(append([]string{name}, args...), " ")
 			switch cmd {
@@ -191,6 +198,7 @@ func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
 	})
 
 	t.Run("amixer", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 			cmd := strings.Join(append([]string{name}, args...), " ")
 			switch cmd {
@@ -228,6 +236,7 @@ func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
 }
 
 func TestWpctlStatusSingleCallAndEnrichDefaultsOnly(t *testing.T) {
+	t.Parallel()
 	sample := `PipeWire 'pipewire-0' [1.6.2]
 Audio
  ├─ Sinks:
@@ -297,6 +306,7 @@ Video
 }
 
 func TestWpctlStatusRecordsWarningOnStatusFailure(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 		cmd := strings.Join(append([]string{name}, args...), " ")
 		switch cmd {
@@ -326,6 +336,7 @@ func TestWpctlStatusRecordsWarningOnStatusFailure(t *testing.T) {
 }
 
 func TestPactlStatusRecordsWarningOnListSourcesFailure(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 		cmd := strings.Join(append([]string{name}, args...), " ")
 		switch cmd {
@@ -359,6 +370,7 @@ func TestPactlStatusRecordsWarningOnListSourcesFailure(t *testing.T) {
 }
 
 func TestNormalizeMuteMode(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in      string
 		want    string

@@ -14,6 +14,7 @@ import (
 )
 
 func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	emptyBin := t.TempDir()
 	home := t.TempDir()
@@ -173,8 +174,10 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 }
 
 func TestMissingDepsPartialBinaries(t *testing.T) {
+	t.Parallel()
 	// 1. Multi-binary probe: xdg-user-dir present, xdg-user-dirs-update missing.
 	t.Run("xdg-user-dirs partial", func(t *testing.T) {
+		t.Parallel()
 		_, base := isolatedConfigOpts(t)
 		partBin := t.TempDir()
 		writeShim(t, partBin, "xdg-user-dir", "#!/bin/sh\nprintf '%s\\n' \"$HOME\"\n")
@@ -211,6 +214,7 @@ func TestMissingDepsPartialBinaries(t *testing.T) {
 
 	// 2. Keyboard partial deps: setxkbmap present, xset & xkbcomp missing.
 	t.Run("keyboard partial", func(t *testing.T) {
+		t.Parallel()
 		t.Skip("keyboard support is temporarily disabled")
 		requireEnv(t, "DISPLAY")
 		setxkbmapPath, err := exec.LookPath("setxkbmap")

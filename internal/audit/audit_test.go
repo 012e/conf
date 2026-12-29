@@ -39,6 +39,7 @@ func TestDefaultAndResolvePath(t *testing.T) {
 }
 
 func TestParseSince(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 15, 14, 30, 0, 0, time.UTC)
 
 	ts, err := audit.ParseSince("30m", now)
@@ -66,6 +67,7 @@ func TestParseSince(t *testing.T) {
 }
 
 func TestStoreAppendReadFilterRotateAndClear(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "nested", "audit.jsonl")
 	store := audit.NewStore(path, 0)
 
@@ -182,10 +184,11 @@ func TestStoreAppendReadFilterRotateAndClear(t *testing.T) {
 }
 
 func TestStoreRotationAndConcurrency(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	store := audit.NewStore(path, 5)
 
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		if err := store.Append(audit.Entry{
 			Command:  fmt.Sprintf("cmd-%02d", i),
 			Mutating: true,
@@ -213,11 +216,11 @@ func TestStoreRotationAndConcurrency(t *testing.T) {
 	const perWorker = 8
 	var wg sync.WaitGroup
 	errs := make(chan error, workers*perWorker)
-	for w := 0; w < workers; w++ {
+	for w := range workers {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
-			for i := 0; i < perWorker; i++ {
+			for i := range perWorker {
 				if err := concurrentStore.Append(audit.Entry{
 					Command:  fmt.Sprintf("w%d-%d", id, i),
 					Mutating: true,

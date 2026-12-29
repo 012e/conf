@@ -2,6 +2,7 @@ package keyboard
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -141,7 +142,7 @@ func splitKeyboardOptions(args []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, arg := range args {
-		for _, part := range strings.Split(arg, ",") {
+		for part := range strings.SplitSeq(arg, ",") {
 			p := strings.TrimSpace(part)
 			if p == "" || seen[p] {
 				continue
@@ -323,13 +324,7 @@ func mergeKeyboardOptions(current, additions []string, byName map[string]domain.
 			}
 		}
 
-		exists := false
-		for _, cur := range next {
-			if cur == add {
-				exists = true
-				break
-			}
-		}
+		exists := slices.Contains(next, add)
 		if !exists {
 			next = append(next, add)
 		}
@@ -440,14 +435,7 @@ func levenshtein(a, b string) int {
 			del := prev[j] + 1
 			ins := cur[j-1] + 1
 			sub := prev[j-1] + cost
-			m := del
-			if ins < m {
-				m = ins
-			}
-			if sub < m {
-				m = sub
-			}
-			cur[j] = m
+			cur[j] = min(ins, del, sub)
 		}
 		prev, cur = cur, prev
 	}

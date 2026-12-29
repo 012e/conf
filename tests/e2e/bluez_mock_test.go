@@ -5,6 +5,7 @@ package e2e
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -119,7 +120,7 @@ func startPrivateDBus(t *testing.T) string {
 		t.Fatalf("write private dbus config: %v", err)
 	}
 
-	cmd := exec.Command("dbus-daemon", "--config-file="+confPath, "--nofork", "--nopidfile", "--print-address=1")
+	cmd := exec.CommandContext(t.Context(), "dbus-daemon", "--config-file="+confPath, "--nofork", "--nopidfile", "--print-address=1")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatalf("dbus-daemon stdout pipe: %v", err)
@@ -577,7 +578,7 @@ func (o *fakeDeviceObj) Pair() *dbus.Error {
 }
 
 func toDBusError(err error) *dbus.Error {
-	if de, ok := err.(dbus.Error); ok {
+	if de, ok := errors.AsType[dbus.Error](err); ok {
 		return &de
 	}
 	return dbus.NewError("org.bluez.Error.Failed", []any{err.Error()})

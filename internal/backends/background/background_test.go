@@ -2,6 +2,7 @@ package background
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,13 +45,12 @@ func makeEnv(home, state string, extra map[string]string) (func(string) string, 
 		"DISPLAY":        ":0",
 		"XDG_STATE_HOME": state,
 	}
-	for k, v := range extra {
-		m[k] = v
-	}
+	maps.Copy(m, extra)
 	return func(k string) string { return m[k] }, func() (string, error) { return home, nil }
 }
 
 func TestParseFehbg(t *testing.T) {
+	t.Parallel()
 	content := `#!/bin/sh
 feh --no-fehbg --bg-fill --image-bg '#1e1e2e' '/home/user/my walls/nord.png'
 `
@@ -69,6 +69,7 @@ feh --no-fehbg --bg-fill --image-bg '#1e1e2e' '/home/user/my walls/nord.png'
 }
 
 func TestFehBackend(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	state := t.TempDir()
 	getenv, homeFn := makeEnv(home, state, nil)
@@ -173,6 +174,7 @@ func TestFehBackend(t *testing.T) {
 }
 
 func TestXwallpaperBackend(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	state := t.TempDir()
 	getenv, homeFn := makeEnv(home, state, nil)
@@ -215,6 +217,7 @@ func TestXwallpaperBackend(t *testing.T) {
 }
 
 func TestGsettingsBackend(t *testing.T) {
+	t.Parallel()
 	// Must fail with "not found in PATH" BEFORE checking XDG_CURRENT_DESKTOP.
 	nonGNOME := func(k string) string {
 		if k == "DISPLAY" {

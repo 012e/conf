@@ -2,6 +2,7 @@ package defaultdirs
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"conf/internal/cli"
@@ -85,10 +86,8 @@ func resolveDirKey(env *cli.Env, raw string) (dirSpec, error) {
 		if lower == spec.Name || lower == strings.ToLower(spec.Key) {
 			return spec, nil
 		}
-		for _, alias := range spec.Aliases {
-			if lower == alias {
-				return spec, nil
-			}
+		if slices.Contains(spec.Aliases, lower) {
+			return spec, nil
 		}
 	}
 	return dirSpec{}, fmt.Errorf("unknown user directory %q (available: %s)", raw, validDirNames())

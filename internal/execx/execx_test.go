@@ -37,14 +37,16 @@ type ctxRunner struct {
 	gotCtx    context.Context
 }
 
-func (r *ctxRunner) RunContext(ctx context.Context, name string, args ...string) (string, error) {
+func (r *ctxRunner) RunContext(ctx context.Context, _ string, _ ...string) (string, error) {
 	r.ctxCalled = true
 	r.gotCtx = ctx
 	return "ctx-ok", nil
 }
 
 func TestRunContextFallback(t *testing.T) {
+	t.Parallel()
 	t.Run("delegates to Run when ContextRunner not implemented", func(t *testing.T) {
+		t.Parallel()
 		r := &basicRunner{
 			runFn: func(name string, args ...string) (string, error) {
 				return name + ":" + strings.Join(args, ","), nil
@@ -63,6 +65,7 @@ func TestRunContextFallback(t *testing.T) {
 	})
 
 	t.Run("returns ctx error before calling Run", func(t *testing.T) {
+		t.Parallel()
 		r := &basicRunner{}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -77,9 +80,9 @@ func TestRunContextFallback(t *testing.T) {
 	})
 
 	t.Run("delegates to ContextRunner when implemented", func(t *testing.T) {
+		t.Parallel()
 		r := &ctxRunner{}
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 
 		out, err := execx.RunContext(ctx, r, "echo", "hi")
 		if err != nil {
@@ -101,9 +104,11 @@ func TestRunContextFallback(t *testing.T) {
 }
 
 func TestOSRunnerRunContextCancellation(t *testing.T) {
+	t.Parallel()
 	r := execx.OSRunner{Timeout: 5 * time.Second}
 
 	t.Run("pre-canceled context", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
@@ -120,6 +125,7 @@ func TestOSRunnerRunContextCancellation(t *testing.T) {
 	})
 
 	t.Run("canceled while running", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(context.Background())
 		go func() {
 			time.Sleep(50 * time.Millisecond)
@@ -139,6 +145,7 @@ func TestOSRunnerRunContextCancellation(t *testing.T) {
 	})
 
 	t.Run("caller deadline exceeded", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
 
@@ -155,6 +162,7 @@ func TestOSRunnerRunContextCancellation(t *testing.T) {
 	})
 
 	t.Run("runner timeout", func(t *testing.T) {
+		t.Parallel()
 		short := execx.OSRunner{Timeout: 50 * time.Millisecond}
 		_, err := short.RunContext(context.Background(), "sleep", "5")
 		if err == nil {
@@ -167,6 +175,7 @@ func TestOSRunnerRunContextCancellation(t *testing.T) {
 }
 
 func TestHasCommand(t *testing.T) {
+	t.Parallel()
 	r := &basicRunner{
 		lookPathFn: func(name string) (string, error) {
 			if name == "wpctl" {

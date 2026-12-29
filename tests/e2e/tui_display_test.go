@@ -16,6 +16,8 @@ import (
 )
 
 func TestTUIDisplayTabLifecycle(t *testing.T) {
+	t.Parallel()
+	lockExclusive(t, &xvfbDisplayMu)
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xrandr")
 
@@ -115,7 +117,10 @@ func TestTUIDisplayTabLifecycle(t *testing.T) {
 }
 
 func TestTUIDisplayArrangeStandaloneAndMultiMonitor(t *testing.T) {
+	t.Parallel()
 	t.Run("real_xvfb", func(t *testing.T) {
+		t.Parallel()
+		lockShared(t, &xvfbDisplayMu)
 		requireEnv(t, "DISPLAY")
 		requireTool(t, "xrandr")
 		_, env := isolatedConfigOpts(t)
@@ -132,6 +137,7 @@ func TestTUIDisplayArrangeStandaloneAndMultiMonitor(t *testing.T) {
 	})
 
 	t.Run("multi_monitor_shim", func(t *testing.T) {
+		t.Parallel()
 		_, base := isolatedConfigOpts(t)
 		shimDir := t.TempDir()
 		logFile := filepath.Join(t.TempDir(), "xrandr.log")

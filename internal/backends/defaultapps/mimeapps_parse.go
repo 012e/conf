@@ -119,7 +119,8 @@ func (f *mimeappsFile) setDefault(mimeType string, ids []string) {
 		}
 	}
 
-	if len(matchIndices) > 0 {
+	switch {
+	case len(matchIndices) > 0:
 		// Replace first match in place and remove any duplicate lines for the same key.
 		f.lines[matchIndices[0]] = newLine
 		if len(matchIndices) > 1 {
@@ -135,7 +136,7 @@ func (f *mimeappsFile) setDefault(mimeType string, ids []string) {
 			}
 			f.lines = kept
 		}
-	} else if secStart >= 0 {
+	case secStart >= 0:
 		// Insert after the last non-blank line in [Default Applications].
 		insertAt := secEnd
 		for insertAt > secStart+1 && strings.TrimSpace(f.lines[insertAt-1]) == "" {
@@ -146,7 +147,7 @@ func (f *mimeappsFile) setDefault(mimeType string, ids []string) {
 		updated = append(updated, newLine)
 		updated = append(updated, f.lines[insertAt:]...)
 		f.lines = updated
-	} else {
+	default:
 		if len(f.lines) > 0 && strings.TrimSpace(f.lines[len(f.lines)-1]) != "" {
 			f.lines = append(f.lines, "")
 		}

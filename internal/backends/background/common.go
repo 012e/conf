@@ -143,7 +143,7 @@ func isGNOMEDesktop(getenv func(string) string) bool {
 	if desktop == "" {
 		return false
 	}
-	for _, tok := range strings.Split(desktop, ":") {
+	for tok := range strings.SplitSeq(desktop, ":") {
 		switch strings.TrimSpace(tok) {
 		case "gnome", "cinnamon", "unity", "budgie", "pantheon":
 			return true

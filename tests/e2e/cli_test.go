@@ -14,6 +14,7 @@ import (
 )
 
 func TestCLIVersionHelpAndCompletion(t *testing.T) {
+	t.Parallel()
 	_, env := isolatedConfigOpts(t)
 
 	res := mustRunConf(t, []string{"version"}, env...)
@@ -61,6 +62,7 @@ func TestCLIVersionHelpAndCompletion(t *testing.T) {
 }
 
 func TestConfigLifecycleAndEnvOverrides(t *testing.T) {
+	t.Parallel()
 	xdg, env := isolatedConfigOpts(t)
 	wantPath := filepath.Join(xdg, "conf", "config.toml")
 
@@ -167,6 +169,7 @@ func TestConfigLifecycleAndEnvOverrides(t *testing.T) {
 }
 
 func TestDoctorAndOverrides(t *testing.T) {
+	t.Parallel()
 	_, env := isolatedConfigOpts(t)
 
 	res := mustRunConf(t, []string{"--json", "doctor"}, env...)
@@ -238,6 +241,7 @@ func TestDoctorAndOverrides(t *testing.T) {
 }
 
 func TestUsageErrorsExitCode2(t *testing.T) {
+	t.Parallel()
 	_, env := isolatedConfigOpts(t)
 	cases := [][]string{
 		{"no-such-command"},
@@ -263,6 +267,7 @@ func TestUsageErrorsExitCode2(t *testing.T) {
 }
 
 func TestUnavailableDaemonsFailGracefully(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	offline := append(append([]envOption(nil), base...),
 		withEnv("DISPLAY", ""),
@@ -297,6 +302,7 @@ func TestUnavailableDaemonsFailGracefully(t *testing.T) {
 }
 
 func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
+	t.Parallel()
 	_, env := isolatedConfigOpts(t)
 	helpOut := mustRunConf(t, []string{"--help"}, env...).Stdout
 
@@ -328,6 +334,7 @@ func TestRootHelpCommandGroupingAndOrdering(t *testing.T) {
 }
 
 func TestConfigFormatsYAMLAndJSON(t *testing.T) {
+	t.Parallel()
 	_, env := isolatedConfigOpts(t)
 	dir := t.TempDir()
 
@@ -364,6 +371,7 @@ aliases:
 }
 
 func TestBackendResolutionPrecedence(t *testing.T) {
+	t.Parallel()
 	requireTool(t, "xdg-mime")
 	requireTool(t, "xdg-user-dir")
 	requireTool(t, "xdg-user-dirs-update")
@@ -432,6 +440,7 @@ func TestBackendResolutionPrecedence(t *testing.T) {
 }
 
 func TestScopedBackendFlagsColorAndNegativeArgs(t *testing.T) {
+	t.Parallel()
 	_, env := isolatedConfigOpts(t)
 
 	// --backend is scoped to subgroups on display, power, and personalization, so parent-level --backend exits 2.

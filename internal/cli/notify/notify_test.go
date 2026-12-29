@@ -57,6 +57,7 @@ func newNotifyEnv(fn *fakeNotify, jsonOut bool) (*cli.Env, *bytes.Buffer) {
 }
 
 func TestNotifyZeroArgCommandsRejectArgs(t *testing.T) {
+	t.Parallel()
 	env, _ := newNotifyEnv(&fakeNotify{}, false)
 	cmd := notify.New(env)
 	cmd.SilenceUsage = true
@@ -76,6 +77,7 @@ func TestNotifyZeroArgCommandsRejectArgs(t *testing.T) {
 }
 
 func TestNotifyCommandsJSONAndText(t *testing.T) {
+	t.Parallel()
 	fn := &fakeNotify{}
 
 	for _, tc := range []struct {

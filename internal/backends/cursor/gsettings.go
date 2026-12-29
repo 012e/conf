@@ -142,7 +142,7 @@ func hasGsettingsSchema(r execx.Runner, schema string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if strings.TrimSpace(line) == schema {
 			return true, nil
 		}

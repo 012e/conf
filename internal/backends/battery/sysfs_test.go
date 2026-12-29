@@ -24,7 +24,9 @@ func writeSupplyFiles(t *testing.T, base, name string, files map[string]string) 
 }
 
 func TestSysfsProbeFailures(t *testing.T) {
+	t.Parallel()
 	t.Run("missing dir", func(t *testing.T) {
+		t.Parallel()
 		f := battery.SysfsFactoryWithBase(filepath.Join(t.TempDir(), "does-not-exist"))
 		if res := f.Probe(); res.OK {
 			t.Fatalf("expected Probe to fail on missing dir, got OK: %s", res.Reason)
@@ -32,6 +34,7 @@ func TestSysfsProbeFailures(t *testing.T) {
 	})
 
 	t.Run("empty dir", func(t *testing.T) {
+		t.Parallel()
 		f := battery.SysfsFactoryWithBase(t.TempDir())
 		if res := f.Probe(); res.OK {
 			t.Fatalf("expected Probe to fail on empty dir, got OK: %s", res.Reason)
@@ -39,6 +42,7 @@ func TestSysfsProbeFailures(t *testing.T) {
 	})
 
 	t.Run("device-only and absent batteries", func(t *testing.T) {
+		t.Parallel()
 		base := t.TempDir()
 		writeSupplyFiles(t, base, "hidpp_battery_0", map[string]string{
 			"type":     "Battery",
@@ -61,7 +65,9 @@ func TestSysfsProbeFailures(t *testing.T) {
 }
 
 func TestSysfsSingleEnergyBattery(t *testing.T) {
+	t.Parallel()
 	t.Run("discharging", func(t *testing.T) {
+		t.Parallel()
 		base := t.TempDir()
 		writeSupplyFiles(t, base, "AC", map[string]string{
 			"type":   "Mains",
@@ -123,6 +129,7 @@ func TestSysfsSingleEnergyBattery(t *testing.T) {
 	})
 
 	t.Run("charging", func(t *testing.T) {
+		t.Parallel()
 		base := t.TempDir()
 		writeSupplyFiles(t, base, "AC", map[string]string{
 			"type":   "Mains",
@@ -151,6 +158,7 @@ func TestSysfsSingleEnergyBattery(t *testing.T) {
 }
 
 func TestSysfsChargeVoltageAndCapacityOnly(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	writeSupplyFiles(t, base, "BAT0", map[string]string{
 		"type":               "Battery",

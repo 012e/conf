@@ -9,6 +9,7 @@ import (
 )
 
 func TestRegistryPriorityAndFallback(t *testing.T) {
+	t.Parallel()
 	r := registry.New[string]("audio")
 	r.Register(registry.Factory[string]{
 		Name:     "amixer",
@@ -50,6 +51,7 @@ func TestRegistryPriorityAndFallback(t *testing.T) {
 }
 
 func TestRegistryOverride(t *testing.T) {
+	t.Parallel()
 	r := registry.New[string]("audio")
 	r.Register(registry.Factory[string]{
 		Name:     "wpctl",
@@ -80,6 +82,7 @@ func TestRegistryOverride(t *testing.T) {
 }
 
 func TestRegistryDuplicatePanics(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Fatalf("expected panic on duplicate registration")
@@ -92,6 +95,7 @@ func TestRegistryDuplicatePanics(t *testing.T) {
 }
 
 func TestRegistryHas(t *testing.T) {
+	t.Parallel()
 	r := registry.New[string]("audio")
 	r.Register(registry.Factory[string]{
 		Name: "wpctl",
@@ -110,7 +114,9 @@ func TestRegistryHas(t *testing.T) {
 }
 
 func TestRegistryInspectMatchesDetectOnInitFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("auto fallback when higher-priority New fails", func(t *testing.T) {
+		t.Parallel()
 		lowNewCalls := 0
 		r := registry.New[string]("audio")
 		r.Register(registry.Factory[string]{
@@ -162,6 +168,7 @@ func TestRegistryInspectMatchesDetectOnInitFailure(t *testing.T) {
 	})
 
 	t.Run("override error when New fails", func(t *testing.T) {
+		t.Parallel()
 		r := registry.New[string]("audio")
 		r.Register(registry.Factory[string]{
 			Name:     "wpctl",
@@ -196,6 +203,7 @@ func TestRegistryInspectMatchesDetectOnInitFailure(t *testing.T) {
 	})
 
 	t.Run("auto all fail when only candidate New fails", func(t *testing.T) {
+		t.Parallel()
 		r := registry.New[string]("audio")
 		r.Register(registry.Factory[string]{
 			Name:     "wpctl",
@@ -219,6 +227,7 @@ func TestRegistryInspectMatchesDetectOnInitFailure(t *testing.T) {
 }
 
 func TestRegistryOnDetectObserver(t *testing.T) {
+	t.Parallel()
 	var events []struct {
 		domain  string
 		backend string

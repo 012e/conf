@@ -36,6 +36,7 @@ func envMap(m map[string]string) func(string) string {
 }
 
 func TestParseSetxkbmap(t *testing.T) {
+	t.Parallel()
 	sample := `rules:      evdev
 model:      pc105
 layout:     us
@@ -48,6 +49,7 @@ options:    caps:swapescape, altwin:swap_lalt_lwin, caps:swapescape
 }
 
 func TestSetxkbmapFactoryWithEnvProbe(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		env    map[string]string
@@ -75,6 +77,7 @@ func TestSetxkbmapFactoryWithEnvProbe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := keyboard.SetxkbmapFactoryWithEnv(&fakeRunner{bins: tc.bins}, envMap(tc.env))
 			if f.Priority != 80 {
 				t.Fatalf("expected Priority 80, got %d", f.Priority)
@@ -88,6 +91,7 @@ func TestSetxkbmapFactoryWithEnvProbe(t *testing.T) {
 }
 
 func TestSetxkbmapOperations(t *testing.T) {
+	t.Parallel()
 	var calls []string
 	rawOptions := "ctrl:nocaps"
 	r := &fakeRunner{
@@ -163,6 +167,7 @@ func TestSetxkbmapOperations(t *testing.T) {
 }
 
 func TestParseOptionCatalogXML(t *testing.T) {
+	t.Parallel()
 	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <xkbConfigRegistry version="1.1">
   <optionList>
@@ -209,6 +214,7 @@ func TestParseOptionCatalogXML(t *testing.T) {
 }
 
 func TestParseOptionCatalogLST(t *testing.T) {
+	t.Parallel()
 	lst := `! layout
   us  English (US)
 
@@ -234,6 +240,7 @@ func TestParseOptionCatalogLST(t *testing.T) {
 }
 
 func TestParseOptionRulesAndActiveSymbols(t *testing.T) {
+	t.Parallel()
 	rules := `! option                         = symbols
   // deprecated alias appears first
   grp:shift_caps_switch          = +group(caps_select)
@@ -274,6 +281,7 @@ func TestParseOptionRulesAndActiveSymbols(t *testing.T) {
 }
 
 func TestLoadOptionCatalogAndSymbolMapFallback(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	lst := `! option
   caps                 Caps Lock behavior
@@ -305,6 +313,7 @@ func TestLoadOptionCatalogAndSymbolMapFallback(t *testing.T) {
 }
 
 func TestParseXsetRepeat(t *testing.T) {
+	t.Parallel()
 	sample := `Keyboard Control:
   auto repeat:  on    key click percent:  0    LED mask:  00000002
   XKB indicators:
@@ -337,6 +346,7 @@ func TestParseXsetRepeat(t *testing.T) {
 }
 
 func TestSetxkbmapRepeatOperations(t *testing.T) {
+	t.Parallel()
 	delay, rate := "150", "40"
 	enabled := "on"
 	var calls []string
@@ -410,6 +420,7 @@ func TestSetxkbmapRepeatOperations(t *testing.T) {
 }
 
 func TestParseLayoutCatalogXML(t *testing.T) {
+	t.Parallel()
 	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <xkbConfigRegistry version="1.1">
   <layoutList>
@@ -461,6 +472,7 @@ func TestParseLayoutCatalogXML(t *testing.T) {
 }
 
 func TestParseLayoutCatalogLSTAndLoadFallback(t *testing.T) {
+	t.Parallel()
 	lst := `! layout
   us              English (US)
   de              German
@@ -494,6 +506,7 @@ func TestParseLayoutCatalogLSTAndLoadFallback(t *testing.T) {
 }
 
 func TestSetxkbmapListKeyboardLayoutsActiveMarking(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("/usr/share/X11/xkb/rules/evdev.xml"); err != nil {
 		if _, err2 := os.Stat("/usr/share/X11/xkb/rules/evdev.lst"); err2 != nil {
 			t.Skip("system XKB rules catalog not installed")

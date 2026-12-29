@@ -33,6 +33,7 @@ func sampleScreens() []domain.DisplayScreen {
 }
 
 func TestRenderStaticAndSnap(t *testing.T) {
+	t.Parallel()
 	screens := sampleScreens()
 	out := RenderStatic(screens, 76, term.Plain())
 	for _, want := range []string{"eDP-1 *", "DP-1", "1920x1080", "2560x1440", "off: HDMI-1"} {
@@ -51,6 +52,7 @@ func TestRenderStaticAndSnap(t *testing.T) {
 }
 
 func TestStandaloneConfirmAndRevert(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
@@ -96,6 +98,7 @@ func TestStandaloneConfirmAndRevert(t *testing.T) {
 }
 
 func TestStandaloneExitQuits(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
@@ -111,6 +114,7 @@ func TestStandaloneExitQuits(t *testing.T) {
 }
 
 func TestStandaloneMouseSelectDragAndOffTray(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
@@ -158,6 +162,7 @@ func TestStandaloneMouseSelectDragAndOffTray(t *testing.T) {
 }
 
 func TestNudgeMovesPastEdge(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
@@ -191,12 +196,13 @@ func TestNudgeMovesPastEdge(t *testing.T) {
 }
 
 func TestConfirmTimeoutReverts(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = updated.(Model)
-	for i := 0; i < ConfirmSeconds; i++ {
+	for range ConfirmSeconds {
 		updated, _ = m.Update(tickMsg{})
 		m = updated.(Model)
 	}
@@ -206,6 +212,7 @@ func TestConfirmTimeoutReverts(t *testing.T) {
 }
 
 func TestEmbeddedAppliedAndExitMsgs(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{Embedded: true, ShowHeader: false, ShowHelp: false})
 
@@ -269,6 +276,7 @@ func TestEmbeddedAppliedAndExitMsgs(t *testing.T) {
 }
 
 func TestEmbeddedSetOriginMouseOffset(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{Embedded: true, ShowHeader: false, ShowHelp: false})
 	m.SetSize(78, 22)

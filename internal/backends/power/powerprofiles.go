@@ -48,7 +48,7 @@ func (b *powerProfilesBackend) Status() (domain.PowerStatus, error) {
 	if out, err := b.r.Run(backendName, "list"); err != nil {
 		st.Warnings = append(st.Warnings, "failed to list power profiles: "+err.Error())
 	} else {
-		for _, line := range strings.Split(out, "\n") {
+		for line := range strings.SplitSeq(out, "\n") {
 			t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
 			if strings.HasSuffix(t, ":") && !strings.Contains(t, " ") {
 				st.Profiles = append(st.Profiles, strings.TrimSuffix(t, ":"))

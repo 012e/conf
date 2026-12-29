@@ -67,6 +67,7 @@ func createTheme(t *testing.T, iconsDir, name, displayName, comment string) {
 }
 
 func TestXcursorGetSetDriftAndPreserve(t *testing.T) {
+	t.Parallel()
 	home, cfgHome, dataHome, getenv, homeFn := setupCursorEnv(t)
 	runner := &fakeRunner{bins: map[string]bool{"xrdb": true, "xsetroot": true}}
 
@@ -184,6 +185,7 @@ func TestXcursorGetSetDriftAndPreserve(t *testing.T) {
 }
 
 func TestGsettingsCursorBackend(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	homeFn := func() (string, error) { return home, nil }
 
@@ -252,6 +254,7 @@ func TestGsettingsCursorBackend(t *testing.T) {
 }
 
 func TestXcursorSetUsesXcfAndSyncsOptionalTargets(t *testing.T) {
+	t.Parallel()
 	home, cfgHome, dataHome, getenv, homeFn := setupCursorEnv(t)
 
 	// Install Banana theme with a real cursors/left_ptr file in XDG_DATA_HOME/icons.
@@ -338,6 +341,7 @@ func TestXcursorSetUsesXcfAndSyncsOptionalTargets(t *testing.T) {
 }
 
 func TestXcursorSetXcfFallbackAndOptionalSkip(t *testing.T) {
+	t.Parallel()
 	home, cfgHome, dataHome, getenv, homeFn := setupCursorEnv(t)
 
 	createTheme(t, filepath.Join(dataHome, "icons"), "Banana", "Banana", "Banana cursor")

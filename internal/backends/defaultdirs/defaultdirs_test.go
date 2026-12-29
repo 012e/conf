@@ -27,6 +27,7 @@ func testEnv(home, configHome string) xdgEnv {
 }
 
 func TestParseAndFormatUserDirs(t *testing.T) {
+	t.Parallel()
 	raw := `# User dirs managed by test
 # Another comment
 
@@ -80,6 +81,7 @@ UNKNOWN_VAR="keep-me"
 }
 
 func TestUserDirsBackendLifecycle(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	cfgHome := t.TempDir()
 	env := testEnv(home, cfgHome)
@@ -198,6 +200,7 @@ func TestUserDirsBackendLifecycle(t *testing.T) {
 }
 
 func TestUserDirsFactoryProbe(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	cfgHome := t.TempDir()
 	f := userDirsFactoryWithEnv(testEnv(home, cfgHome))
@@ -258,6 +261,7 @@ func (f *fakeRunner) RunStdin(_ string, name string, args ...string) (string, er
 var _ execx.Runner = (*fakeRunner)(nil)
 
 func TestXdgUserDirsBackend(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	dlDir := filepath.Join(home, "Downloads")
 	if err := os.MkdirAll(dlDir, 0o755); err != nil {
@@ -265,6 +269,7 @@ func TestXdgUserDirsBackend(t *testing.T) {
 	}
 
 	t.Run("probe requires both binaries", func(t *testing.T) {
+		t.Parallel()
 		r1 := &fakeRunner{bins: map[string]string{"xdg-user-dir": "/usr/bin/xdg-user-dir"}}
 		if res := xdgUserDirsFactoryWithEnv(r1, testEnv(home, t.TempDir())).Probe(); res.OK {
 			t.Fatalf("expected Probe Fail when xdg-user-dirs-update is missing")
@@ -285,6 +290,7 @@ func TestXdgUserDirsBackend(t *testing.T) {
 	})
 
 	t.Run("get list set and no DefaultDirsManager", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeRunner{
 			bins: map[string]string{
 				"xdg-user-dir":         "/usr/bin/xdg-user-dir",

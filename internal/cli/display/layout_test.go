@@ -40,6 +40,7 @@ func sampleScreens() []domain.DisplayScreen {
 }
 
 func TestRenderStaticLayoutAndSnap(t *testing.T) {
+	t.Parallel()
 	screens := sampleScreens()
 	out := layoutcanvas.RenderStatic(screens, 76, term.Plain())
 	for _, want := range []string{"eDP-1 *", "DP-1", "1920x1080", "2560x1440", "off: HDMI-1"} {
@@ -58,6 +59,7 @@ func TestRenderStaticLayoutAndSnap(t *testing.T) {
 }
 
 func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
+	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	var stdout, stderr bytes.Buffer
 	reg := registry.New[domain.Display]("display")
@@ -121,6 +123,7 @@ func TestLayoutSubcommandNonTTYAndJSON(t *testing.T) {
 }
 
 func TestMonitorListNilSliceJSON(t *testing.T) {
+	t.Parallel()
 	fd := &fakeDisplay{}
 	env, stdout, _ := newTestEnv(fd)
 	env.JSONOutput = true
@@ -155,6 +158,7 @@ func (f *fakeBacklight) AdjustBrightness(delta int) (domain.BrightnessState, err
 }
 
 func TestDisplayBrightnessSetUpDown(t *testing.T) {
+	t.Parallel()
 	newRoot := func(fb *fakeBacklight) (*cobra.Command, *bytes.Buffer) {
 		reg := registry.New[domain.Backlight]("backlight")
 		reg.Register(registry.Factory[domain.Backlight]{
@@ -177,6 +181,7 @@ func TestDisplayBrightnessSetUpDown(t *testing.T) {
 	}
 
 	t.Run("set absolute values", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name     string
 			args     []string
@@ -191,6 +196,7 @@ func TestDisplayBrightnessSetUpDown(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				fb := &fakeBacklight{
 					state: domain.BrightnessState{Backend: "fake", Device: "bl0", Percent: 40, Raw: 400, Max: 1000},
 				}
@@ -221,6 +227,7 @@ func TestDisplayBrightnessSetUpDown(t *testing.T) {
 	})
 
 	t.Run("up and down", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name      string
 			args      []string
@@ -238,6 +245,7 @@ func TestDisplayBrightnessSetUpDown(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				fb := &fakeBacklight{
 					state: domain.BrightnessState{Backend: "fake", Device: "bl0", Percent: 40, Raw: 400, Max: 1000},
 				}
@@ -268,6 +276,7 @@ func TestDisplayBrightnessSetUpDown(t *testing.T) {
 	})
 
 	t.Run("rejections do not invoke backend", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name      string
 			args      []string
@@ -288,6 +297,7 @@ func TestDisplayBrightnessSetUpDown(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				fb := &fakeBacklight{
 					state: domain.BrightnessState{Backend: "fake", Device: "bl0", Percent: 40, Raw: 400, Max: 1000},
 				}
