@@ -108,6 +108,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "default-dirs", "--backend", "xdg-user-dirs", "get", "download"},
 		{"--json", "personalization", "background", "--backend", "feh", "get"},
 		{"--json", "personalization", "background", "--backend", "xwallpaper", "get"},
+		{"--json", "personalization", "background", "--backend", "gsettings", "get"},
 		{"--json", "personalization", "cursor", "--backend", "gsettings", "get"},
 	} {
 		r := runConf(t, args, env...)
@@ -155,6 +156,24 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		t.Fatalf("pure-Go default-dirs failed under empty PATH: %+v", gotDir)
 	}
 	mustRunConf(t, []string{"--json", "default-dirs", "unset", "download"}, env...)
+
+	// Pure-Go xcursor works end-to-end under empty PATH.
+	themeDir := filepath.Join(xdgData, "icons", "EmptyPath-Cursor")
+	if err := os.MkdirAll(filepath.Join(themeDir, "cursors"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(themeDir, "index.theme"), []byte("[Icon Theme]\nName=EmptyPath Cursor\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	listed := mustJSON[[]domain.CursorTheme](t, mustRunConf(t, []string{"--json", "personalization", "cursor", "list"}, env...).Stdout)
+	if len(listed) != 1 || listed[0].Name != "EmptyPath-Cursor" {
+		t.Fatalf("pure-Go cursor list failed under empty PATH: %+v", listed)
+	}
+	mustRunConf(t, []string{"--json", "personalization", "cursor", "set", "EmptyPath-Cursor", "--size", "28"}, env...)
+	gotCur := mustJSON[domain.CursorState](t, mustRunConf(t, []string{"--json", "personalization", "cursor", "get"}, env...).Stdout)
+	if gotCur.Theme != "EmptyPath-Cursor" || gotCur.Size != 28 || !gotCur.Consistent {
+		t.Fatalf("pure-Go cursor get failed under empty PATH: %+v", gotCur)
+	}
 }
 
 func TestMissingDepsPartialBinaries(t *testing.T) {

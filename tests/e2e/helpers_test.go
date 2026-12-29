@@ -258,6 +258,8 @@ func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 			"CONF_AUDIT_PATH",
 			"CONF_AUDIT_INCLUDE_READS",
 			"CONF_AUDIT_MAX_ENTRIES",
+			"XDG_CURRENT_DESKTOP",
+			"GSETTINGS_BACKEND",
 		),
 	}
 	return xdgConfig, opts

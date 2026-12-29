@@ -5,7 +5,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus \
     dunst \
     feh \
+    gsettings-desktop-schemas \
     libasound2-plugins \
+    libglib2.0-bin \
     libnotify-bin \
     pipewire \
     pipewire-pulse \
