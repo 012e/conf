@@ -89,6 +89,7 @@ func TestCanonicalCommandTree(t *testing.T) {
 		{[]string{"audit", "list"}, "list"},
 		{[]string{"audit", "path"}, "path"},
 		{[]string{"audit", "clear"}, "clear"},
+		{[]string{"tui"}, "tui"},
 	}
 
 	for _, tc := range valid {
@@ -1328,7 +1329,7 @@ func TestHelpCommandOrdering(t *testing.T) {
 		lastIdx = idx
 	}
 	wantRootCmds := []string{
-		"audio", "display", "session", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization",
+		"audio", "display", "session", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization", "tui",
 		"doctor", "config", "audit",
 		"version", "help", "completion",
 	}

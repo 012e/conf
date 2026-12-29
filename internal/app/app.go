@@ -442,9 +442,12 @@ func (a *App) NewRootCmd() *cobra.Command {
 	configCmd.GroupID = groupConfig
 	auditCmd := a.newAuditCmd()
 	auditCmd.GroupID = groupConfig
+	tuiCmd := a.newTUICmd()
+	tuiCmd.GroupID = groupDesktop
 
 	root.AddCommand(desktopCmds...)
 	root.AddCommand(
+		tuiCmd,
 		doctorCmd,
 		configCmd,
 		auditCmd,
