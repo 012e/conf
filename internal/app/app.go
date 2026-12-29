@@ -13,9 +13,11 @@ import (
 	"conf/internal/audit"
 
 	"conf/internal/backends/audio"
+	"conf/internal/backends/background"
 	"conf/internal/backends/backlight"
 	"conf/internal/backends/battery"
 	"conf/internal/backends/bluetooth"
+	"conf/internal/backends/cursor"
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
@@ -32,6 +34,7 @@ import (
 	clidisplay "conf/internal/cli/display"
 	cliinput "conf/internal/cli/input"
 	clinotify "conf/internal/cli/notify"
+	clipersonalization "conf/internal/cli/personalization"
 	clipower "conf/internal/cli/power"
 	clisession "conf/internal/cli/session"
 	"conf/internal/config"
@@ -163,6 +166,15 @@ func (a *App) registerBackends() {
 	defaultDirsReg.Register(defaultdirs.UserDirsFactory())
 	defaultDirsReg.Register(defaultdirs.XdgUserDirsFactory(a.Runner))
 
+	backgroundReg := registry.New[domain.Background](domain.DomainBackground)
+	backgroundReg.Register(background.GsettingsFactory(a.Runner))
+	backgroundReg.Register(background.FehFactory(a.Runner))
+	backgroundReg.Register(background.XwallpaperFactory(a.Runner))
+
+	cursorReg := registry.New[domain.Cursor](domain.DomainCursor)
+	cursorReg.Register(cursor.GsettingsFactory(a.Runner))
+	cursorReg.Register(cursor.XcursorFactory(a.Runner))
+
 	a.Audio = audioReg
 	a.Display = displayReg
 	a.Backlight = backlightReg
@@ -175,6 +187,8 @@ func (a *App) registerBackends() {
 	a.Notify = notifyReg
 	a.DefaultApps = defaultAppsReg
 	a.DefaultDirs = defaultDirsReg
+	a.Background = backgroundReg
+	a.Cursor = cursorReg
 }
 
 func skipConfigLoad(cmd *cobra.Command) bool {
@@ -287,6 +301,10 @@ func deriveDomainFromCommandPath(commandPath string) string {
 		return domain.DomainKeyboard
 	case strings.HasPrefix(commandPath, "power battery"):
 		return domain.DomainBattery
+	case strings.HasPrefix(commandPath, "personalization background"):
+		return domain.DomainBackground
+	case strings.HasPrefix(commandPath, "personalization cursor"):
+		return domain.DomainCursor
 	}
 	if first, _, _ := strings.Cut(commandPath, " "); first != "" {
 		return first
@@ -373,7 +391,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, default applications, and default user directories with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, input, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -426,6 +444,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clinotify.New(a.Env),
 		clidefaultapps.New(a.Env),
 		clidefaultdirs.New(a.Env),
+		clipersonalization.New(a.Env),
 	}
 	for _, cmd := range desktopCmds {
 		cmd.GroupID = groupDesktop

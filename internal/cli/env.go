@@ -44,6 +44,8 @@ type Env struct {
 	Notify      *registry.Registry[domain.Notify]
 	DefaultApps *registry.Registry[domain.DefaultApps]
 	DefaultDirs *registry.Registry[domain.DefaultDirs]
+	Background  *registry.Registry[domain.Background]
+	Cursor      *registry.Registry[domain.Cursor]
 
 	mutated bool
 }
@@ -137,6 +139,12 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.DefaultDirs != nil {
 		regs = append(regs, e.DefaultDirs)
+	}
+	if e.Background != nil {
+		regs = append(regs, e.Background)
+	}
+	if e.Cursor != nil {
+		regs = append(regs, e.Cursor)
 	}
 	return regs
 }

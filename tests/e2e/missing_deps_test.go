@@ -47,6 +47,9 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		"dunstctl":         true,
 		"xdg-mime":         true,
 		"xdg-user-dirs":    true,
+		"feh":              true,
+		"xwallpaper":       true,
+		"gsettings":        true,
 	}
 	seenCLI := map[string]bool{}
 	seenPureGo := map[string]bool{}
@@ -62,7 +65,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 					t.Errorf("expected backend %q reason to mention 'not found in PATH', got %q", br.Name, br.Reason)
 				}
 			}
-			if (dr.Domain == "default-apps" && br.Name == "mimeapps") || (dr.Domain == "default-dirs" && br.Name == "user-dirs") {
+			if (dr.Domain == "default-apps" && br.Name == "mimeapps") || (dr.Domain == "default-dirs" && br.Name == "user-dirs") || (dr.Domain == "cursor" && br.Name == "xcursor") {
 				seenPureGo[br.Name] = true
 				if !br.OK || !br.Selected {
 					t.Errorf("expected pure-Go backend %q (%s) OK=true Selected=true, got %+v", br.Name, dr.Domain, br)
@@ -73,8 +76,8 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 	if len(seenCLI) != len(cliBackends) {
 		t.Errorf("doctor missing CLI backends: got %d, want %d", len(seenCLI), len(cliBackends))
 	}
-	if !seenPureGo["mimeapps"] || !seenPureGo["user-dirs"] {
-		t.Errorf("expected both mimeapps and user-dirs in doctor report: %v", seenPureGo)
+	if !seenPureGo["mimeapps"] || !seenPureGo["user-dirs"] || !seenPureGo["xcursor"] {
+		t.Errorf("expected mimeapps, user-dirs, and xcursor in doctor report: %v", seenPureGo)
 	}
 
 	// Failing --json commands for every CLI-backed domain must exit 1 with clean stdout and "not found in PATH" in stderr.
@@ -87,6 +90,7 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "power", "profile", "get"},
 		{"--json", "bluetooth", "power", "get"},
 		{"--json", "notify", "pause", "get"},
+		{"--json", "personalization", "background", "get"},
 	} {
 		r := runConf(t, args, env...)
 		assertCleanJSONError(t, r, 1, "not found in PATH")
@@ -102,6 +106,10 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "power", "battery", "--backend", "upower", "get"},
 		{"--json", "default-apps", "--backend", "xdg-mime", "mime", "get", "application/pdf"},
 		{"--json", "default-dirs", "--backend", "xdg-user-dirs", "get", "download"},
+		{"--json", "personalization", "background", "--backend", "feh", "get"},
+		{"--json", "personalization", "background", "--backend", "xwallpaper", "get"},
+		{"--json", "personalization", "background", "--backend", "gsettings", "get"},
+		{"--json", "personalization", "cursor", "--backend", "gsettings", "get"},
 	} {
 		r := runConf(t, args, env...)
 		assertCleanJSONError(t, r, 1, "not found in PATH")
@@ -116,6 +124,8 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		{"--json", "bluetooth", "--backend", "nope", "power", "get"},
 		{"--json", "default-apps", "--backend", "nope", "list"},
 		{"--json", "default-dirs", "--backend", "nope", "list"},
+		{"--json", "personalization", "background", "--backend", "nope", "get"},
+		{"--json", "personalization", "cursor", "--backend", "nope", "get"},
 	} {
 		r := runConf(t, args, env...)
 		assertCleanJSONError(t, r, 2, "unknown backend")
@@ -146,6 +156,24 @@ func TestMissingDepsEmptyPathDoctorAndCommands(t *testing.T) {
 		t.Fatalf("pure-Go default-dirs failed under empty PATH: %+v", gotDir)
 	}
 	mustRunConf(t, []string{"--json", "default-dirs", "unset", "download"}, env...)
+
+	// Pure-Go xcursor works end-to-end under empty PATH.
+	themeDir := filepath.Join(xdgData, "icons", "EmptyPath-Cursor")
+	if err := os.MkdirAll(filepath.Join(themeDir, "cursors"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(themeDir, "index.theme"), []byte("[Icon Theme]\nName=EmptyPath Cursor\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	listed := mustJSON[[]domain.CursorTheme](t, mustRunConf(t, []string{"--json", "personalization", "cursor", "list"}, env...).Stdout)
+	if len(listed) != 1 || listed[0].Name != "EmptyPath-Cursor" {
+		t.Fatalf("pure-Go cursor list failed under empty PATH: %+v", listed)
+	}
+	mustRunConf(t, []string{"--json", "personalization", "cursor", "set", "EmptyPath-Cursor", "--size", "28"}, env...)
+	gotCur := mustJSON[domain.CursorState](t, mustRunConf(t, []string{"--json", "personalization", "cursor", "get"}, env...).Stdout)
+	if gotCur.Theme != "EmptyPath-Cursor" || gotCur.Size != 28 || !gotCur.Consistent {
+		t.Fatalf("pure-Go cursor get failed under empty PATH: %+v", gotCur)
+	}
 }
 
 func TestMissingDepsPartialBinaries(t *testing.T) {
