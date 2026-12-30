@@ -339,7 +339,7 @@ func Template() string {
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl
-# wifi = "iwd"                # iwd
+# wifi = "networkmanager"     # networkmanager | iwd
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs

@@ -1394,3 +1394,28 @@ func TestHelpCommandOrdering(t *testing.T) {
 		assertSliceEqual(strings.Join(tc.args, " "), got, tc.want)
 	}
 }
+
+func TestWifiBackendsRegistered(t *testing.T) {
+	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
+	report := a.Wifi.Inspect("")
+	if report.Domain != domain.DomainWifi {
+		t.Fatalf("domain = %q, want %q", report.Domain, domain.DomainWifi)
+	}
+
+	want := []struct {
+		name     string
+		priority int
+	}{
+		{name: "networkmanager", priority: 120},
+		{name: "iwd", priority: 110},
+	}
+	if len(report.Backends) != len(want) {
+		t.Fatalf("wifi backends = %+v, want %v", report.Backends, want)
+	}
+	for i, w := range want {
+		got := report.Backends[i]
+		if got.Name != w.name || got.Priority != w.priority {
+			t.Errorf("backend[%d] = %s (priority %d), want %s (priority %d)", i, got.Name, got.Priority, w.name, w.priority)
+		}
+	}
+}

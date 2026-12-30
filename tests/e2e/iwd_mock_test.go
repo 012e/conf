@@ -98,7 +98,11 @@ type fakeIWDBus struct {
 
 func startFakeIWD(t *testing.T) *fakeIWDBus {
 	t.Helper()
-	addr := startPrivateDBus(t)
+	return startFakeIWDOnAddr(t, startPrivateDBus(t))
+}
+
+func startFakeIWDOnAddr(t *testing.T, addr string) *fakeIWDBus {
+	t.Helper()
 
 	conn, err := dbus.Dial(addr)
 	if err != nil {

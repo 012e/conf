@@ -155,6 +155,7 @@ func (a *App) registerBackends() {
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
 	wifiReg := registry.New[domain.Wifi](domain.DomainWifi)
+	wifiReg.Register(wifi.NetworkManagerFactory())
 	wifiReg.Register(wifi.IwdFactory())
 
 	notifyReg := registry.New[domain.Notify](domain.DomainNotify)
