@@ -458,7 +458,7 @@ func (t *Tab) renderModal(width, height int) string {
 			"New alias:",
 			"> " + t.aliasInput + "_",
 			"",
-			p.Dim("[Enter] Save   [Esc] Cancel"),
+			p.Accent("[Enter]") + p.Dim(" Save   ") + p.Accent("[Esc]") + p.Dim(" Cancel"),
 		}
 	case modeUnpairConfirm:
 		title = "Unpair Device"
@@ -513,7 +513,7 @@ func (t *Tab) renderModal(width, height int) string {
 		if t.authErr != "" {
 			body = append(body, p.Err(t.authErr))
 		}
-		body = append(body, "", submitBtn+"   "+p.Dim("[Esc] Cancel"))
+		body = append(body, "", submitBtn+"   "+p.Accent("[Esc]")+p.Dim(" Cancel"))
 	case modeAuthEnterPasskey:
 		title = "Enter Passkey"
 		device := ""
@@ -534,7 +534,7 @@ func (t *Tab) renderModal(width, height int) string {
 		if t.authErr != "" {
 			body = append(body, p.Err(t.authErr))
 		}
-		body = append(body, "", submitBtn+"   "+p.Dim("[Esc] Cancel"))
+		body = append(body, "", submitBtn+"   "+p.Accent("[Esc]")+p.Dim(" Cancel"))
 	case modeAuthDisplayPin:
 		title = "Display PIN Code"
 		device, pin := "", ""
@@ -546,7 +546,7 @@ func (t *Tab) renderModal(width, height int) string {
 			"Device: " + device,
 			"PIN:    " + p.AccentBold(pin),
 			"",
-			p.Dim("[Enter/Esc] Dismiss"),
+			p.Accent("[Enter/Esc]") + p.Dim(" Dismiss"),
 		}
 	case modeAuthDisplayPasskey:
 		title = "Display Passkey"
@@ -562,7 +562,7 @@ func (t *Tab) renderModal(width, height int) string {
 		if t.authEntered > 0 {
 			body = append(body, fmt.Sprintf("Entered digits: %d", t.authEntered))
 		}
-		body = append(body, "", p.Dim("[Esc] Dismiss"))
+		body = append(body, "", p.Accent("[Esc]")+p.Dim(" Dismiss"))
 	}
 
 	contentW := lipgloss.Width(title)

@@ -9,6 +9,7 @@ import (
 
 	"conf/internal/domain"
 	"conf/internal/term"
+	"conf/internal/tui"
 )
 
 const (
@@ -581,7 +582,7 @@ func (m Model) View() string {
 		b.WriteByte('\n')
 	}
 	if m.opts.ShowHelp {
-		b.WriteString(p.Dim(m.HelpLine()))
+		b.WriteString(tui.RenderKeyHints(m.HelpLine(), p))
 		b.WriteByte('\n')
 	}
 	return b.String()

@@ -435,7 +435,11 @@ func (m Model) View() string {
 		lines = append(lines, m.styles.notificationLine(m.notification, m.width))
 	}
 	lines = append(lines, m.styles.divider(m.width))
-	lines = append(lines, m.styles.helpLine(m.helpText(), m.width))
+	if hints := m.helpText(); hints != "" {
+		lines = append(lines, m.styles.helpLine(hints, m.width))
+	} else {
+		lines = append(lines, m.styles.dimLine("modal active", m.width))
+	}
 
 	return strings.Join(lines, "\n")
 }
@@ -445,7 +449,7 @@ func (m Model) helpText() string {
 		if h := m.tabs[m.active].ShortHelp(); h != "" {
 			return h
 		}
-		return "modal active"
+		return ""
 	}
 
 	if m.focus == FocusSidebar {

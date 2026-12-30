@@ -81,5 +81,9 @@ func (s styles) notificationLine(n Notification, width int) string {
 }
 
 func (s styles) helpLine(hints string, width int) string {
-	return s.palette.Dim(PadRight(Truncate(hints, width), width))
+	return PadRight(Truncate(RenderKeyHints(hints, s.palette), width), width)
+}
+
+func (s styles) dimLine(text string, width int) string {
+	return s.palette.Dim(PadRight(Truncate(text, width), width))
 }

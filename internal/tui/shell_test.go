@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
 
@@ -514,5 +516,107 @@ func TestCloseCallsOnlyInitializedTabs(t *testing.T) {
 	if t1.closed != 1 || t2.closed != 1 || t3.closed != 0 {
 		t.Fatalf("expected initialized tabs closed once (1/1/0), got %d/%d/%d",
 			t1.closed, t2.closed, t3.closed)
+	}
+}
+
+func TestRenderKeyHints(t *testing.T) {
+	t.Parallel()
+	plain := term.Plain()
+	zero := term.Palette{}
+
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "empty", in: "", want: ""},
+		{name: "whitespace", in: "   \t  ", want: ""},
+		{
+			name: "middle dot separator",
+			in:   "j/k move · enter/tab focus · q quit",
+			want: "j/k move • enter/tab focus • q quit",
+		},
+		{
+			name: "bullet separator",
+			in:   "j/k move • R refresh • q quit",
+			want: "j/k move • R refresh • q quit",
+		},
+		{
+			name: "double space separator and multi-word desc",
+			in:   "tab section  s stop scan  o toggle power  0-999999",
+			want: "tab section • s stop scan • o toggle power • 0-999999",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RenderKeyHints(tc.in, plain); got != tc.want {
+				t.Fatalf("plain: got %q, want %q", got, tc.want)
+			}
+			if got := RenderKeyHints(tc.in, zero); got != tc.want {
+				t.Fatalf("zero palette: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	got := RenderKeyHints("j/k move · s stop scan  0-999999", colorPal)
+	wantColored := colorPal.Accent("j/k") + colorPal.Dim(" move") +
+		colorPal.Dim(" • ") +
+		colorPal.Accent("s") + colorPal.Dim(" stop scan") +
+		colorPal.Dim(" • ") +
+		colorPal.Accent("0-999999")
+	if got != wantColored {
+		t.Fatalf("colored mismatch:\ngot:  %q\nwant: %q", got, wantColored)
+	}
+	if stripped := ansi.Strip(got); stripped != "j/k move • s stop scan • 0-999999" {
+		t.Fatalf("stripped mismatch: got %q", stripped)
+	}
+	if colorPal.Accent("j/k") == colorPal.Dim("j/k") {
+		t.Fatal("expected Accent and Dim styles to be distinct in TrueColor")
+	}
+}
+
+func TestHelpLineColorsAndFallback(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	t1 := &stubTab{id: "one", title: "One"}
+	t2 := &stubTab{id: "two", title: "Two"}
+	m, err := New(Config{Tabs: []Tab{t1, t2}, Palette: colorPal})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	for _, w := range []int{50, 80} {
+		m, _ = updateModel(t, m, tea.WindowSizeMsg{Width: w, Height: 12})
+		lines := strings.Split(m.View(), "\n")
+		helpLine := lines[len(lines)-1]
+		if lw := lipgloss.Width(helpLine); lw > w {
+			t.Fatalf("width=%d: help line width %d exceeds %d", w, lw, w)
+		}
+		if !strings.Contains(helpLine, colorPal.Accent("j/k")) {
+			t.Fatalf("width=%d: expected Accent-styled key in help line %q", w, helpLine)
+		}
+		if !strings.Contains(helpLine, colorPal.Dim(" move")) {
+			t.Fatalf("width=%d: expected Dim-styled desc in help line %q", w, helpLine)
+		}
+	}
+
+	modalTab := &stubTab{id: "modal", title: "Modal", modal: true, help: ""}
+	mm, err := New(Config{Tabs: []Tab{modalTab}, Palette: colorPal})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	lines := strings.Split(mm.View(), "\n")
+	helpLine := lines[len(lines)-1]
+	if strings.Contains(helpLine, colorPal.Accent("modal")) {
+		t.Fatalf("expected fallback 'modal active' not to highlight 'modal' as a key: %q", helpLine)
+	}
+	if !strings.Contains(helpLine, colorPal.Dim("modal active")) && !strings.Contains(ansi.Strip(helpLine), "modal active") {
+		t.Fatalf("expected 'modal active' in fallback help line: %q", helpLine)
+	}
+	if !strings.Contains(helpLine, colorPal.Dim(PadRight("modal active", mm.width))) {
+		t.Fatalf("expected fallback 'modal active' rendered with Dim: %q", helpLine)
 	}
 }
