@@ -100,22 +100,23 @@ func ParseXinputList(out string) []domain.PointerDevice {
 	return devices
 }
 
-type xinputProp struct {
+// XinputProp is a parsed property from `xinput list-props` output.
+type XinputProp struct {
 	Name  string
 	ID    string
 	Value string
 }
 
 // ParseXinputProps parses `xinput list-props <id>` output.
-func ParseXinputProps(out string) []xinputProp {
-	var props []xinputProp
+func ParseXinputProps(out string) []XinputProp {
+	var props []XinputProp
 	for raw := range strings.SplitSeq(out, "\n") {
 		line := strings.TrimSpace(raw)
 		m := reXinputProp.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		props = append(props, xinputProp{
+		props = append(props, XinputProp{
 			Name:  strings.TrimSpace(m[1]),
 			ID:    m[2],
 			Value: strings.TrimSpace(m[3]),
@@ -236,14 +237,14 @@ func (b *xinputBackend) resolveTargetDevice(deviceQuery string, preferTouchpad b
 	return domain.PointerDevice{}, fmt.Errorf("multiple pointer devices found (%s); specify one with --device or set [defaults].pointer in config", strings.Join(names, ", "))
 }
 
-func matchProp(props []xinputProp, name string) (xinputProp, error) {
+func matchProp(props []XinputProp, name string) (XinputProp, error) {
 	n := strings.ToLower(strings.TrimSpace(name))
 	for _, p := range props {
 		if strings.ToLower(p.Name) == n {
 			return p, nil
 		}
 	}
-	var matches []xinputProp
+	var matches []XinputProp
 	for _, p := range props {
 		if strings.Contains(strings.ToLower(p.Name), n) {
 			matches = append(matches, p)
@@ -257,12 +258,12 @@ func matchProp(props []xinputProp, name string) (xinputProp, error) {
 		for _, m := range matches {
 			names = append(names, m.Name)
 		}
-		return xinputProp{}, fmt.Errorf("ambiguous option %q; matches: %s", name, strings.Join(names, ", "))
+		return XinputProp{}, fmt.Errorf("ambiguous option %q; matches: %s", name, strings.Join(names, ", "))
 	}
-	return xinputProp{}, fmt.Errorf("option %q not found", name)
+	return XinputProp{}, fmt.Errorf("option %q not found", name)
 }
 
-func (b *xinputBackend) listDeviceProps(dev domain.PointerDevice) ([]xinputProp, error) {
+func (b *xinputBackend) listDeviceProps(dev domain.PointerDevice) ([]XinputProp, error) {
 	out, err := b.r.Run(backendName, "list-props", dev.ID)
 	if err != nil {
 		return nil, err
@@ -270,22 +271,22 @@ func (b *xinputBackend) listDeviceProps(dev domain.PointerDevice) ([]xinputProp,
 	return ParseXinputProps(out), nil
 }
 
-func (b *xinputBackend) resolve(deviceQuery, propName string) (domain.PointerDevice, xinputProp, error) {
+func (b *xinputBackend) resolve(deviceQuery, propName string) (domain.PointerDevice, XinputProp, error) {
 	devs, err := b.listAllDevices()
 	if err != nil {
-		return domain.PointerDevice{}, xinputProp{}, err
+		return domain.PointerDevice{}, XinputProp{}, err
 	}
 	dev, err := MatchPointerDevice(devs, deviceQuery)
 	if err != nil {
-		return domain.PointerDevice{}, xinputProp{}, err
+		return domain.PointerDevice{}, XinputProp{}, err
 	}
 	props, err := b.listDeviceProps(dev)
 	if err != nil {
-		return dev, xinputProp{}, err
+		return dev, XinputProp{}, err
 	}
 	prop, err := matchProp(props, propName)
 	if err != nil {
-		return dev, xinputProp{}, err
+		return dev, XinputProp{}, err
 	}
 	return dev, prop, nil
 }
