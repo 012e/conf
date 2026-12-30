@@ -17,6 +17,7 @@ linters:
     - errorlint
     - fatcontext
     - gocheckcompilerdirectives
+    - goconst
     - gocritic
     - mirror
     - misspell
@@ -69,4 +70,5 @@ linters:
       # Test helpers commonly return convenience values or accept fixed args for readability.
       - path: _test\.go
         linters:
+          - goconst
           - unparam

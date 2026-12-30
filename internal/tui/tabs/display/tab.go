@@ -330,9 +330,11 @@ func (t *Tab) handleBrightnessKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, t.adjustBrightnessCmd(delta)
 }
 
+const keyEnter = "enter"
+
 func (t *Tab) handleMonitorsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "enter", "a":
+	case keyEnter, "a":
 		if t.arranger == nil || len(t.screens) == 0 {
 			return t, nil
 		}
@@ -363,7 +365,7 @@ func (t *Tab) handleProfilesKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		if t.profileIdx > 0 {
 			t.profileIdx--
 		}
-	case "enter":
+	case keyEnter:
 		if t.display == nil || len(t.profiles) == 0 || t.profileIdx < 0 || t.profileIdx >= len(t.profiles) {
 			return t, nil
 		}
@@ -432,7 +434,7 @@ func (t *Tab) handleSaveInputKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleSaveOverwriteKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "y", "Y", "enter":
+	case "y", "Y", keyEnter:
 		name := t.pendingProfile
 		t.pendingProfile = ""
 		t.mode = modeNormal
@@ -447,7 +449,7 @@ func (t *Tab) handleSaveOverwriteKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleDeleteConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "y", "Y", "enter":
+	case "y", "Y", keyEnter:
 		name := t.pendingProfile
 		t.pendingProfile = ""
 		t.mode = modeNormal

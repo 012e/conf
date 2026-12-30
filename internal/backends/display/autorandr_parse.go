@@ -72,7 +72,7 @@ func (p *parsedOutput) finalize() *XrandrOutput {
 		}
 	}
 	if !p.hasGeometry {
-		opts = map[string]string{"off": ""}
+		opts = map[string]string{xrandrOptOff: ""}
 	} else {
 		if p.currentMode != "" {
 			opts["mode"] = p.currentMode
@@ -408,7 +408,7 @@ func ParseConfigFile(profileName, configText, setupText string) (map[string]*Xra
 		if !ok {
 			if fedid, fok := fuzzyMap[reFuzzyOutput.ReplaceAllString(outName, "")]; fok {
 				edid = fedid
-			} else if _, off := opts["off"]; !off {
+			} else if _, off := opts[xrandrOptOff]; !off {
 				return nil, fmt.Errorf("profile %q: missing EDID for active output %q in setup file", profileName, outName)
 			}
 		}

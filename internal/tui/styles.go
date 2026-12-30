@@ -5,7 +5,6 @@ import (
 
 	"conf/internal/term"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 )
 
@@ -50,19 +49,7 @@ func (s styles) sidebarItem(label string, active, focused bool, width int) strin
 		return content
 	}
 
-	switch {
-	case active && focused:
-		st := s.palette.Renderer.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.CompleteColor{
-				TrueColor: "#2ac3de", ANSI256: "80", ANSI: "6",
-			})
-		return st.Render(content)
-	case active:
-		return s.palette.AccentBold(content)
-	default:
-		return s.palette.Dim(content)
-	}
+	return StyleFocus(content, active && focused, s.palette)
 }
 
 func (s styles) notificationLine(n Notification, width int) string {

@@ -202,8 +202,8 @@ func readGTKSettings(path string) (theme string, size int, err error) {
 		}
 		return "", 0, err
 	}
-	theme = vals["gtk-cursor-theme-name"]
-	if rawSize := vals["gtk-cursor-theme-size"]; rawSize != "" {
+	theme = vals[gtkCursorThemeNameKey]
+	if rawSize := vals[gtkCursorThemeSizeKey]; rawSize != "" {
 		if n, convErr := strconv.Atoi(rawSize); convErr == nil && n > 0 {
 			size = n
 		}
@@ -211,11 +211,16 @@ func readGTKSettings(path string) (theme string, size int, err error) {
 	return theme, size, nil
 }
 
+const (
+	gtkCursorThemeNameKey = "gtk-cursor-theme-name"
+	gtkCursorThemeSizeKey = "gtk-cursor-theme-size"
+)
+
 func writeGTKSettings(path, theme string, size int) error {
 	return updateINIFile(path, "Settings", map[string]string{
-		"gtk-cursor-theme-name": theme,
-		"gtk-cursor-theme-size": strconv.Itoa(size),
-	}, []string{"gtk-cursor-theme-name", "gtk-cursor-theme-size"})
+		gtkCursorThemeNameKey: theme,
+		gtkCursorThemeSizeKey: strconv.Itoa(size),
+	}, []string{gtkCursorThemeNameKey, gtkCursorThemeSizeKey})
 }
 
 func readXresources(path string) (theme string, size int, err error) {
@@ -373,19 +378,19 @@ func writeGTK2Settings(path, theme string, size int) error {
 			continue
 		}
 		switch strings.TrimSpace(k) {
-		case "gtk-cursor-theme-name":
-			lines[i] = "gtk-cursor-theme-name=" + strconv.Quote(theme)
+		case gtkCursorThemeNameKey:
+			lines[i] = gtkCursorThemeNameKey + "=" + strconv.Quote(theme)
 			wroteTheme = true
-		case "gtk-cursor-theme-size":
-			lines[i] = "gtk-cursor-theme-size=" + strconv.Itoa(size)
+		case gtkCursorThemeSizeKey:
+			lines[i] = gtkCursorThemeSizeKey + "=" + strconv.Itoa(size)
 			wroteSize = true
 		}
 	}
 	if !wroteTheme {
-		lines = append(lines, "gtk-cursor-theme-name="+strconv.Quote(theme))
+		lines = append(lines, gtkCursorThemeNameKey+"="+strconv.Quote(theme))
 	}
 	if !wroteSize {
-		lines = append(lines, "gtk-cursor-theme-size="+strconv.Itoa(size))
+		lines = append(lines, gtkCursorThemeSizeKey+"="+strconv.Itoa(size))
 	}
 
 	content := strings.Join(lines, "\n") + "\n"

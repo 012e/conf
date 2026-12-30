@@ -3,6 +3,7 @@ package bluetooth
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -1942,4 +1944,96 @@ func TestLoadingStatus(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestFocusSelectionDimming(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	adapters := defaultAdapters()
+	adapters[0].Discovering = true
+	mgr := newFakeManager(adapters)
+	tab := newTestTab(t, mgr, "")
+	tab.palette = colorPal
+	tab.showAdvanced = true
+
+	// Compute padded names matching view.go for width 100 (defaultAdapters has battery column).
+	const viewW = 100
+	pairedNameW := max(viewW-4-9-16-7, 12)
+	pairedCell := tui.PadRight(tui.Truncate("Mouse", pairedNameW-1), pairedNameW)
+	discNameW := max(viewW-4-19, 12)
+	discCell := tui.PadRight(tui.Truncate("Alpha Keyboard", discNameW-1), discNameW)
+	discAddrCell := tui.PadRight(tui.Truncate("DD:DD:DD:DD:DD:DD", 18), 19)
+	adapterCell := tui.PadRight(tui.Truncate("hci0", 9), 10)
+
+	// 1. focused=true on sectionAdvanced: only Advanced [-] is AccentBold;
+	// selected rows in Paired, Discovered, and Adapters use Dim.
+	tab.SetFocused(true)
+	tab.section = sectionAdvanced
+	view := tab.View(viewW, 30)
+
+	if !strings.Contains(view, colorPal.AccentBold("▸ Advanced [-]")) {
+		t.Fatalf("expected AccentBold Advanced [-] header:\n%s", view)
+	}
+	for _, tc := range []struct {
+		name string
+		cell string
+		want string
+	}{
+		{"paired", pairedCell, colorPal.Dim("▸ " + pairedCell)},
+		{"discovered", discCell, colorPal.Dim("▸ ") + discAddrCell + colorPal.Dim(discCell)},
+		{"adapter", adapterCell, colorPal.Dim("▸ " + adapterCell)},
+	} {
+		if !strings.Contains(view, tc.want) {
+			t.Fatalf("advanced focused: expected dimmed %s row %q in:\n%s", tc.name, tc.want, view)
+		}
+		if strings.Contains(view, colorPal.Header(tc.cell)) {
+			t.Fatalf("advanced focused: unexpected Header(%s) in:\n%s", tc.name, view)
+		}
+		if strings.Contains(view, colorPal.AccentBold(tc.cell)) {
+			t.Fatalf("advanced focused: unexpected AccentBold(%s) in:\n%s", tc.name, view)
+		}
+	}
+
+	// 2. focused=true on sectionPaired: Paired Devices header and selected paired device are AccentBold,
+	// while inactive Adapters selected row uses Dim.
+	tab.section = sectionPaired
+	view = tab.View(viewW, 30)
+	if !strings.Contains(view, colorPal.AccentBold("▸ Paired Devices")) {
+		t.Fatalf("paired focused: expected AccentBold Paired Devices header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.AccentBold("▸ "+pairedCell)) {
+		t.Fatalf("paired focused: expected AccentBold paired row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+adapterCell)) {
+		t.Fatalf("paired focused: expected dimmed adapter row:\n%s", view)
+	}
+
+	// 3. focused=false (sidebar active): active section header and all selected rows use Dim,
+	// with no AccentBold or Header on any selection.
+	tab.SetFocused(false)
+	tab.section = sectionPaired
+	view = tab.View(viewW, 30)
+	if !strings.Contains(view, colorPal.Dim("▸ Paired Devices")) {
+		t.Fatalf("unfocused: expected Dim Paired Devices header:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.AccentBold("▸ Paired Devices")) {
+		t.Fatalf("unfocused: unexpected AccentBold Paired Devices header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+pairedCell)) {
+		t.Fatalf("unfocused: expected dimmed paired row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ ")+discAddrCell+colorPal.Dim(discCell)) {
+		t.Fatalf("unfocused: expected dimmed discovered row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+adapterCell)) {
+		t.Fatalf("unfocused: expected dimmed adapter row:\n%s", view)
+	}
+	for _, cell := range []string{pairedCell, discCell, adapterCell} {
+		if strings.Contains(view, colorPal.Header(cell)) {
+			t.Fatalf("unfocused: unexpected Header(%q) in:\n%s", cell, view)
+		}
+		if strings.Contains(view, colorPal.AccentBold(cell)) {
+			t.Fatalf("unfocused: unexpected AccentBold(%q) in:\n%s", cell, view)
+		}
+	}
 }

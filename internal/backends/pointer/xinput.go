@@ -85,7 +85,7 @@ func ParseXinputList(out string) []domain.PointerDevice {
 		name := strings.TrimSpace(m[1])
 		role, kind := m[3], m[4]
 		if role == "" {
-			role = "slave"
+			role = xinputRoleSlave
 			kind = "floating"
 		} else if kind == "pointer" && isTouchpadName(name) {
 			kind = "touchpad"
@@ -173,7 +173,7 @@ func MatchPointerDevice(devices []domain.PointerDevice, query string) (domain.Po
 	if len(matches) > 1 {
 		var slaves []domain.PointerDevice
 		for _, m := range matches {
-			if m.Role == "slave" && !strings.Contains(strings.ToLower(m.Name), "xtest") {
+			if m.Role == xinputRoleSlave && !strings.Contains(strings.ToLower(m.Name), "xtest") {
 				slaves = append(slaves, m)
 			}
 		}
@@ -189,6 +189,8 @@ func MatchPointerDevice(devices []domain.PointerDevice, query string) (domain.Po
 	return domain.PointerDevice{}, fmt.Errorf("pointer device %q not found", q)
 }
 
+const xinputRoleSlave = "slave"
+
 func (b *xinputBackend) resolveTargetDevice(deviceQuery string, preferTouchpad bool) (domain.PointerDevice, error) {
 	devs, err := b.listAllDevices()
 	if err != nil {
@@ -200,7 +202,7 @@ func (b *xinputBackend) resolveTargetDevice(deviceQuery string, preferTouchpad b
 	if preferTouchpad {
 		var candidates []domain.PointerDevice
 		for _, d := range devs {
-			if d.Role == "slave" && !strings.Contains(strings.ToLower(d.Name), "xtest") &&
+			if d.Role == xinputRoleSlave && !strings.Contains(strings.ToLower(d.Name), "xtest") &&
 				(d.Kind == "touchpad" || isTouchpadName(d.Name)) {
 				candidates = append(candidates, d)
 			}
@@ -220,7 +222,7 @@ func (b *xinputBackend) resolveTargetDevice(deviceQuery string, preferTouchpad b
 
 	var candidates []domain.PointerDevice
 	for _, d := range devs {
-		if d.Role == "slave" && d.Kind != "keyboard" && !strings.Contains(strings.ToLower(d.Name), "xtest") {
+		if d.Role == xinputRoleSlave && d.Kind != "keyboard" && !strings.Contains(strings.ToLower(d.Name), "xtest") {
 			candidates = append(candidates, d)
 		}
 	}

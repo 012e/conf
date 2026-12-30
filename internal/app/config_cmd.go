@@ -61,13 +61,13 @@ func formatEffectiveConfigTOML(cfg *config.Config) string {
 
 func (a *App) newConfigCmd() *cobra.Command {
 	pathCmd := &cobra.Command{
-		Use:         "path",
+		Use:         pathKey,
 		Short:       "Print active config file path",
 		Args:        cobra.NoArgs,
-		Annotations: map[string]string{skipConfigAnnotation: "true"},
+		Annotations: map[string]string{skipConfigAnnotation: annotationTrue},
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if a.JSONOutput {
-				return a.EmitJSON(map[string]string{"path": a.ConfigPath})
+				return a.EmitJSON(map[string]string{pathKey: a.ConfigPath})
 			}
 			_, err := fmt.Fprintln(a.Stdout, a.ConfigPath)
 			return err
@@ -79,7 +79,7 @@ func (a *App) newConfigCmd() *cobra.Command {
 		Use:         "show",
 		Short:       "Show effective merged configuration (use --raw for raw file contents)",
 		Args:        cobra.NoArgs,
-		Annotations: map[string]string{skipConfigAnnotation: "true"},
+		Annotations: map[string]string{skipConfigAnnotation: annotationTrue},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if showRaw {
 				data, err := os.ReadFile(a.ConfigPath)
@@ -87,7 +87,7 @@ func (a *App) newConfigCmd() *cobra.Command {
 					return fmt.Errorf("read %s: %w (run `conf config init` to create one)", a.ConfigPath, err)
 				}
 				if a.JSONOutput {
-					return a.EmitJSON(map[string]string{"path": a.ConfigPath, "raw": string(data)})
+					return a.EmitJSON(map[string]string{pathKey: a.ConfigPath, "raw": string(data)})
 				}
 				_, err = a.Stdout.Write(data)
 				return err
@@ -120,7 +120,7 @@ func (a *App) newConfigCmd() *cobra.Command {
 		Use:         "init",
 		Short:       "Create a starter config.toml template",
 		Args:        cobra.NoArgs,
-		Annotations: map[string]string{skipConfigAnnotation: "true"},
+		Annotations: map[string]string{skipConfigAnnotation: annotationTrue},
 		RunE: func(_ *cobra.Command, _ []string) error {
 			var exists bool
 			if _, err := os.Stat(a.ConfigPath); err == nil {

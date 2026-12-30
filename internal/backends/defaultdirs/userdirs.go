@@ -83,7 +83,7 @@ func (b *userDirsBackend) resolveEntry(f *userDirsFile, canonical, targetPath, h
 			raw = "$HOME/Desktop"
 		} else {
 			resolved = home
-			raw = "$HOME"
+			raw = homeToken
 		}
 		source = "default"
 	}

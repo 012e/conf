@@ -53,7 +53,7 @@ func ParseCapsLockMode(raw string) (CapsLockMode, error) {
 		return CapsLockCtrl, nil
 	case "swap-ctrl", "swap-control":
 		return CapsLockSwapCtrl, nil
-	case "disabled", "off", "none":
+	case "disabled", string(SwitchOff), "none":
 		return CapsLockDisabled, nil
 	default:
 		return "", fmt.Errorf("invalid capslock mode %q (valid: default, escape, swap-escape, ctrl, swap-ctrl, disabled)", raw)

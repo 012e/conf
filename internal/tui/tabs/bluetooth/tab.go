@@ -388,7 +388,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 			return t, tui.NotifyError(msg.err.Error())
 		}
 		t.status = msg.status
-		state := "off"
+		state := stateOff
 		if msg.status.Powered {
 			state = "on"
 		}
@@ -435,10 +435,10 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	}
 
 	switch msg.String() {
-	case "tab", "l", "right":
+	case keyTab, "l", keyRight:
 		t.cycleSection(1)
 		return t, nil
-	case "shift+tab", "h", "left":
+	case keyShiftTab, "h", keyLeft:
 		t.cycleSection(-1)
 		return t, nil
 	case "s":
@@ -462,9 +462,20 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
+const (
+	keyEnter    = "enter"
+	keyLeft     = "left"
+	keyRight    = "right"
+	keyDown     = "down"
+	keyTab      = "tab"
+	keyShiftTab = "shift+tab"
+	stateOff    = "off"
+	labelYes    = "Yes"
+)
+
 func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "enter", " ":
+	case keyEnter, " ":
 		if t.hasAdvancedSections() {
 			t.showAdvanced = !t.showAdvanced
 			t.ensureValidSection()
@@ -476,7 +487,7 @@ func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleAdaptersKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		if len(t.adapters) > 0 {
 			t.selectedAdapter = wrapIndex(t.selectedAdapter+1, len(t.adapters))
 		}
@@ -510,11 +521,11 @@ func (t *Tab) handleAdaptersKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handlePairedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		t.pairedIdx = wrapIndex(t.pairedIdx+1, len(t.paired))
 	case "k", "up":
 		t.pairedIdx = wrapIndex(t.pairedIdx-1, len(t.paired))
-	case "enter", " ":
+	case keyEnter, " ":
 		adapter, d, ok := t.selectedPaired()
 		if !ok || t.manager == nil {
 			return t, nil
@@ -565,11 +576,11 @@ func (t *Tab) handlePairedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleDiscoveredKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		t.discoveredIdx = wrapIndex(t.discoveredIdx+1, len(t.discovered))
 	case "k", "up":
 		t.discoveredIdx = wrapIndex(t.discoveredIdx-1, len(t.discovered))
-	case "enter", " ":
+	case keyEnter, " ":
 		adapter, d, ok := t.selectedDiscovered()
 		if !ok || t.manager == nil {
 			return t, nil
@@ -622,7 +633,7 @@ func (t *Tab) handleSetAliasKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleUnpairConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "tab", "shift+tab", "h", "l", "left", "right":
+	case keyTab, keyShiftTab, "h", "l", keyLeft, keyRight:
 		t.unpairConfirm = !t.unpairConfirm
 		return t, nil
 	case "y", "Y":
@@ -631,7 +642,7 @@ func (t *Tab) handleUnpairConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		t.mode = modeNormal
 		t.unpairConfirm = false
 		return t, nil
-	case "enter":
+	case keyEnter:
 		if t.unpairConfirm {
 			return t.confirmUnpair()
 		}
@@ -654,7 +665,7 @@ func (t *Tab) confirmUnpair() (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleAuthConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "tab", "shift+tab", "h", "l", "left", "right":
+	case keyTab, keyShiftTab, "h", "l", keyLeft, keyRight:
 		t.authConfirmYes = !t.authConfirmYes
 		return t, nil
 	case "y", "Y":
@@ -669,7 +680,7 @@ func (t *Tab) handleAuthConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Canceled: true})
 		t.clearAuthModal()
 		return t, nil
-	case "enter":
+	case keyEnter:
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Accepted: t.authConfirmYes})
 		t.clearAuthModal()
 		return t, nil
@@ -1580,7 +1591,7 @@ func (t *Tab) setAdapterPowerCmd(adapter string, on bool) tea.Cmd {
 		if err := mgr.SetAdapterPower(ctx, adapter, on); err != nil {
 			return actionDoneMsg{err: err}
 		}
-		state := "off"
+		state := stateOff
 		if on {
 			state = "on"
 		}
@@ -1596,7 +1607,7 @@ func (t *Tab) setAdapterPairableCmd(adapter string, on bool) tea.Cmd {
 		if err := mgr.SetAdapterPairable(ctx, adapter, on); err != nil {
 			return actionDoneMsg{err: err}
 		}
-		state := "off"
+		state := stateOff
 		if on {
 			state = "on"
 		}
@@ -1612,7 +1623,7 @@ func (t *Tab) setAdapterDiscoverableCmd(adapter string, on bool) tea.Cmd {
 		if err := mgr.SetAdapterDiscoverable(ctx, adapter, on); err != nil {
 			return actionDoneMsg{err: err}
 		}
-		state := "off"
+		state := stateOff
 		if on {
 			state = "on"
 		}

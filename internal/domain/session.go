@@ -35,7 +35,7 @@ func ValidateSleepTimeouts(standby, suspend, off int) error {
 	}{
 		{"standby", standby},
 		{"suspend", suspend},
-		{"off", off},
+		{string(SwitchOff), off},
 	} {
 		if field.val < 0 {
 			return fmt.Errorf("invalid argument: %s timeout must be non-negative (got %d)", field.name, field.val)

@@ -620,3 +620,124 @@ func TestHelpLineColorsAndFallback(t *testing.T) {
 		t.Fatalf("expected fallback 'modal active' rendered with Dim: %q", helpLine)
 	}
 }
+
+func TestSidebarFocusColors(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	t1 := &stubTab{id: "display", title: "Display"}
+	t2 := &stubTab{id: "bluetooth", title: "Bluetooth"}
+	m, err := New(Config{Tabs: []Tab{t1, t2}, Palette: colorPal})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	m, _ = updateModel(t, m, tea.WindowSizeMsg{Width: 80, Height: 12})
+
+	activeContent := PadRight(Truncate("▸ Display", m.sidebarWidth()), m.sidebarWidth())
+
+	// Initially FocusSidebar: active row is AccentBold.
+	sidebarRow := func(model Model) string {
+		lines := strings.Split(model.View(), "\n")
+		return lines[0]
+	}
+	if row := sidebarRow(m); !strings.Contains(row, colorPal.AccentBold(activeContent)) {
+		t.Fatalf("FocusSidebar: expected active row AccentBold(%q) in %q", activeContent, row)
+	}
+
+	// Move to FocusContent: active row keeps ▸ and is Dim (not AccentBold).
+	m, _ = updateModel(t, m, keyMsg("enter"))
+	if row := sidebarRow(m); !strings.Contains(row, colorPal.Dim(activeContent)) {
+		t.Fatalf("FocusContent: expected active row Dim(%q) in %q", activeContent, row)
+	} else if strings.Contains(row, colorPal.AccentBold(activeContent)) {
+		t.Fatalf("FocusContent: expected active row not to be AccentBold in %q", row)
+	}
+
+	// Return to FocusSidebar: active row returns to AccentBold.
+	m, _ = updateModel(t, m, keyMsg("esc"))
+	if row := sidebarRow(m); !strings.Contains(row, colorPal.AccentBold(activeContent)) {
+		t.Fatalf("FocusSidebar (restored): expected active row AccentBold(%q) in %q", activeContent, row)
+	}
+}
+
+func TestSelectionWidgets(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	plain := term.Plain()
+	zero := term.Palette{}
+
+	// StyleFocus
+	if got := StyleFocus("item", true, colorPal); got != colorPal.AccentBold("item") {
+		t.Fatalf("StyleFocus focused: got %q, want %q", got, colorPal.AccentBold("item"))
+	}
+	if got := StyleFocus("item", false, colorPal); got != colorPal.Dim("item") {
+		t.Fatalf("StyleFocus unfocused: got %q, want %q", got, colorPal.Dim("item"))
+	}
+	for name, p := range map[string]term.Palette{"plain": plain, "zero": zero} {
+		if got := StyleFocus("item", true, p); got != "item" {
+			t.Fatalf("StyleFocus(%s, true): got %q, want %q", name, got, "item")
+		}
+		if got := StyleFocus("item", false, p); got != "item" {
+			t.Fatalf("StyleFocus(%s, false): got %q, want %q", name, got, "item")
+		}
+	}
+
+	// SelectionCursor
+	if got := SelectionCursor(false, true, colorPal); got != "  " {
+		t.Fatalf("SelectionCursor unselected: got %q, want %q", got, "  ")
+	}
+	if got := SelectionCursor(true, true, colorPal); got != colorPal.AccentBold("▸ ") {
+		t.Fatalf("SelectionCursor focused: got %q, want %q", got, colorPal.AccentBold("▸ "))
+	}
+	if got := SelectionCursor(true, false, colorPal); got != colorPal.Dim("▸ ") {
+		t.Fatalf("SelectionCursor unfocused: got %q, want %q", got, colorPal.Dim("▸ "))
+	}
+	if got := SelectionCursor(true, false, zero); got != "▸ " {
+		t.Fatalf("SelectionCursor zero: got %q, want %q", got, "▸ ")
+	}
+
+	// StyleSelected
+	if got := StyleSelected("name", false, true, colorPal); got != "name" {
+		t.Fatalf("StyleSelected unselected: got %q, want %q", got, "name")
+	}
+	if got := StyleSelected("name", true, true, colorPal); got != colorPal.AccentBold("name") {
+		t.Fatalf("StyleSelected focused: got %q, want %q", got, colorPal.AccentBold("name"))
+	}
+	if got := StyleSelected("name", true, false, colorPal); got != colorPal.Dim("name") {
+		t.Fatalf("StyleSelected unfocused: got %q, want %q", got, colorPal.Dim("name"))
+	}
+	if got := StyleSelected("name", true, false, plain); got != "name" {
+		t.Fatalf("StyleSelected plain: got %q, want %q", got, "name")
+	}
+
+	// RenderSelectable
+	if got := RenderSelectable("row", false, true, colorPal); got != "  row" {
+		t.Fatalf("RenderSelectable unselected: got %q, want %q", got, "  row")
+	}
+	if got := RenderSelectable("row", true, true, colorPal); got != colorPal.AccentBold("▸ row") {
+		t.Fatalf("RenderSelectable focused: got %q, want %q", got, colorPal.AccentBold("▸ row"))
+	}
+	if got := RenderSelectable("row", true, false, colorPal); got != colorPal.Dim("▸ row") {
+		t.Fatalf("RenderSelectable unfocused: got %q, want %q", got, colorPal.Dim("▸ row"))
+	}
+	if got := RenderSelectable("row", true, false, zero); got != "▸ row" {
+		t.Fatalf("RenderSelectable zero: got %q, want %q", got, "▸ row")
+	}
+
+	// RenderSectionHeader
+	if got := RenderSectionHeader("Paired", true, true, colorPal); got != colorPal.AccentBold("▸ Paired") {
+		t.Fatalf("RenderSectionHeader active+focused: got %q, want %q", got, colorPal.AccentBold("▸ Paired"))
+	}
+	if got := RenderSectionHeader("Paired", true, false, colorPal); got != colorPal.Dim("▸ Paired") {
+		t.Fatalf("RenderSectionHeader active+unfocused: got %q, want %q", got, colorPal.Dim("▸ Paired"))
+	}
+	if got := RenderSectionHeader("Paired", false, true, colorPal); got != colorPal.Dim("  Paired") {
+		t.Fatalf("RenderSectionHeader inactive: got %q, want %q", got, colorPal.Dim("  Paired"))
+	}
+	for name, p := range map[string]term.Palette{"plain": plain, "zero": zero} {
+		if got := RenderSectionHeader("Paired", true, false, p); got != "▸ Paired" {
+			t.Fatalf("RenderSectionHeader(%s, active): got %q, want %q", name, got, "▸ Paired")
+		}
+		if got := RenderSectionHeader("Paired", false, true, p); got != "  Paired" {
+			t.Fatalf("RenderSectionHeader(%s, inactive): got %q, want %q", name, got, "  Paired")
+		}
+	}
+}

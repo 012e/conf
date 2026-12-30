@@ -2,11 +2,13 @@ package display
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/termenv"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -638,5 +640,58 @@ func TestEmbeddedArrangeMode(t *testing.T) {
 	}
 	if !mutated || !status {
 		t.Fatalf("expected MutatedMsg and NotificationMsg on AppliedMsg, got mutated=%v status=%v", mutated, status)
+	}
+}
+
+func TestFocusSelectionDimming(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	env := &cli.Env{
+		Display:   makeDisplayReg(defaultFakeDisplay(), false),
+		Backlight: makeBacklightReg(defaultFakeBacklight(), false),
+	}
+	tab := New(env, colorPal).(*Tab)
+	pumpCmd(tab, tab.Init())
+
+	// 1. focused=true on sectionProfiles: Profiles header and selected profile are AccentBold.
+	tab.SetFocused(true)
+	tab.section = sectionProfiles
+	view := tab.View(80, 24)
+	if !strings.Contains(view, colorPal.AccentBold("▸ Profiles")) {
+		t.Fatalf("profiles focused: expected AccentBold Profiles header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.AccentBold("▸ desk")) {
+		t.Fatalf("profiles focused: expected AccentBold selected profile:\n%s", view)
+	}
+
+	// 2. focused=true on sectionBrightness: Brightness header is AccentBold;
+	// selected profile uses Dim("▸ desk") (no Header or AccentBold).
+	tab.section = sectionBrightness
+	view = tab.View(80, 24)
+	if !strings.Contains(view, colorPal.AccentBold("▸ Brightness")) {
+		t.Fatalf("brightness focused: expected AccentBold Brightness header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ desk")) {
+		t.Fatalf("brightness focused: expected dimmed selected profile:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.Header("desk")) || strings.Contains(view, colorPal.AccentBold("desk")) {
+		t.Fatalf("brightness focused: unexpected bright highlight on profile desk:\n%s", view)
+	}
+
+	// 3. focused=false (sidebar active): active section header and selected profile are Dim.
+	tab.SetFocused(false)
+	tab.section = sectionProfiles
+	view = tab.View(80, 24)
+	if !strings.Contains(view, colorPal.Dim("▸ Profiles")) {
+		t.Fatalf("unfocused: expected Dim Profiles header:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.AccentBold("▸ Profiles")) {
+		t.Fatalf("unfocused: unexpected AccentBold Profiles header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ desk")) {
+		t.Fatalf("unfocused: expected dimmed selected profile:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.Header("desk")) || strings.Contains(view, colorPal.AccentBold("desk")) {
+		t.Fatalf("unfocused: unexpected bright highlight on profile desk:\n%s", view)
 	}
 }

@@ -225,7 +225,7 @@ func New(env *cli.Env) *cobra.Command {
 	roleCmd.AddCommand(listCmd, roleGetCmd, roleSetCmd, roleUnsetCmd)
 
 	mimeCmd := &cobra.Command{
-		Use:   "mime",
+		Use:   targetKindMIME,
 		Short: "Low-level overrides for MIME types, extensions, and URI schemes",
 	}
 	mimeCmd.AddCommand(mimeListCmd, mimeGetCmd, mimeSetCmd, mimeUnsetCmd)
@@ -571,7 +571,7 @@ func printRolesTable(env *cli.Env, evals []targetEvaluation) error {
 		rows = append(rows, []string{role.Name, appCol, idCol, fileCol})
 	}
 	_, err := fmt.Fprintln(env.Stdout, p.Table(
-		[]string{"ROLE", "APP", "DESKTOP ID", "FILE"},
+		[]string{"ROLE", colHeaderApp, colHeaderDesktopID, "FILE"},
 		rows,
 		cli.TableOpts(env.Stdout, term.NoWrap(0))...,
 	))
@@ -623,7 +623,7 @@ func printConfiguredTable(env *cli.Env, entries []domain.MimeDefault) error {
 		rows = append(rows, []string{e.MimeType, appCol, idCol, fbCol})
 	}
 	_, err := fmt.Fprintln(env.Stdout, p.Table(
-		[]string{"MIME TYPE", "APP", "DESKTOP ID", "FALLBACKS"},
+		[]string{"MIME TYPE", colHeaderApp, colHeaderDesktopID, "FALLBACKS"},
 		rows,
 		cli.TableOpts(env.Stdout)...,
 	))
@@ -706,7 +706,7 @@ func printGetResult(env *cli.Env, target resolvedTarget, ev targetEvaluation) er
 		}
 	}
 	_, err := fmt.Fprintln(env.Stdout, p.Table(
-		[]string{"MIME TYPE", "APP", "DESKTOP ID", "FILE"},
+		[]string{"MIME TYPE", colHeaderApp, colHeaderDesktopID, "FILE"},
 		rows,
 		cli.TableOpts(env.Stdout)...,
 	))
@@ -714,7 +714,7 @@ func printGetResult(env *cli.Env, target resolvedTarget, ev targetEvaluation) er
 }
 
 func formatTargetLabel(target resolvedTarget) string {
-	if target.Kind == "mime" {
+	if target.Kind == targetKindMIME {
 		return target.Raw
 	}
 	if len(target.Mimes) == 1 {

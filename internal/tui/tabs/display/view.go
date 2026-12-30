@@ -33,14 +33,7 @@ func (t *Tab) View(width, height int) string {
 }
 
 func (t *Tab) sectionHeader(sec int, title string) string {
-	p := t.palette
-	if t.focused && t.section == sec {
-		return p.AccentBold("▸ " + title)
-	}
-	if t.section == sec {
-		return p.Header("  " + title)
-	}
-	return p.Dim("  " + title)
+	return tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
 }
 
 func (t *Tab) renderBrightnessSection(width int) []string {
@@ -144,18 +137,8 @@ func (t *Tab) renderProfilesSection() []string {
 	if len(t.profiles) == 0 {
 		lines = append(lines, p.Dim("  no saved profiles"))
 	} else {
+		focused := t.focused && t.section == sectionProfiles
 		for i, name := range t.profiles {
-			cursor := "  "
-			label := name
-			if i == t.profileIdx {
-				cursor = "▸ "
-				if t.focused && t.section == sectionProfiles {
-					label = p.AccentBold(name)
-				} else {
-					label = p.Header(name)
-				}
-			}
-
 			var tags []string
 			if name == t.status.ActiveProfile {
 				tags = append(tags, p.OK("(active)"))
@@ -164,7 +147,7 @@ func (t *Tab) renderProfilesSection() []string {
 				tags = append(tags, p.Key("(match)"))
 			}
 
-			line := "  " + cursor + label
+			line := "  " + tui.RenderSelectable(name, i == t.profileIdx, focused, p)
 			if len(tags) > 0 {
 				line += "  " + strings.Join(tags, " ")
 			}

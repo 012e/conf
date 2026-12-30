@@ -103,7 +103,7 @@ func screensFromVerbose(raw string, ignoreLid bool, lidClosed func(string) bool)
 		_, primary := o.Options["primary"]
 		rot := o.Options["rotate"]
 		if rot == "" {
-			rot = "normal"
+			rot = xrandrNormal
 		}
 		s := domain.DisplayScreen{
 			Name:    o.Name,
@@ -180,10 +180,10 @@ func buildLayoutTarget(cur map[string]*XrandrOutput, screens []domain.DisplayScr
 			return nil, fmt.Errorf("unknown output %q", s.Name)
 		}
 		if !s.Enabled {
-			o.Options = map[string]string{"off": ""}
+			o.Options = map[string]string{xrandrOptOff: ""}
 			continue
 		}
-		delete(o.Options, "off")
+		delete(o.Options, xrandrOptOff)
 		if s.Width > 0 && s.Height > 0 {
 			o.Options["mode"] = fmt.Sprintf("%dx%d", s.Width, s.Height)
 		}
@@ -191,7 +191,7 @@ func buildLayoutTarget(cur map[string]*XrandrOutput, screens []domain.DisplayScr
 			o.Options["rate"] = strings.TrimSuffix(s.Refresh, "Hz")
 		}
 		o.Options["pos"] = fmt.Sprintf("%dx%d", s.X-minX, s.Y-minY)
-		if s.Rotate == "" || s.Rotate == "normal" {
+		if s.Rotate == "" || s.Rotate == xrandrNormal {
 			delete(o.Options, "rotate")
 		} else {
 			o.Options["rotate"] = s.Rotate

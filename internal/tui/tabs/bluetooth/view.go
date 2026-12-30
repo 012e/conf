@@ -94,7 +94,7 @@ func (t *Tab) renderRFKillBanner(width int) string {
 
 func (t *Tab) renderDegraded(_ int) []string {
 	p := t.palette
-	lines := []string{p.Header("  Bluetooth")}
+	lines := []string{tui.RenderSectionHeader("Bluetooth", true, t.focused, p)}
 	state := p.Dim("Off")
 	if t.status.Powered {
 		state = p.OK("On")
@@ -114,25 +114,11 @@ func (t *Tab) renderDegraded(_ int) []string {
 }
 
 func (t *Tab) sectionHeader(sec int, title string) string {
-	p := t.palette
-	if t.focused && t.section == sec {
-		return p.AccentBold("▸ " + title)
-	}
-	if t.section == sec {
-		return p.Header("  " + title)
-	}
-	return p.Dim("  " + title)
+	return tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
 }
 
 func (t *Tab) subSectionHeader(sec int, title string) string {
-	p := t.palette
-	if t.focused && t.section == sec {
-		return "  " + p.AccentBold("▸ "+title)
-	}
-	if t.section == sec {
-		return "  " + p.Header("  "+title)
-	}
-	return "  " + p.Dim("  "+title)
+	return "  " + tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
 }
 
 func (t *Tab) hasBatteryColumn() bool {
@@ -172,20 +158,15 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 	}
 	lines = append(lines, p.Dim(hdr))
 
+	focused := t.focused && t.section == sectionPaired
 	for i, d := range t.paired {
-		cursor := "  "
-		selected := i == t.pairedIdx
-		if selected {
-			cursor = "▸ "
-		}
-
 		trusted := "No"
 		if d.Trusted {
-			trusted = "Yes"
+			trusted = labelYes
 		}
 		connected := "No"
 		if d.Connected {
-			connected = "Yes"
+			connected = labelYes
 		}
 
 		name := tui.Truncate(displayAlias(d.BluetoothDevice), nameW-1)
@@ -202,13 +183,7 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 			connCell = p.OKBold(connCell)
 		}
 
-		if selected && t.focused && t.section == sectionPaired {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
-
-		row := "  " + cursor + nameCell + trustCell + connCell
+		row := "  " + tui.RenderSelectable(nameCell, i == t.pairedIdx, focused, p) + trustCell + connCell
 		if showBattery {
 			bat := "-"
 			if d.BatteryPercentage != nil {
@@ -240,12 +215,10 @@ func (t *Tab) renderDiscoveredSection(width, startY int) ([]string, []clickTarge
 	hdr := "    " + tui.PadRight("Address", addrW) + tui.PadRight("Name", nameW)
 	lines = append(lines, p.Dim(hdr))
 
+	focused := t.focused && t.section == sectionDiscovered
 	for i, d := range t.discovered {
-		cursor := "  "
 		selected := i == t.discoveredIdx
-		if selected {
-			cursor = "▸ "
-		}
+		cursor := tui.SelectionCursor(selected, focused, p)
 
 		addr := tui.PadRight(tui.Truncate(d.Address, addrW-1), addrW)
 		name := displayAlias(d.BluetoothDevice)
@@ -253,20 +226,10 @@ func (t *Tab) renderDiscoveredSection(width, startY int) ([]string, []clickTarge
 		if op, busy := t.pendingDeviceOp(d.adapter, d.Address); busy && op.rowLabel != "" {
 			badge := fmt.Sprintf(" (%s %s…)", t.currentSpinnerFrame(), op.rowLabel)
 			maxName := max(nameW-1-lipgloss.Width(badge), 0)
-			namePart := tui.Truncate(name, maxName)
-			if selected && t.focused && t.section == sectionDiscovered {
-				namePart = p.AccentBold(namePart)
-			} else if selected {
-				namePart = p.Header(namePart)
-			}
+			namePart := tui.StyleSelected(tui.Truncate(name, maxName), selected, focused, p)
 			nameCell = tui.PadRight(namePart+p.Accent(badge), nameW)
 		} else {
-			nameCell = tui.PadRight(tui.Truncate(name, nameW-1), nameW)
-			if selected && t.focused && t.section == sectionDiscovered {
-				nameCell = p.AccentBold(nameCell)
-			} else if selected {
-				nameCell = p.Header(nameCell)
-			}
+			nameCell = tui.StyleSelected(tui.PadRight(tui.Truncate(name, nameW-1), nameW), selected, focused, p)
 		}
 
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDiscovered, index: i})
@@ -321,13 +284,8 @@ func (t *Tab) renderAdaptersSubsection(width, startY int) ([]string, []clickTarg
 		tui.PadRight("Discoverable", discW)
 	lines = append(lines, p.Dim(hdr))
 
+	focused := t.focused && t.section == sectionAdvancedAdapters
 	for i, a := range t.adapters {
-		cursor := "  "
-		selected := i == t.selectedAdapter
-		if selected {
-			cursor = "▸ "
-		}
-
 		nameCell := tui.PadRight(tui.Truncate(a.Name, nameW-1), nameW)
 		aliasCell := tui.PadRight(tui.Truncate(a.Alias, aliasW-1), aliasW)
 		power := "Off"
@@ -340,7 +298,7 @@ func (t *Tab) renderAdaptersSubsection(width, startY int) ([]string, []clickTarg
 		}
 		pairable := "No"
 		if a.Pairable {
-			pairable = "Yes"
+			pairable = labelYes
 		}
 		pairCell := tui.PadRight(pairable, pairW)
 		if a.Pairable {
@@ -348,21 +306,15 @@ func (t *Tab) renderAdaptersSubsection(width, startY int) ([]string, []clickTarg
 		}
 		discoverable := "No"
 		if a.Discoverable {
-			discoverable = "Yes"
+			discoverable = labelYes
 		}
 		discCell := tui.PadRight(discoverable, discW)
 		if a.Discoverable {
 			discCell = p.OK(discCell)
 		}
 
-		if selected && t.focused && t.section == sectionAdvancedAdapters {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
-
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionAdvancedAdapters, index: i})
-		lines = append(lines, "    "+cursor+nameCell+aliasCell+powerCell+pairCell+discCell)
+		lines = append(lines, "    "+tui.RenderSelectable(nameCell, i == t.selectedAdapter, focused, p)+aliasCell+powerCell+pairCell+discCell)
 	}
 
 	return lines, targets

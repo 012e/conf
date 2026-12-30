@@ -33,7 +33,7 @@ func ParseSwitchModeWith(raw, label string, onAliases, offAliases []string) (Swi
 		return SwitchToggle, nil
 	case "on", "enable", "enabled", "true", "1":
 		return SwitchOn, nil
-	case "off", "disable", "disabled", "false", "0":
+	case string(SwitchOff), "disable", "disabled", "false", "0":
 		return SwitchOff, nil
 	}
 	if slices.Contains(onAliases, v) {

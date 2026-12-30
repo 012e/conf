@@ -44,7 +44,11 @@ import (
 // Version is the CLI version string (overridden via -ldflags in release builds).
 var Version = "0.2.0"
 
-const skipConfigAnnotation = "conf/skip-config"
+const (
+	skipConfigAnnotation = "conf/skip-config"
+	annotationTrue       = "true"
+	pathKey              = "path"
+)
 
 const (
 	groupDesktop = "desktop"
@@ -187,7 +191,7 @@ func skipConfigLoad(cmd *cobra.Command) bool {
 	if cmd == nil {
 		return false
 	}
-	if cmd.Annotations[skipConfigAnnotation] == "true" {
+	if cmd.Annotations[skipConfigAnnotation] == annotationTrue {
 		return true
 	}
 	root := cmd.Root()
@@ -471,7 +475,7 @@ func ensureHelpOrUnknownCmd(cmd *cobra.Command) {
 		if cmd.Annotations == nil {
 			cmd.Annotations = map[string]string{}
 		}
-		cmd.Annotations[skipConfigAnnotation] = "true"
+		cmd.Annotations[skipConfigAnnotation] = annotationTrue
 	}
 	for _, sub := range cmd.Commands() {
 		ensureHelpOrUnknownCmd(sub)

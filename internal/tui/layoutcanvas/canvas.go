@@ -505,11 +505,16 @@ func RenderStatic(screens []domain.DisplayScreen, width int, p term.Palette) str
 	return b.String()
 }
 
+const (
+	rotateLeft  = "left"
+	rotateRight = "right"
+)
+
 func rotateLabel(rot string) string {
 	switch rot {
-	case "left":
+	case rotateLeft:
 		return "270°"
-	case "right":
+	case rotateRight:
 		return "90°"
 	case "inverted":
 		return "180°"

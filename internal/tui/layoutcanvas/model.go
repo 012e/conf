@@ -292,9 +292,9 @@ func (m Model) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(m.screens) > 0 {
 			m.selected = (m.selected - 1 + len(m.screens)) % len(m.screens)
 		}
-	case "h", "left":
+	case "h", rotateLeft:
 		m.nudge(-moveStep, 0)
-	case "l", "right":
+	case "l", rotateRight:
 		m.nudge(moveStep, 0)
 	case "k", "up":
 		m.nudge(0, -moveStep)
@@ -411,9 +411,9 @@ func (m *Model) rotateSelected() {
 	if m.selected < 0 || m.selected >= len(m.screens) {
 		return
 	}
-	order := []string{"normal", "right", "inverted", "left"}
+	order := []string{"normal", rotateRight, "inverted", rotateLeft}
 	cur := m.screens[m.selected].Rotate
-	next := "right"
+	next := rotateRight
 	for i, v := range order {
 		if v == cur {
 			next = order[(i+1)%len(order)]

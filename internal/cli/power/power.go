@@ -27,8 +27,10 @@ func New(env *cli.Env) *cobra.Command {
 		}
 	}
 
+	const profileKey = "profile"
+
 	profileCmd := &cobra.Command{
-		Use:   "profile",
+		Use:   profileKey,
 		Short: "List, get, or set the power profile",
 	}
 	cli.AddBackendFlag(profileCmd, &override, domain.DomainPower)
@@ -82,7 +84,7 @@ func New(env *cli.Env) *cobra.Command {
 					return err
 				}
 				if env.JSONOutput {
-					return env.EmitJSON(map[string]string{"profile": st.Profile})
+					return env.EmitJSON(map[string]string{profileKey: st.Profile})
 				}
 				env.PrintWarnings(st.Warnings)
 				_, err = fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), st.Profile))
@@ -103,7 +105,7 @@ func New(env *cli.Env) *cobra.Command {
 					return err
 				}
 				if env.JSONOutput {
-					return env.EmitJSON(map[string]string{"profile": cur})
+					return env.EmitJSON(map[string]string{profileKey: cur})
 				}
 				_, err = fmt.Fprintln(env.Stdout, formatProfile(env.Palette(env.Stdout), cur))
 				return err

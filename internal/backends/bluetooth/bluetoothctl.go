@@ -70,20 +70,21 @@ func (b *btBackend) SetPower(mode string) (domain.BluetoothStatus, error) {
 	if err != nil {
 		return domain.BluetoothStatus{}, err
 	}
+	const offArg = "off"
 	var arg string
 	var cur domain.BluetoothStatus
 	switch parsed {
 	case domain.SwitchOn:
 		arg = "on"
 	case domain.SwitchOff:
-		arg = "off"
+		arg = offArg
 	case domain.SwitchToggle:
 		cur, err = b.Status()
 		if err != nil {
 			return cur, err
 		}
 		if cur.Powered {
-			arg = "off"
+			arg = offArg
 		} else {
 			arg = "on"
 		}
@@ -211,7 +212,7 @@ func (b *btBackend) StopDiscovery(ctx context.Context, adapter string) error {
 	if err := b.selectAdapter(ctx, adapter); err != nil {
 		return err
 	}
-	_, err := execx.RunContext(ctx, b.r, backendName, "scan", "off")
+	_, err := execx.RunContext(ctx, b.r, backendName, "scan", string(domain.SwitchOff))
 	return err
 }
 
@@ -267,7 +268,7 @@ func boolOnOff(on bool) string {
 	if on {
 		return "on"
 	}
-	return "off"
+	return string(domain.SwitchOff)
 }
 
 func parseControllers(out string) []btControllerEntry {

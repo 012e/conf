@@ -13,6 +13,8 @@ import (
 	"conf/internal/term"
 )
 
+const deviceKey = "device"
+
 // New builds the pointer command group.
 func New(env *cli.Env) *cobra.Command {
 	var override string
@@ -131,8 +133,8 @@ func New(env *cli.Env) *cobra.Command {
 	}
 
 	addDeviceFlag := func(cmd *cobra.Command, target *string) {
-		cmd.PersistentFlags().StringVar(target, "device", "", "Target pointer device (name, ID, or alias)")
-		_ = cmd.RegisterFlagCompletionFunc("device", completeDeviceFlag)
+		cmd.PersistentFlags().StringVar(target, deviceKey, "", "Target pointer device (name, ID, or alias)")
+		_ = cmd.RegisterFlagCompletionFunc(deviceKey, completeDeviceFlag)
 	}
 
 	listCmd := &cobra.Command{
@@ -175,7 +177,7 @@ func New(env *cli.Env) *cobra.Command {
 					case "master":
 						role = "group"
 					case "slave":
-						role = "device"
+						role = deviceKey
 					case "":
 						role = "-"
 					}
@@ -406,7 +408,7 @@ func New(env *cli.Env) *cobra.Command {
 
 	printDeviceOption := func(dev domain.PointerDevice, opt domain.PointerOption) error {
 		if env.JSONOutput {
-			return env.EmitJSON(map[string]any{"device": dev, "option": opt.Name, "value": opt.Value})
+			return env.EmitJSON(map[string]any{deviceKey: dev, "option": opt.Name, "value": opt.Value})
 		}
 		_, err := fmt.Fprintf(env.Stdout, "%s: %s = %s\n", dev.Name, opt.Name, opt.Value)
 		return err
@@ -454,7 +456,7 @@ func New(env *cli.Env) *cobra.Command {
 			}
 			if env.JSONOutput {
 				return env.EmitJSON(map[string]any{
-					"device":  dev,
+					deviceKey: dev,
 					"options": cli.NonNilSlice(filtered),
 				})
 			}

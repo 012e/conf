@@ -104,6 +104,12 @@ func (b *xsetBackend) Status() (domain.SessionState, error) {
 	return st, nil
 }
 
+const (
+	xsetDPMSEnable  = "+dpms"
+	xsetDPMSDisable = "-dpms"
+	xsetOff         = "off"
+)
+
 // SetSleep enables or disables DPMS directly (`xset +dpms` / `xset -dpms`).
 func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
 	parsed, err := domain.ParseSwitchMode(mode, "dpms")
@@ -114,18 +120,18 @@ func (b *xsetBackend) SetSleep(mode string) (domain.SessionState, error) {
 	var cur domain.SessionState
 	switch parsed {
 	case domain.SwitchOn:
-		arg = "+dpms"
+		arg = xsetDPMSEnable
 	case domain.SwitchOff:
-		arg = "-dpms"
+		arg = xsetDPMSDisable
 	case domain.SwitchToggle:
 		cur, err = b.Status()
 		if err != nil {
 			return cur, err
 		}
 		if cur.Enabled {
-			arg = "-dpms"
+			arg = xsetDPMSDisable
 		} else {
-			arg = "+dpms"
+			arg = xsetDPMSEnable
 		}
 	}
 	if _, err := b.r.Run(backendName, arg); err != nil {
@@ -144,7 +150,7 @@ func (b *xsetBackend) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionSt
 	}{
 		{"standby", t.StandbySec},
 		{"suspend", t.SuspendSec},
-		{"off", t.OffSec},
+		{xsetOff, t.OffSec},
 	} {
 		if field.val != nil && *field.val < 0 {
 			return domain.SessionState{}, fmt.Errorf("invalid argument: %s timeout must be non-negative (got %d)", field.name, *field.val)
@@ -196,9 +202,9 @@ func (b *xsetBackend) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionSt
 		return cur, err
 	}
 
-	dpmsFlag := "-dpms"
+	dpmsFlag := xsetDPMSDisable
 	if standby > 0 || suspend > 0 || off > 0 {
-		dpmsFlag = "+dpms"
+		dpmsFlag = xsetDPMSEnable
 	}
 	if _, err := b.r.Run(backendName, dpmsFlag); err != nil {
 		return cur, err
@@ -212,7 +218,7 @@ func (b *xsetBackend) SetScreenSaverTimeout(sec int) (domain.SessionState, error
 	if sec < 0 {
 		return domain.SessionState{}, fmt.Errorf("invalid argument: screensaver timeout must be non-negative (got %d)", sec)
 	}
-	arg := "off"
+	arg := xsetOff
 	if sec > 0 {
 		arg = strconv.Itoa(sec)
 	}
@@ -234,14 +240,14 @@ func (b *xsetBackend) SetScreenSaver(mode string) (domain.SessionState, error) {
 	case domain.SwitchOn:
 		arg = "on"
 	case domain.SwitchOff:
-		arg = "off"
+		arg = xsetOff
 	case domain.SwitchToggle:
 		cur, err = b.Status()
 		if err != nil {
 			return cur, err
 		}
 		if cur.ScreenSaver {
-			arg = "off"
+			arg = xsetOff
 		} else {
 			arg = "on"
 		}
