@@ -82,7 +82,7 @@ esac
 	)
 
 	sess := startTUI(t, []string{"tui", "--tab", "bluetooth"}, withTUIEnv(envOpts...))
-	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "E2E Headphones")
+	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "E2E Headphones", "Advanced [+]")
 
 	screen := sess.Screen()
 	if strings.Contains(screen, "Adapter") || strings.Contains(screen, "E2E-Host") {
@@ -93,11 +93,13 @@ esac
 	sess.PressEnter()
 	sess.WaitFor("connected E2E Headphones", defaultTUITimeout)
 
-	// Open and close Advanced modal to verify adapter info is available there.
-	sess.SendText("a")
-	sess.WaitForAll(defaultTUITimeout, "Advanced", "E2E-Host")
-	sess.PressEsc()
-	sess.WaitForAbsent("Advanced", defaultTUITimeout)
+	// Expand and collapse Advanced section to verify adapter info is available there.
+	sess.PressTab()
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Adapters", "E2E-Host")
+	sess.PressEnter()
+	sess.WaitForAbsent("E2E-Host", defaultTUITimeout)
+	sess.WaitFor("Advanced [+]", defaultTUITimeout)
 
 	sess.SendText("q")
 	sess.MustExitZero(defaultTUITimeout)
@@ -171,9 +173,9 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	)
 
 	sess := startTUI(t, []string{"tui", "--tab", "bluetooth"}, withTUIEnv(envOpts...))
-	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "WH-1000XM5", "85%", "MX Master 3")
+	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "WH-1000XM5", "85%", "MX Master 3", "Advanced [+]")
 	screen := sess.Screen()
-	for _, unwanted := range []string{"Adapter", "hci0", "E2E-Adapter"} {
+	for _, unwanted := range []string{"Adapter", "hci0", "E2E-Adapter", "Fav", "[hp]", "[ms]"} {
 		if strings.Contains(screen, unwanted) {
 			t.Fatalf("unexpected %q in screen:\n%s", unwanted, screen)
 		}
@@ -194,14 +196,6 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	waitForBluezCondition(t, "MX Master 3 trusted", defaultTUITimeout, func() bool {
 		d, ok := fakeBluez.Device("hci0", "AA:BB:CC:DD:EE:02")
 		return ok && d.Trusted
-	})
-
-	// Favorite
-	favPath := filepath.Join(xdgData, "conf", "bluetooth-favorites.txt")
-	sess.SendText("f")
-	waitForBluezCondition(t, "favorites file contains AA:BB:CC:DD:EE:02", defaultTUITimeout, func() bool {
-		data, err := os.ReadFile(favPath)
-		return err == nil && strings.Contains(string(data), "AA:BB:CC:DD:EE:02")
 	})
 
 	// Rename
@@ -242,9 +236,11 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 		return !ok
 	})
 
-	// Advanced adapter modal (open with 'a', toggle controls, close with Esc).
-	sess.SendText("a")
-	sess.WaitForAll(defaultTUITimeout, "Advanced", "hci0", "E2E-Adapter")
+	// Advanced adapter section (focus with Tab, expand with Enter, enter Adapters with Tab, toggle controls, collapse with Shift+Tab + Enter).
+	sess.PressTab()
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Adapters", "hci0", "E2E-Adapter")
+	sess.PressTab()
 
 	sess.SendText("p")
 	waitForBluezCondition(t, "hci0 pairable on", defaultTUITimeout, func() bool {
@@ -265,8 +261,11 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 		return fakeBluez.Adapter("hci0").Powered
 	})
 
-	sess.PressEsc()
-	sess.WaitForAbsent("Advanced", defaultTUITimeout)
+	sess.PressShiftTab()
+	sess.PressEnter()
+	sess.WaitForAbsent("E2E-Adapter", defaultTUITimeout)
+	sess.WaitFor("Advanced [+]", defaultTUITimeout)
+	sess.PressTab() // Return focus to Paired Devices before scanning.
 
 	// Discovery and interactive pairing agent (confirms focus remained in content pane).
 	sess.SendText("s")

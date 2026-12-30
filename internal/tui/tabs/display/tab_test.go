@@ -283,9 +283,14 @@ func TestAsyncLoadSuccessAndView(t *testing.T) {
 	}
 
 	view := tab.View(80, 40)
-	for _, want := range []string{"Brightness", "50%", "500/1000", "intel_backlight", "Monitors & Layout", "eDP-1*", "DP-1", "Profiles", "desk", "(active)", "(match)", "mobile"} {
+	for _, want := range []string{"Brightness", "50%", "Monitors & Layout", "eDP-1*", "DP-1", "Profiles", "desk", "(active)", "(match)", "mobile"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
+		}
+	}
+	for _, unwanted := range []string{"500/1000", "intel_backlight", "brightnessctl", "xrandr"} {
+		if strings.Contains(view, unwanted) {
+			t.Errorf("view unexpectedly contains %q:\n%s", unwanted, view)
 		}
 	}
 }
@@ -376,8 +381,8 @@ func TestBrightnessAdjustments(t *testing.T) {
 				if mm.Domain == domain.DomainBacklight && mm.Action == "brightness" {
 					gotMutated = true
 				}
-			case tui.StatusMsg:
-				if !mm.IsErr && strings.Contains(mm.Text, "brightness:") {
+			case tui.NotificationMsg:
+				if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, "brightness:") {
 					gotStatus = true
 				}
 			}
@@ -386,7 +391,7 @@ func TestBrightnessAdjustments(t *testing.T) {
 			t.Errorf("key %q: expected MutatedMsg for backlight brightness", tc.key.String())
 		}
 		if !gotStatus {
-			t.Errorf("key %q: expected StatusMsg for brightness", tc.key.String())
+			t.Errorf("key %q: expected NotificationMsg for brightness", tc.key.String())
 		}
 		if tab.brightness.Percent != tc.wantPct {
 			t.Errorf("key %q: got percent %d, want %d", tc.key.String(), tab.brightness.Percent, tc.wantPct)
@@ -499,12 +504,12 @@ func TestProfileOperations(t *testing.T) {
 		}
 		var gotErr bool
 		for _, m := range msgs {
-			if sm, ok := m.(tui.StatusMsg); ok && sm.IsErr {
+			if nm, ok := m.(tui.NotificationMsg); ok && nm.Notification.Kind == tui.NotificationError {
 				gotErr = true
 			}
 		}
 		if !gotErr {
-			t.Errorf("expected error StatusMsg for empty profile name")
+			t.Errorf("expected error NotificationMsg for empty profile name")
 		}
 	})
 
@@ -625,13 +630,13 @@ func TestEmbeddedArrangeMode(t *testing.T) {
 			if mm.Domain == domain.DomainDisplay && mm.Action == "arrange" {
 				mutated = true
 			}
-		case tui.StatusMsg:
-			if !mm.IsErr && strings.Contains(mm.Text, "applied display layout") {
+		case tui.NotificationMsg:
+			if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, "applied display layout") {
 				status = true
 			}
 		}
 	}
 	if !mutated || !status {
-		t.Fatalf("expected MutatedMsg and StatusMsg on AppliedMsg, got mutated=%v status=%v", mutated, status)
+		t.Fatalf("expected MutatedMsg and NotificationMsg on AppliedMsg, got mutated=%v status=%v", mutated, status)
 	}
 }

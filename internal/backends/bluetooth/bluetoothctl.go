@@ -217,10 +217,10 @@ func (b *btBackend) StopDiscovery(ctx context.Context, adapter string) error {
 
 func (b *btBackend) ConnectDevice(ctx context.Context, adapter, address string) error {
 	if err := b.selectAdapter(ctx, adapter); err != nil {
-		return err
+		return domain.ClassifyBluetoothConnectError(err)
 	}
 	_, err := execx.RunContext(ctx, b.r, backendName, "connect", address)
-	return err
+	return domain.ClassifyBluetoothConnectError(err)
 }
 
 func (b *btBackend) DisconnectDevice(ctx context.Context, adapter, address string) error {

@@ -226,14 +226,14 @@ func TestLazyInitAndTabSwitching(t *testing.T) {
 		t.Fatalf("expected wrap back to tab 3, got idx=%d", m.ActiveIndex())
 	}
 
-	// Sidebar click on tab 2 (row 2 because header is 2 rows) selects tab 2 in sidebar focus.
-	m, _ = updateModel(t, m, tea.MouseMsg{X: 2, Y: 2 + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	// Sidebar click on tab 2 (row 1 with no header) selects tab 2 in sidebar focus.
+	m, _ = updateModel(t, m, tea.MouseMsg{X: 2, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	if m.ActiveIndex() != 1 || m.FocusArea() != FocusSidebar {
 		t.Fatalf("expected click to select tab 2 in sidebar, got idx=%d focus=%v", m.ActiveIndex(), m.FocusArea())
 	}
 
 	// Clicking the already active tab in sidebar focuses content.
-	m, _ = updateModel(t, m, tea.MouseMsg{X: 2, Y: 2 + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m, _ = updateModel(t, m, tea.MouseMsg{X: 2, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	if m.ActiveIndex() != 1 || m.FocusArea() != FocusContent || !t2.focused {
 		t.Fatalf("expected second click on active sidebar row to focus content, got idx=%d focus=%v t2.focused=%v",
 			m.ActiveIndex(), m.FocusArea(), t2.focused)
@@ -319,7 +319,7 @@ func TestRefreshableTabInSidebarAndContent(t *testing.T) {
 	}
 }
 
-func TestMutatedMsgAndStatusMsg(t *testing.T) {
+func TestMutatedMsgAndNotifications(t *testing.T) {
 	t.Parallel()
 	var got MutatedMsg
 	var calls int
@@ -341,11 +341,57 @@ func TestMutatedMsgAndStatusMsg(t *testing.T) {
 		t.Fatalf("unexpected mutate state: mutated=%v calls=%d msg=%+v", m.Mutated(), calls, got)
 	}
 
-	// StatusMsg updates footer line in View().
-	m, _ = updateModel(t, m, StatusMsg{Text: "saved successfully", IsErr: false})
+	// NotificationMsg updates footer line in View().
+	m, _ = updateModel(t, m, NotifySuccess("saved successfully")())
 	view := m.View()
 	if !strings.Contains(view, "saved successfully") {
-		t.Fatalf("expected View to contain status text, got:\n%s", view)
+		t.Fatalf("expected View to contain notification text, got:\n%s", view)
+	}
+}
+
+func TestNotificationStyles(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	tab := &stubTab{id: "one", title: "One"}
+	m, err := New(Config{Tabs: []Tab{tab}, Palette: colorPal})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	_, _, baseH := m.contentRect()
+
+	cases := []struct {
+		name  string
+		cmd   tea.Cmd
+		style func(string) string
+		text  string
+	}{
+		{name: "success", cmd: NotifySuccess("connected Headphones"), style: colorPal.OK, text: "connected Headphones"},
+		{name: "info", cmd: NotifyInfo("no matching profile"), style: colorPal.Accent, text: "no matching profile"},
+		{name: "error", cmd: NotifyError("couldn't connect"), style: colorPal.Err, text: "couldn't connect"},
+	}
+
+	for _, tc := range cases {
+		m, _ = updateModel(t, m, tc.cmd())
+		_, _, withNotifH := m.contentRect()
+		if withNotifH != baseH-1 {
+			t.Fatalf("%s: expected content height %d with notification bar, got %d", tc.name, baseH-1, withNotifH)
+		}
+		view := m.View()
+		clipped := PadRight(Truncate(tc.text, m.width), m.width)
+		if !strings.Contains(view, tc.style(clipped)) {
+			t.Fatalf("%s: expected notification rendered with expected style in:\n%s", tc.name, view)
+		}
+	}
+
+	// ClearNotification hides the bar and restores content height.
+	m, _ = updateModel(t, m, ClearNotification()())
+	_, _, clearedH := m.contentRect()
+	if clearedH != baseH {
+		t.Fatalf("expected content height restored to %d after ClearNotification, got %d", baseH, clearedH)
+	}
+	if view := m.View(); strings.Contains(view, "couldn't connect") {
+		t.Fatalf("expected notification cleared from view:\n%s", view)
 	}
 }
 
@@ -378,7 +424,7 @@ func TestAsyncMessageDeliveredToInactiveInitializedTab(t *testing.T) {
 func TestLayoutNarrowAndWide(t *testing.T) {
 	t.Parallel()
 	tab := &stubTab{id: "one", title: "One"}
-	m, err := New(Config{Title: "conf", Subtitle: "demo", Tabs: []Tab{tab}, Palette: term.Plain()})
+	m, err := New(Config{Tabs: []Tab{tab}, Palette: term.Plain()})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -391,13 +437,16 @@ func TestLayoutNarrowAndWide(t *testing.T) {
 		{w: 80, h: 24, originX: wideSidebarW + 2},
 	} {
 		m, _ = updateModel(t, m, tea.WindowSizeMsg{Width: size.w, Height: size.h})
-		if tab.originX != size.originX || tab.originY != headerRows {
+		if tab.originX != size.originX || tab.originY != 0 {
 			t.Fatalf("width=%d: expected origin (%d,%d), got (%d,%d)",
-				size.w, size.originX, headerRows, tab.originX, tab.originY)
+				size.w, size.originX, 0, tab.originX, tab.originY)
 		}
 		lines := strings.Split(m.View(), "\n")
 		if len(lines) != size.h {
 			t.Fatalf("width=%d height=%d: expected %d lines, got %d", size.w, size.h, size.h, len(lines))
+		}
+		if !strings.Contains(lines[0], "One") || !strings.Contains(lines[0], "tab:one") {
+			t.Fatalf("width=%d: expected body to start on row 0 with sidebar and content, got %q", size.w, lines[0])
 		}
 		for i, line := range lines {
 			if lw := lipgloss.Width(line); lw > size.w {

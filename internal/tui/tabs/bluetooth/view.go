@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
 	"conf/internal/domain"
 	"conf/internal/tui"
@@ -56,6 +55,14 @@ func (t *Tab) View(width, height int) string {
 			discLines, discTargets := t.renderDiscoveredSection(width, discStart)
 			lines = append(lines, discLines...)
 			t.clickTargets = append(t.clickTargets, discTargets...)
+		}
+
+		if t.hasAdvancedSections() {
+			lines = append(lines, "")
+			advStart := len(lines)
+			advLines, advTargets := t.renderAdvancedSection(width, advStart)
+			lines = append(lines, advLines...)
+			t.clickTargets = append(t.clickTargets, advTargets...)
 		}
 	}
 
@@ -117,6 +124,17 @@ func (t *Tab) sectionHeader(sec int, title string) string {
 	return p.Dim("  " + title)
 }
 
+func (t *Tab) subSectionHeader(sec int, title string) string {
+	p := t.palette
+	if t.focused && t.section == sec {
+		return "  " + p.AccentBold("▸ "+title)
+	}
+	if t.section == sec {
+		return "  " + p.Header("  "+title)
+	}
+	return "  " + p.Dim("  "+title)
+}
+
 func (t *Tab) hasBatteryColumn() bool {
 	for _, d := range t.paired {
 		if d.BatteryPercentage != nil {
@@ -137,17 +155,15 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 	}
 
 	showBattery := t.hasBatteryColumn()
-	favW := 3
 	trustW := 9
-	connW := 11
+	connW := 16
 	batW := 0
 	if showBattery {
 		batW = 7
 	}
-	nameW := max(width-4-favW-trustW-connW-batW, 12)
+	nameW := max(width-4-trustW-connW-batW, 12)
 
 	hdr := "    " +
-		tui.PadRight("Fav", favW) +
 		tui.PadRight("Name", nameW) +
 		tui.PadRight("Trusted", trustW) +
 		tui.PadRight("Connected", connW)
@@ -156,11 +172,6 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 	}
 	lines = append(lines, p.Dim(hdr))
 
-	favGlyph := "*"
-	if p.Profile != termenv.Ascii {
-		favGlyph = "★"
-	}
-
 	for i, d := range t.paired {
 		cursor := "  "
 		selected := i == t.pairedIdx
@@ -168,10 +179,6 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 			cursor = "▸ "
 		}
 
-		fav := " "
-		if isFavorite(t.favorites, d.Address) {
-			fav = favGlyph
-		}
 		trusted := "No"
 		if d.Trusted {
 			trusted = "Yes"
@@ -181,20 +188,17 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 			connected = "Yes"
 		}
 
-		name := deviceIconPrefix(d.Icon) + " " + displayAlias(d.BluetoothDevice)
-		name = tui.Truncate(name, nameW-1)
-
-		favCell := tui.PadRight(fav, favW)
-		if isFavorite(t.favorites, d.Address) {
-			favCell = p.Warn(favCell)
-		}
+		name := tui.Truncate(displayAlias(d.BluetoothDevice), nameW-1)
 		nameCell := tui.PadRight(name, nameW)
 		trustCell := tui.PadRight(trusted, trustW)
 		if d.Trusted {
 			trustCell = p.OK(trustCell)
 		}
 		connCell := tui.PadRight(connected, connW)
-		if d.Connected {
+		if op, busy := t.pendingDeviceOp(d.adapter, d.Address); busy && op.rowLabel != "" {
+			label := t.currentSpinnerFrame() + " " + op.rowLabel
+			connCell = p.Accent(tui.PadRight(tui.Truncate(label, connW-1), connW))
+		} else if d.Connected {
 			connCell = p.OKBold(connCell)
 		}
 
@@ -204,7 +208,7 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 			nameCell = p.Header(nameCell)
 		}
 
-		row := "  " + cursor + favCell + nameCell + trustCell + connCell
+		row := "  " + cursor + nameCell + trustCell + connCell
 		if showBattery {
 			bat := "-"
 			if d.BatteryPercentage != nil {
@@ -244,16 +248,121 @@ func (t *Tab) renderDiscoveredSection(width, startY int) ([]string, []clickTarge
 		}
 
 		addr := tui.PadRight(tui.Truncate(d.Address, addrW-1), addrW)
-		name := deviceIconPrefix(d.Icon) + " " + displayAlias(d.BluetoothDevice)
-		nameCell := tui.PadRight(tui.Truncate(name, nameW-1), nameW)
-		if selected && t.focused && t.section == sectionDiscovered {
+		name := displayAlias(d.BluetoothDevice)
+		var nameCell string
+		if op, busy := t.pendingDeviceOp(d.adapter, d.Address); busy && op.rowLabel != "" {
+			badge := fmt.Sprintf(" (%s %s…)", t.currentSpinnerFrame(), op.rowLabel)
+			maxName := max(nameW-1-lipgloss.Width(badge), 0)
+			namePart := tui.Truncate(name, maxName)
+			if selected && t.focused && t.section == sectionDiscovered {
+				namePart = p.AccentBold(namePart)
+			} else if selected {
+				namePart = p.Header(namePart)
+			}
+			nameCell = tui.PadRight(namePart+p.Accent(badge), nameW)
+		} else {
+			nameCell = tui.PadRight(tui.Truncate(name, nameW-1), nameW)
+			if selected && t.focused && t.section == sectionDiscovered {
+				nameCell = p.AccentBold(nameCell)
+			} else if selected {
+				nameCell = p.Header(nameCell)
+			}
+		}
+
+		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDiscovered, index: i})
+		lines = append(lines, "  "+cursor+addr+nameCell)
+	}
+
+	return lines, targets
+}
+
+func (t *Tab) renderAdvancedSection(width, startY int) ([]string, []clickTarget) {
+	title := "Advanced [+]"
+	if t.showAdvanced {
+		title = "Advanced [-]"
+	}
+	lines := []string{t.sectionHeader(sectionAdvanced, title)}
+	targets := []clickTarget{{y: startY, section: sectionAdvanced, index: -1}}
+	if !t.showAdvanced {
+		return lines, targets
+	}
+
+	for i, sub := range t.visibleAdvancedSections() {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		if sub.render == nil {
+			continue
+		}
+		subLines, subTargets := sub.render(width, startY+len(lines))
+		lines = append(lines, subLines...)
+		targets = append(targets, subTargets...)
+	}
+
+	return lines, targets
+}
+
+func (t *Tab) renderAdaptersSubsection(width, startY int) ([]string, []clickTarget) {
+	p := t.palette
+	lines := []string{t.subSectionHeader(sectionAdvancedAdapters, "Adapters")}
+	targets := []clickTarget{{y: startY, section: sectionAdvancedAdapters, index: -1}}
+
+	nameW := 10
+	powerW := 7
+	pairW := 10
+	discW := 12
+	aliasW := max(width-6-nameW-powerW-pairW-discW, 10)
+
+	hdr := "      " +
+		tui.PadRight("Name", nameW) +
+		tui.PadRight("Alias", aliasW) +
+		tui.PadRight("Power", powerW) +
+		tui.PadRight("Pairable", pairW) +
+		tui.PadRight("Discoverable", discW)
+	lines = append(lines, p.Dim(hdr))
+
+	for i, a := range t.adapters {
+		cursor := "  "
+		selected := i == t.selectedAdapter
+		if selected {
+			cursor = "▸ "
+		}
+
+		nameCell := tui.PadRight(tui.Truncate(a.Name, nameW-1), nameW)
+		aliasCell := tui.PadRight(tui.Truncate(a.Alias, aliasW-1), aliasW)
+		power := "Off"
+		if a.Powered {
+			power = "On"
+		}
+		powerCell := tui.PadRight(power, powerW)
+		if a.Powered {
+			powerCell = p.OK(powerCell)
+		}
+		pairable := "No"
+		if a.Pairable {
+			pairable = "Yes"
+		}
+		pairCell := tui.PadRight(pairable, pairW)
+		if a.Pairable {
+			pairCell = p.OK(pairCell)
+		}
+		discoverable := "No"
+		if a.Discoverable {
+			discoverable = "Yes"
+		}
+		discCell := tui.PadRight(discoverable, discW)
+		if a.Discoverable {
+			discCell = p.OK(discCell)
+		}
+
+		if selected && t.focused && t.section == sectionAdvancedAdapters {
 			nameCell = p.AccentBold(nameCell)
 		} else if selected {
 			nameCell = p.Header(nameCell)
 		}
 
-		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDiscovered, index: i})
-		lines = append(lines, "  "+cursor+addr+nameCell)
+		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionAdvancedAdapters, index: i})
+		lines = append(lines, "    "+cursor+nameCell+aliasCell+powerCell+pairCell+discCell)
 	}
 
 	return lines, targets
@@ -265,6 +374,7 @@ func (t *Tab) applyViewportScroll(lines []string, height int) []string {
 	}
 
 	focusY := 0
+	foundFocus := false
 	for _, ct := range t.clickTargets {
 		if ct.section != t.section {
 			continue
@@ -273,10 +383,30 @@ func (t *Tab) applyViewportScroll(lines []string, height int) []string {
 		case sectionPaired:
 			if ct.index == t.pairedIdx {
 				focusY = ct.y
+				foundFocus = true
 			}
 		case sectionDiscovered:
 			if ct.index == t.discoveredIdx {
 				focusY = ct.y
+				foundFocus = true
+			}
+		case sectionAdvanced:
+			if ct.index == -1 {
+				focusY = ct.y
+				foundFocus = true
+			}
+		default:
+			if sub, ok := t.findAdvancedSection(t.section); ok {
+				wantIdx := -1
+				if sub.selectedIndex != nil {
+					wantIdx = sub.selectedIndex()
+				}
+				if ct.index == wantIdx {
+					focusY = ct.y
+					foundFocus = true
+				} else if !foundFocus && ct.index == -1 {
+					focusY = ct.y
+				}
 			}
 		}
 	}
@@ -322,9 +452,6 @@ func (t *Tab) renderModal(width, height int) string {
 	var body []string
 
 	switch t.mode {
-	case modeAdvanced:
-		title = "Advanced — Adapters"
-		body = t.renderAdvancedModalBody(max(width-4, 16))
 	case modeSetAlias:
 		title = "Rename Device"
 		body = []string{
@@ -468,80 +595,6 @@ func (t *Tab) renderModal(width, height int) string {
 	return strings.Join(boxLines, "\n")
 }
 
-func (t *Tab) renderAdvancedModalBody(maxInnerW int) []string {
-	p := t.palette
-	nameW := 10
-	powerW := 6
-	pairW := 9
-	discW := 12
-	fixedW := 2 + nameW + powerW + pairW + discW
-
-	aliasW := len("Alias")
-	for _, a := range t.adapters {
-		if w := lipgloss.Width(a.Alias); w > aliasW {
-			aliasW = w
-		}
-	}
-	aliasW += 2
-	minAlias := min(10, max(maxInnerW-fixedW, 6))
-	maxAlias := max(min(maxInnerW-fixedW, 24), 6)
-	aliasW = min(max(aliasW, minAlias), maxAlias)
-
-	hdr := "  " +
-		tui.PadRight("Name", nameW) +
-		tui.PadRight("Alias", aliasW) +
-		tui.PadRight("Power", powerW) +
-		tui.PadRight("Pairable", pairW) +
-		tui.PadRight("Discoverable", discW)
-	body := []string{p.Dim(hdr)}
-
-	for i, a := range t.adapters {
-		cursor := "  "
-		selected := i == t.selectedAdapter
-		if selected {
-			cursor = "▸ "
-		}
-
-		nameCell := tui.PadRight(tui.Truncate(a.Name, nameW-1), nameW)
-		if selected {
-			nameCell = p.AccentBold(nameCell)
-		}
-		aliasCell := tui.PadRight(tui.Truncate(a.Alias, aliasW-1), aliasW)
-
-		power := "Off"
-		if a.Powered {
-			power = "On"
-		}
-		powerCell := tui.PadRight(power, powerW)
-		if a.Powered {
-			powerCell = p.OK(powerCell)
-		}
-
-		pairable := "No"
-		if a.Pairable {
-			pairable = "Yes"
-		}
-		pairCell := tui.PadRight(pairable, pairW)
-		if a.Pairable {
-			pairCell = p.OK(pairCell)
-		}
-
-		discoverable := "No"
-		if a.Discoverable {
-			discoverable = "Yes"
-		}
-		discCell := tui.PadRight(discoverable, discW)
-		if a.Discoverable {
-			discCell = p.OK(discCell)
-		}
-
-		body = append(body, cursor+nameCell+aliasCell+powerCell+pairCell+discCell)
-	}
-
-	body = append(body, "", p.Dim("o power  p pairable  d discoverable  esc close"))
-	return body
-}
-
 func overlayCentered(baseLines []string, modal string, width, height int) []string {
 	modalLines := strings.Split(strings.TrimSuffix(modal, "\n"), "\n")
 	totalH := len(baseLines)
@@ -572,31 +625,4 @@ func overlayCentered(baseLines []string, modal string, width, height int) []stri
 		}
 	}
 	return out
-}
-
-func deviceIconPrefix(icon string) string {
-	switch strings.ToLower(strings.TrimSpace(icon)) {
-	case "audio-headphones", "audio-headset":
-		return "[hp]"
-	case "audio-card":
-		return "[sp]"
-	case "audio-input-microphone":
-		return "[mic]"
-	case "input-mouse":
-		return "[ms]"
-	case "input-keyboard":
-		return "[kb]"
-	case "input-gaming":
-		return "[gp]"
-	case "phone":
-		return "[ph]"
-	case "computer":
-		return "[pc]"
-	case "battery":
-		return "[bat]"
-	case "camera-photo":
-		return "[cam]"
-	default:
-		return "[bt]"
-	}
 }

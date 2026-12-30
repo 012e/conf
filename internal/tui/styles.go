@@ -24,22 +24,6 @@ func (s styles) plain() bool {
 	return s.palette.Profile == termenv.Ascii || s.palette.Renderer == nil
 }
 
-func (s styles) header(title, subtitle string, width int) string {
-	line := title
-	if subtitle != "" {
-		if s.plain() {
-			line = title + "  " + subtitle
-		} else {
-			line = s.palette.Header(title) + "  " + s.palette.Dim(subtitle)
-		}
-		return PadRight(Truncate(line, width), width)
-	}
-	if !s.plain() {
-		line = s.palette.Header(line)
-	}
-	return PadRight(Truncate(line, width), width)
-}
-
 func (s styles) divider(width int) string {
 	if width <= 0 {
 		return ""
@@ -81,12 +65,19 @@ func (s styles) sidebarItem(label string, active, focused bool, width int) strin
 	}
 }
 
-func (s styles) statusLine(text string, isErr bool, width int) string {
+func (s styles) notificationLine(n Notification, width int) string {
+	text := strings.ReplaceAll(n.Text, "\r\n", " ")
+	text = strings.ReplaceAll(text, "\n", " ")
+	text = strings.ReplaceAll(text, "\r", " ")
 	clipped := PadRight(Truncate(text, width), width)
-	if isErr {
+	switch n.Kind {
+	case NotificationError:
 		return s.palette.Err(clipped)
+	case NotificationInfo:
+		return s.palette.Accent(clipped)
+	default:
+		return s.palette.OK(clipped)
 	}
-	return s.palette.OK(clipped)
 }
 
 func (s styles) helpLine(hints string, width int) string {

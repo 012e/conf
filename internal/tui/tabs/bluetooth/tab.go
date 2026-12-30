@@ -2,7 +2,9 @@ package bluetooth
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +22,9 @@ import (
 const (
 	sectionPaired     = 0
 	sectionDiscovered = 1
+	sectionAdvanced   = 2
+	// Child advanced subsections use IDs starting here.
+	sectionAdvancedAdapters = 3
 
 	defaultRefreshInterval = time.Second
 	defaultSpinnerInterval = 250 * time.Millisecond
@@ -32,7 +37,6 @@ type tabMode int
 
 const (
 	modeNormal tabMode = iota
-	modeAdvanced
 	modeSetAlias
 	modeUnpairConfirm
 	modeAuthConfirm
@@ -43,7 +47,6 @@ const (
 )
 
 type tabOptions struct {
-	favoritesPath   string
 	rfkillDir       string
 	refreshInterval time.Duration
 	spinnerInterval time.Duration
@@ -60,6 +63,24 @@ type deviceEntry struct {
 	domain.BluetoothDevice
 }
 
+type pendingOp struct {
+	id        uint64
+	deviceKey string // "adapter\x00ADDRESS" for device-targeted ops
+	rowLabel  string // short inline table label: "Connecting", "Disconnecting", "Pairing", "Unpairing"
+}
+
+type advancedSection struct {
+	id            int
+	title         string
+	visible       func() bool
+	shortHelp     func() string
+	handleKey     func(tea.KeyMsg) (tui.Tab, tea.Cmd)
+	moveSelection func(delta int)
+	onClick       func(index int)
+	selectedIndex func() int
+	render        func(width, startY int) ([]string, []clickTarget)
+}
+
 var (
 	_ tui.Tab              = (*Tab)(nil)
 	_ tui.FocusableTab     = (*Tab)(nil)
@@ -70,7 +91,7 @@ var (
 )
 
 // Tab is the Bubble Tea tab for managing Bluetooth paired devices,
-// discovery, favorites, pairing prompts, and an advanced adapter modal.
+// discovery, pairing prompts, and collapsible advanced sections.
 type Tab struct {
 	env     *cli.Env
 	palette term.Palette
@@ -96,17 +117,20 @@ type Tab struct {
 	adapters        []domain.BluetoothAdapter
 	selectedAdapter int
 
-	paired        []deviceEntry
-	discovered    []deviceEntry
-	pairedIdx     int
-	discoveredIdx int
-	favorites     map[string]struct{}
+	paired           []deviceEntry
+	discovered       []deviceEntry
+	pairedIdx        int
+	discoveredIdx    int
+	showAdvanced     bool
+	advancedSections []advancedSection
 
 	// Refresh and spinner state.
 	refreshInFlight   bool
 	refreshTickActive bool
 	spinnerIdx        int
 	spinnerActive     bool
+	nextOpID          uint64
+	pendingOps        []pendingOp
 
 	// Agent state.
 	agentStarted bool
@@ -146,9 +170,6 @@ func newTabWithOptions(env *cli.Env, p term.Palette, opts tabOptions) *Tab {
 	if p.Renderer == nil {
 		p = term.Plain()
 	}
-	if opts.favoritesPath == "" {
-		opts.favoritesPath = defaultFavoritesPath()
-	}
 	if opts.rfkillDir == "" {
 		opts.rfkillDir = defaultRFKillDir
 	}
@@ -159,13 +180,32 @@ func newTabWithOptions(env *cli.Env, p term.Palette, opts tabOptions) *Tab {
 		opts.spinnerInterval = defaultSpinnerInterval
 	}
 
-	return &Tab{
-		env:       env,
-		palette:   p,
-		opts:      opts,
-		section:   sectionPaired,
-		rfkill:    readRFKillState(opts.rfkillDir),
-		favorites: loadFavorites(opts.favoritesPath),
+	t := &Tab{
+		env:     env,
+		palette: p,
+		opts:    opts,
+		section: sectionPaired,
+		rfkill:  readRFKillState(opts.rfkillDir),
+	}
+	t.advancedSections = []advancedSection{t.newAdaptersAdvancedSection()}
+	return t
+}
+
+func (t *Tab) newAdaptersAdvancedSection() advancedSection {
+	return advancedSection{
+		id:            sectionAdvancedAdapters,
+		title:         "Adapters",
+		visible:       func() bool { return len(t.adapters) > 0 },
+		shortHelp:     func() string { return "j/k select  o power  p pairable  d discoverable" },
+		handleKey:     t.handleAdaptersKey,
+		moveSelection: func(delta int) { t.selectedAdapter = wrapIndex(t.selectedAdapter+delta, len(t.adapters)) },
+		onClick: func(index int) {
+			if index >= 0 && index < len(t.adapters) {
+				t.selectedAdapter = index
+			}
+		},
+		selectedIndex: func() int { return t.selectedAdapter },
+		render:        t.renderAdaptersSubsection,
 	}
 }
 
@@ -220,8 +260,6 @@ func (t *Tab) Close() error {
 // ShortHelp implements tui.Tab.
 func (t *Tab) ShortHelp() string {
 	switch t.mode {
-	case modeAdvanced:
-		return "j/k select  o power  p pairable  d discoverable  esc close"
 	case modeSetAlias:
 		return "type alias  enter save  esc cancel"
 	case modeUnpairConfirm:
@@ -239,19 +277,40 @@ func (t *Tab) ShortHelp() string {
 	}
 
 	if t.manager == nil && t.backend != nil {
-		return "o toggle power  R refresh"
+		return "o toggle power"
+	}
+
+	scanLabel := "s scan"
+	if t.isScanning() {
+		scanLabel = "s stop scan"
+	}
+	prefix := ""
+	if len(t.visibleSections()) > 1 {
+		prefix = "tab section  "
 	}
 
 	switch t.section {
 	case sectionPaired:
-		if t.isScanning() {
-			return "tab section  j/k select  enter connect  u unpair  t trust  f fav  e rename  s stop scan  a advanced  R refresh"
-		}
-		return "j/k select  enter connect  u unpair  t trust  f fav  e rename  s scan  a advanced  R refresh"
+		return prefix + "j/k select  enter connect  u unpair  t trust  e rename  " + scanLabel
 	case sectionDiscovered:
-		return "tab section  j/k select  enter pair  s stop scan  a advanced  R refresh"
+		return prefix + "j/k select  enter pair  " + scanLabel
+	case sectionAdvanced:
+		if !t.showAdvanced {
+			return prefix + "enter expand  " + scanLabel
+		}
+		return prefix + "enter collapse  " + scanLabel
 	default:
-		return "s scan  a advanced  R refresh"
+		if t.showAdvanced {
+			if sub, ok := t.findAdvancedSection(t.section); ok {
+				if sub.shortHelp != nil {
+					if h := sub.shortHelp(); h != "" {
+						return prefix + h + "  " + scanLabel
+					}
+				}
+				return prefix + scanLabel
+			}
+		}
+		return scanLabel
 	}
 }
 
@@ -305,7 +364,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 
 	case spinnerTickMsg:
 		t.spinnerActive = false
-		if t.closed || !t.isScanning() {
+		if t.closed || !t.needsSpinner() {
 			return t, nil
 		}
 		t.spinnerIdx = (t.spinnerIdx + 1) % len(spinnerFrames)
@@ -326,7 +385,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 
 	case degradedPowerMsg:
 		if msg.err != nil {
-			return t, emitStatus(msg.err.Error(), true)
+			return t, tui.NotifyError(msg.err.Error())
 		}
 		t.status = msg.status
 		state := "off"
@@ -335,7 +394,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 		}
 		return t, tea.Batch(
 			emitMutated("power"),
-			emitStatus("bluetooth power "+state, false),
+			tui.NotifySuccess("bluetooth power "+state),
 			t.Refresh(),
 		)
 
@@ -351,8 +410,6 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch t.mode {
-	case modeAdvanced:
-		return t.handleAdvancedKey(msg)
 	case modeSetAlias:
 		return t.handleSetAliasKey(msg)
 	case modeUnpairConfirm:
@@ -386,11 +443,6 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		return t, nil
 	case "s":
 		return t, t.toggleScanCmd()
-	case "a":
-		if t.manager != nil && len(t.adapters) > 0 {
-			t.mode = modeAdvanced
-		}
-		return t, nil
 	}
 
 	switch t.section {
@@ -398,19 +450,32 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		return t.handlePairedKey(msg)
 	case sectionDiscovered:
 		return t.handleDiscoveredKey(msg)
+	case sectionAdvanced:
+		return t.handleAdvancedKey(msg)
+	default:
+		if t.showAdvanced {
+			if sub, ok := t.findAdvancedSection(t.section); ok && sub.handleKey != nil {
+				return sub.handleKey(msg)
+			}
+		}
 	}
 	return t, nil
 }
 
 func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "esc", "a":
-		t.mode = modeNormal
+	case "enter", " ":
+		if t.hasAdvancedSections() {
+			t.showAdvanced = !t.showAdvanced
+			t.ensureValidSection()
+		}
 		return t, nil
-	case "ctrl+c":
-		return t, tea.Quit
-	case "R":
-		return t, t.Refresh()
+	}
+	return t, nil
+}
+
+func (t *Tab) handleAdaptersKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
 	case "j", "down":
 		if len(t.adapters) > 0 {
 			t.selectedAdapter = wrapIndex(t.selectedAdapter+1, len(t.adapters))
@@ -454,10 +519,24 @@ func (t *Tab) handlePairedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		if !ok || t.manager == nil {
 			return t, nil
 		}
-		return t, t.toggleConnectCmd(adapter, d)
+		if _, busy := t.pendingDeviceOp(adapter, d.Address); busy {
+			return t, nil
+		}
+		key := deviceOpKey(adapter, d.Address)
+		if d.Connected {
+			return t, t.runAction(key, "Disconnecting", func(id uint64) tea.Cmd {
+				return t.toggleConnectCmd(id, adapter, d)
+			})
+		}
+		return t, t.runAction(key, "Connecting", func(id uint64) tea.Cmd {
+			return t.toggleConnectCmd(id, adapter, d)
+		})
 	case "u":
 		adapter, d, ok := t.selectedPaired()
 		if !ok || t.manager == nil {
+			return t, nil
+		}
+		if _, busy := t.pendingDeviceOp(adapter, d.Address); busy {
 			return t, nil
 		}
 		t.unpairTargetAdapter = adapter
@@ -471,12 +550,6 @@ func (t *Tab) handlePairedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			return t, nil
 		}
 		return t, t.toggleTrustCmd(adapter, d)
-	case "f":
-		_, d, ok := t.selectedPaired()
-		if !ok {
-			return t, nil
-		}
-		return t, t.toggleFavorite(d)
 	case "e":
 		adapter, d, ok := t.selectedPaired()
 		if !ok || t.manager == nil {
@@ -501,7 +574,12 @@ func (t *Tab) handleDiscoveredKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		if !ok || t.manager == nil {
 			return t, nil
 		}
-		return t, t.pairDeviceCmd(adapter, d)
+		if _, busy := t.pendingDeviceOp(adapter, d.Address); busy {
+			return t, nil
+		}
+		return t, t.runAction(deviceOpKey(adapter, d.Address), "Pairing", func(id uint64) tea.Cmd {
+			return t.pairDeviceCmdWithOp(id, adapter, d)
+		})
 	}
 	return t, nil
 }
@@ -525,7 +603,7 @@ func (t *Tab) handleSetAliasKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		t.mode = modeNormal
 		t.aliasInput = ""
 		if alias == "" {
-			return t, emitStatus("alias cannot be empty", true)
+			return t, tui.NotifyError("alias cannot be empty")
 		}
 		return t, t.setAliasCmd(adapter, addr, alias)
 	case tea.KeySpace:
@@ -569,7 +647,9 @@ func (t *Tab) confirmUnpair() (tui.Tab, tea.Cmd) {
 	alias := t.unpairTargetAlias
 	t.mode = modeNormal
 	t.unpairConfirm = false
-	return t, t.removeDeviceCmd(adapter, addr, alias)
+	return t, t.runAction(deviceOpKey(adapter, addr), "Unpairing", func(id uint64) tea.Cmd {
+		return t.removeDeviceCmd(id, adapter, addr, alias)
+	})
 }
 
 func (t *Tab) handleAuthConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
@@ -728,19 +808,6 @@ func (t *Tab) clearAuthModal() {
 }
 
 func (t *Tab) handleMouse(msg tea.MouseMsg) (tui.Tab, tea.Cmd) {
-	if t.mode == modeAdvanced && t.manager != nil {
-		switch msg.Button {
-		case tea.MouseButtonWheelUp:
-			if len(t.adapters) > 0 {
-				t.selectedAdapter = wrapIndex(t.selectedAdapter-1, len(t.adapters))
-			}
-		case tea.MouseButtonWheelDown:
-			if len(t.adapters) > 0 {
-				t.selectedAdapter = wrapIndex(t.selectedAdapter+1, len(t.adapters))
-			}
-		}
-		return t, nil
-	}
 	if t.mode != modeNormal || t.manager == nil {
 		return t, nil
 	}
@@ -773,6 +840,17 @@ func (t *Tab) handleMouse(msg tea.MouseMsg) (tui.Tab, tea.Cmd) {
 				if ct.index >= 0 && ct.index < len(t.discovered) {
 					t.discoveredIdx = ct.index
 				}
+			case sectionAdvanced:
+				if ct.index == -1 && t.hasAdvancedSections() {
+					t.showAdvanced = !t.showAdvanced
+					t.ensureValidSection()
+				}
+			default:
+				if t.showAdvanced {
+					if sub, ok := t.findAdvancedSection(ct.section); ok && ct.index >= 0 && sub.onClick != nil {
+						sub.onClick(ct.index)
+					}
+				}
 			}
 			return t, nil
 		}
@@ -786,6 +864,14 @@ func (t *Tab) moveSelectionInFocusedSection(delta int) {
 		t.pairedIdx = wrapIndex(t.pairedIdx+delta, len(t.paired))
 	case sectionDiscovered:
 		t.discoveredIdx = wrapIndex(t.discoveredIdx+delta, len(t.discovered))
+	case sectionAdvanced:
+		// Collapsible container header has no selectable rows.
+	default:
+		if t.showAdvanced {
+			if sub, ok := t.findAdvancedSection(t.section); ok && sub.moveSelection != nil {
+				sub.moveSelection(delta)
+			}
+		}
 	}
 }
 
@@ -825,40 +911,51 @@ func (t *Tab) handleAuthRequest(msg authRequestMsg) (tui.Tab, tea.Cmd) {
 }
 
 func (t *Tab) handleActionDone(msg actionDoneMsg) (tui.Tab, tea.Cmd) {
+	t.finishOp(msg.opID)
 	if msg.err != nil {
-		return t, emitStatus(msg.err.Error(), true)
+		text := msg.errText
+		if text == "" {
+			text = msg.err.Error()
+		}
+		return t, tui.NotifyError(text)
 	}
 	cmds := []tea.Cmd{
 		emitMutated(msg.action),
-		emitStatus(msg.status, false),
+		tui.NotifySuccess(msg.status),
 		t.Refresh(),
 	}
-	if msg.startSpinner && t.opts.spinnerInterval > 0 && !t.spinnerActive {
-		t.spinnerActive = true
-		cmds = append(cmds, t.scheduleSpinnerTickCmd())
+	if msg.startSpinner {
+		if cmd := t.ensureSpinnerCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	}
 	return t, tea.Batch(cmds...)
 }
 
 func (t *Tab) handlePairDone(msg pairDoneMsg) (tui.Tab, tea.Cmd) {
+	t.finishOp(msg.opID)
 	if t.mode == modeAuthDisplayPasskey {
 		t.clearAuthModal()
 	}
 	if msg.err != nil {
+		text := msg.errText
+		if text == "" {
+			text = msg.err.Error()
+		}
 		if msg.paired {
 			t.section = sectionPaired
 			return t, tea.Batch(
 				emitMutated("pair"),
-				emitStatus(msg.err.Error(), true),
+				tui.NotifyError(text),
 				t.Refresh(),
 			)
 		}
-		return t, emitStatus(msg.err.Error(), true)
+		return t, tui.NotifyError(text)
 	}
 	t.section = sectionPaired
 	return t, tea.Batch(
 		emitMutated("pair"),
-		emitStatus(fmt.Sprintf("paired %s", msg.alias), false),
+		tui.NotifySuccess(fmt.Sprintf("paired %s", msg.alias)),
 		t.Refresh(),
 	)
 }
@@ -888,6 +985,8 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.adapters = nil
 		t.paired = nil
 		t.discovered = nil
+		t.showAdvanced = false
+		t.ensureValidSection()
 		return t, tea.Batch(cmds...)
 	}
 
@@ -904,6 +1003,8 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.adapters = nil
 		t.paired = nil
 		t.discovered = nil
+		t.showAdvanced = false
+		t.ensureValidSection()
 		return t, tea.Batch(cmds...)
 	}
 
@@ -914,9 +1015,6 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 	t.adapters = msg.adapters
 	if len(t.adapters) == 0 {
 		t.selectedAdapter = 0
-		if t.mode == modeAdvanced {
-			t.mode = modeNormal
-		}
 	} else {
 		found := -1
 		if prevAdapterName != "" {
@@ -935,9 +1033,10 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 	}
 	t.rebuildDeviceLists()
 
-	if !t.isScanning() && t.section == sectionDiscovered {
-		t.section = sectionPaired
+	if !t.hasAdvancedSections() {
+		t.showAdvanced = false
 	}
+	t.ensureValidSection()
 	if t.isScanning() && t.opts.spinnerInterval > 0 && !t.spinnerActive && !t.closed {
 		t.spinnerActive = true
 		cmds = append(cmds, t.scheduleSpinnerTickCmd())
@@ -960,32 +1059,52 @@ func (t *Tab) rebuildDeviceLists() {
 			all = append(all, deviceEntry{adapter: a.Name, BluetoothDevice: d})
 		}
 	}
-	t.paired, t.discovered = splitAndSortDevices(all, t.favorites)
+	t.paired, t.discovered = splitAndSortDevices(all)
 	t.pairedIdx = clampIndex(t.pairedIdx, len(t.paired))
 	t.discoveredIdx = clampIndex(t.discoveredIdx, len(t.discovered))
 }
 
-func (t *Tab) toggleFavorite(d domain.BluetoothDevice) tea.Cmd {
-	key := strings.ToUpper(strings.TrimSpace(d.Address))
-	var status string
-	if _, ok := t.favorites[key]; ok {
-		delete(t.favorites, key)
-		status = fmt.Sprintf("unfavorited %s", displayAlias(d))
-	} else {
-		t.favorites[key] = struct{}{}
-		status = fmt.Sprintf("favorited %s", displayAlias(d))
-	}
-	t.rebuildDeviceLists()
-	for i, pd := range t.paired {
-		if strings.EqualFold(pd.Address, key) {
-			t.pairedIdx = i
-			break
+// splitAndSortDevices partitions devices into paired and discovered lists:
+//   - paired: sorted by address ascending, then adapter ascending.
+//   - discovered: named devices first (sorted by alias ascending), then
+//     unnamed/MAC-alias devices (sorted by address ascending).
+func splitAndSortDevices(devices []deviceEntry) (paired, discovered []deviceEntry) {
+	for _, d := range devices {
+		if d.Paired {
+			paired = append(paired, d)
+		} else {
+			discovered = append(discovered, d)
 		}
 	}
-	if err := saveFavorites(t.opts.favoritesPath, t.favorites); err != nil {
-		return emitStatus(fmt.Sprintf("failed to save favorites: %v", err), true)
-	}
-	return emitStatus(status, false)
+
+	slices.SortFunc(paired, func(a, b deviceEntry) int {
+		if cmp := strings.Compare(strings.ToUpper(a.Address), strings.ToUpper(b.Address)); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.adapter, b.adapter)
+	})
+
+	slices.SortFunc(discovered, func(a, b deviceEntry) int {
+		na := a.Alias != "" && !domain.IsBluetoothMACAlias(a.Alias)
+		nb := b.Alias != "" && !domain.IsBluetoothMACAlias(b.Alias)
+		if na != nb {
+			if na {
+				return -1
+			}
+			return 1
+		}
+		if na {
+			if cmp := strings.Compare(strings.ToLower(a.Alias), strings.ToLower(b.Alias)); cmp != 0 {
+				return cmp
+			}
+		}
+		if cmp := strings.Compare(strings.ToUpper(a.Address), strings.ToUpper(b.Address)); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.adapter, b.adapter)
+	})
+
+	return paired, discovered
 }
 
 func defaultAdapterIndex(adapters []domain.BluetoothAdapter) int {
@@ -1034,11 +1153,128 @@ func (t *Tab) isScanning() bool {
 	return false
 }
 
-func (t *Tab) visibleSections() []int {
-	if t.isScanning() {
-		return []int{sectionPaired, sectionDiscovered}
+func deviceOpKey(adapter, address string) string {
+	return adapter + "\x00" + strings.ToUpper(address)
+}
+
+func (t *Tab) pendingDeviceOp(adapter, address string) (pendingOp, bool) {
+	key := deviceOpKey(adapter, address)
+	for _, op := range t.pendingOps {
+		if op.deviceKey == key {
+			return op, true
+		}
 	}
-	return []int{sectionPaired}
+	return pendingOp{}, false
+}
+
+func (t *Tab) isBusy() bool {
+	return len(t.pendingOps) > 0
+}
+
+func (t *Tab) needsSpinner() bool {
+	return t.isScanning() || t.isBusy()
+}
+
+func (t *Tab) currentSpinnerFrame() string {
+	return spinnerFrames[t.spinnerIdx%len(spinnerFrames)]
+}
+
+func (t *Tab) ensureSpinnerCmd() tea.Cmd {
+	if t.opts.spinnerInterval > 0 && !t.spinnerActive && !t.closed {
+		t.spinnerActive = true
+		return t.scheduleSpinnerTickCmd()
+	}
+	return nil
+}
+
+func (t *Tab) startOp(deviceKey, rowLabel string) (uint64, tea.Cmd) {
+	t.nextOpID++
+	id := t.nextOpID
+	t.pendingOps = append(t.pendingOps, pendingOp{
+		id:        id,
+		deviceKey: deviceKey,
+		rowLabel:  rowLabel,
+	})
+	return id, t.ensureSpinnerCmd()
+}
+
+func (t *Tab) finishOp(id uint64) {
+	if id == 0 {
+		return
+	}
+	for i, op := range t.pendingOps {
+		if op.id == id {
+			t.pendingOps = slices.Delete(t.pendingOps, i, i+1)
+			return
+		}
+	}
+}
+
+func (t *Tab) runAction(deviceKey, rowLabel string, fn func(opID uint64) tea.Cmd) tea.Cmd {
+	id, spinCmd := t.startOp(deviceKey, rowLabel)
+	if spinCmd != nil {
+		return tea.Batch(spinCmd, fn(id))
+	}
+	return fn(id)
+}
+
+func (t *Tab) visibleAdvancedSections() []advancedSection {
+	var out []advancedSection
+	for _, s := range t.advancedSections {
+		if s.visible == nil || s.visible() {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (t *Tab) hasAdvancedSections() bool {
+	return len(t.visibleAdvancedSections()) > 0
+}
+
+func (t *Tab) findAdvancedSection(sec int) (advancedSection, bool) {
+	for _, s := range t.visibleAdvancedSections() {
+		if s.id == sec {
+			return s, true
+		}
+	}
+	return advancedSection{}, false
+}
+
+func (t *Tab) isAdvancedSubsection(sec int) bool {
+	for _, s := range t.advancedSections {
+		if s.id == sec {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *Tab) ensureValidSection() {
+	if slices.Contains(t.visibleSections(), t.section) {
+		return
+	}
+	if t.isAdvancedSubsection(t.section) && t.hasAdvancedSections() {
+		t.section = sectionAdvanced
+		return
+	}
+	t.section = sectionPaired
+}
+
+func (t *Tab) visibleSections() []int {
+	secs := []int{sectionPaired}
+	if t.isScanning() {
+		secs = append(secs, sectionDiscovered)
+	}
+	if advSecs := t.visibleAdvancedSections(); len(advSecs) > 0 {
+		secs = append(secs, sectionAdvanced)
+		if t.showAdvanced {
+			for _, sub := range advSecs {
+				secs = append(secs, sub.id)
+			}
+		}
+	}
+	return secs
 }
 
 func (t *Tab) cycleSection(delta int) {
@@ -1078,16 +1314,20 @@ type authRequestMsg struct {
 }
 
 type actionDoneMsg struct {
+	opID         uint64
 	action       string
 	status       string
 	err          error
+	errText      string
 	startSpinner bool
 }
 
 type pairDoneMsg struct {
-	alias  string
-	paired bool
-	err    error
+	opID    uint64
+	alias   string
+	paired  bool
+	err     error
+	errText string
 }
 
 type degradedPowerMsg struct {
@@ -1220,22 +1460,28 @@ func (t *Tab) toggleScanCmd() tea.Cmd {
 	}
 }
 
-func (t *Tab) toggleConnectCmd(adapter string, d domain.BluetoothDevice) tea.Cmd {
+func (t *Tab) toggleConnectCmd(opID uint64, adapter string, d domain.BluetoothDevice) tea.Cmd {
 	mgr := t.manager
 	alias := displayAlias(d)
+	rfkill := t.rfkill
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
 		if d.Connected {
 			if err := mgr.DisconnectDevice(ctx, adapter, d.Address); err != nil {
-				return actionDoneMsg{err: err}
+				return actionDoneMsg{opID: opID, err: err}
 			}
-			return actionDoneMsg{action: "disconnect", status: "disconnected " + alias}
+			return actionDoneMsg{opID: opID, action: "disconnect", status: "disconnected " + alias}
 		}
 		if err := mgr.ConnectDevice(ctx, adapter, d.Address); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{
+				opID:    opID,
+				action:  "connect",
+				err:     err,
+				errText: formatConnectError(alias, false, rfkill, err),
+			}
 		}
-		return actionDoneMsg{action: "connect", status: "connected " + alias}
+		return actionDoneMsg{opID: opID, action: "connect", status: "connected " + alias}
 	}
 }
 
@@ -1268,44 +1514,61 @@ func (t *Tab) setAliasCmd(adapter, address, alias string) tea.Cmd {
 	}
 }
 
-func (t *Tab) removeDeviceCmd(adapter, address, alias string) tea.Cmd {
+func (t *Tab) removeDeviceCmd(opID uint64, adapter, address, alias string) tea.Cmd {
 	mgr := t.manager
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
 		if err := mgr.RemoveDevice(ctx, adapter, address); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{opID: opID, err: err}
 		}
-		return actionDoneMsg{action: "unpair", status: "unpaired " + alias}
+		return actionDoneMsg{opID: opID, action: "unpair", status: "unpaired " + alias}
 	}
 }
 
 func (t *Tab) pairDeviceCmd(adapter string, d domain.BluetoothDevice) tea.Cmd {
+	return t.pairDeviceCmdWithOp(0, adapter, d)
+}
+
+func (t *Tab) pairDeviceCmdWithOp(opID uint64, adapter string, d domain.BluetoothDevice) tea.Cmd {
 	mgr := t.manager
 	alias := displayAlias(d)
 	addr := d.Address
+	rfkill := t.rfkill
 	return func() tea.Msg {
 		pairCtx, pairCancel := context.WithTimeout(context.Background(), pairTimeout)
 		err := mgr.PairDevice(pairCtx, adapter, addr)
 		pairCancel()
 		if err != nil {
-			return pairDoneMsg{alias: alias, err: err}
+			return pairDoneMsg{opID: opID, alias: alias, err: err}
 		}
 
 		trustCtx, trustCancel := context.WithTimeout(context.Background(), actionTimeout)
 		err = mgr.SetDeviceTrusted(trustCtx, adapter, addr, true)
 		trustCancel()
 		if err != nil {
-			return pairDoneMsg{alias: alias, paired: true, err: err}
+			return pairDoneMsg{
+				opID:    opID,
+				alias:   alias,
+				paired:  true,
+				err:     err,
+				errText: fmt.Sprintf("paired %s, but couldn't mark trusted: %s", alias, sanitizeSingleLine(err.Error())),
+			}
 		}
 
 		connCtx, connCancel := context.WithTimeout(context.Background(), actionTimeout)
 		err = mgr.ConnectDevice(connCtx, adapter, addr)
 		connCancel()
 		if err != nil {
-			return pairDoneMsg{alias: alias, paired: true, err: err}
+			return pairDoneMsg{
+				opID:    opID,
+				alias:   alias,
+				paired:  true,
+				err:     err,
+				errText: formatConnectError(alias, true, rfkill, err),
+			}
 		}
-		return pairDoneMsg{alias: alias, paired: true}
+		return pairDoneMsg{opID: opID, alias: alias, paired: true}
 	}
 }
 
@@ -1422,8 +1685,38 @@ func emitMutated(action string) tea.Cmd {
 	}
 }
 
-func emitStatus(text string, isErr bool) tea.Cmd {
-	return func() tea.Msg {
-		return tui.StatusMsg{Text: text, IsErr: isErr}
+func formatConnectError(alias string, afterPair bool, rfkill domain.BluetoothRFKillState, err error) string {
+	classified := domain.ClassifyBluetoothConnectError(err)
+	if errors.Is(classified, domain.ErrBluetoothAdapterOff) &&
+		(rfkill == domain.BluetoothRFKillSoftBlocked || rfkill == domain.BluetoothRFKillHardBlocked) {
+		classified = &domain.BluetoothConnectError{Reason: domain.ErrBluetoothBlocked, Cause: err}
 	}
+
+	name := strings.TrimSpace(alias)
+	if name == "" {
+		name = "device"
+	}
+
+	switch {
+	case errors.Is(classified, domain.ErrBluetoothAlreadyConnected):
+		if afterPair {
+			return fmt.Sprintf("paired %s (already connected)", name)
+		}
+		return fmt.Sprintf("%s is already connected", name)
+	case errors.Is(classified, domain.ErrBluetoothConnectFailed):
+		if afterPair {
+			return fmt.Sprintf("paired %s, but couldn't connect — check power and range", name)
+		}
+		return fmt.Sprintf("couldn't connect to %s — check that it's powered on and in range", name)
+	}
+
+	reason := sanitizeSingleLine(classified.Error())
+	if afterPair {
+		return fmt.Sprintf("paired %s, but couldn't connect: %s", name, reason)
+	}
+	return fmt.Sprintf("couldn't connect to %s: %s", name, reason)
+}
+
+func sanitizeSingleLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }

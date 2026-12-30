@@ -187,28 +187,28 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 	case brightnessAdjustedMsg:
 		if msg.err != nil {
 			t.backlightErr = msg.err
-			return t, emitStatus(msg.err.Error(), true)
+			return t, tui.NotifyError(msg.err.Error())
 		}
 		t.brightness = msg.state
 		t.backlightErr = nil
 		return t, tea.Batch(
 			emitMutated(domain.DomainBacklight, "brightness"),
-			emitStatus(fmt.Sprintf("brightness: %d%%", msg.state.Percent), false),
+			tui.NotifySuccess(fmt.Sprintf("brightness: %d%%", msg.state.Percent)),
 		)
 
 	case profileAppliedMsg:
 		if msg.err != nil {
-			return t, emitStatus(msg.err.Error(), true)
+			return t, tui.NotifyError(msg.err.Error())
 		}
 		return t, tea.Batch(
 			emitMutated(domain.DomainDisplay, "profile-apply"),
-			emitStatus(fmt.Sprintf("applied profile %q", msg.name), false),
+			tui.NotifySuccess(fmt.Sprintf("applied profile %q", msg.name)),
 			t.loadDisplayCmd(),
 		)
 
 	case profileAutoMsg:
 		if msg.err != nil {
-			return t, emitStatus(msg.err.Error(), true)
+			return t, tui.NotifyError(msg.err.Error())
 		}
 		var text string
 		switch {
@@ -219,8 +219,12 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 		default:
 			text = "no matching profile"
 		}
+		notify := tui.NotifyInfo(text)
+		if msg.res.Changed {
+			notify = tui.NotifySuccess(text)
+		}
 		cmds := []tea.Cmd{
-			emitStatus(text, false),
+			notify,
 			t.loadDisplayCmd(),
 		}
 		if msg.res.Changed {
@@ -230,21 +234,21 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 
 	case profileSavedMsg:
 		if msg.err != nil {
-			return t, emitStatus(msg.err.Error(), true)
+			return t, tui.NotifyError(msg.err.Error())
 		}
 		return t, tea.Batch(
 			emitMutated(domain.DomainDisplay, "profile-save"),
-			emitStatus(fmt.Sprintf("saved profile %q", msg.name), false),
+			tui.NotifySuccess(fmt.Sprintf("saved profile %q", msg.name)),
 			t.loadDisplayCmd(),
 		)
 
 	case profileRemovedMsg:
 		if msg.err != nil {
-			return t, emitStatus(msg.err.Error(), true)
+			return t, tui.NotifyError(msg.err.Error())
 		}
 		return t, tea.Batch(
 			emitMutated(domain.DomainDisplay, "profile-remove"),
-			emitStatus(fmt.Sprintf("removed profile %q", msg.name), false),
+			tui.NotifySuccess(fmt.Sprintf("removed profile %q", msg.name)),
 			t.loadDisplayCmd(),
 		)
 
@@ -253,7 +257,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 		t.screens = layoutcanvas.CloneScreens(msg.Screens)
 		return t, tea.Batch(
 			emitMutated(domain.DomainDisplay, "arrange"),
-			emitStatus("applied display layout", false),
+			tui.NotifySuccess("applied display layout"),
 			t.loadDisplayCmd(),
 		)
 
@@ -403,7 +407,7 @@ func (t *Tab) handleSaveInputKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		t.saveInput = ""
 		if name == "" {
 			t.mode = modeNormal
-			return t, emitStatus("profile name cannot be empty", true)
+			return t, tui.NotifyError("profile name cannot be empty")
 		}
 		if slices.Contains(t.profiles, name) {
 			t.pendingProfile = name
@@ -670,11 +674,5 @@ func overrideFor(env *cli.Env, domainName string) string {
 func emitMutated(domainName, action string) tea.Cmd {
 	return func() tea.Msg {
 		return tui.MutatedMsg{Domain: domainName, Action: action}
-	}
-}
-
-func emitStatus(text string, isErr bool) tea.Cmd {
-	return func() tea.Msg {
-		return tui.StatusMsg{Text: text, IsErr: isErr}
 	}
 }

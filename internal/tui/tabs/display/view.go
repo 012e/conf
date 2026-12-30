@@ -63,22 +63,7 @@ func (t *Tab) renderBrightnessSection(width int) []string {
 	barW := min(max(width-24, 10), 32)
 	bar := tui.RenderProgressBar(st.Percent, barW, p)
 	pct := fmt.Sprintf("%3d%%", st.Percent)
-	if st.Max > 0 {
-		lines = append(lines, fmt.Sprintf("  %s  %s  %s", bar, p.AccentBold(pct), p.Dim(fmt.Sprintf("%d/%d", st.Raw, st.Max))))
-	} else {
-		lines = append(lines, fmt.Sprintf("  %s  %s", bar, p.AccentBold(pct)))
-	}
-
-	var meta []string
-	if st.Device != "" {
-		meta = append(meta, st.Device)
-	}
-	if st.Backend != "" {
-		meta = append(meta, st.Backend)
-	}
-	if len(meta) > 0 {
-		lines = append(lines, p.Dim("  "+strings.Join(meta, " · ")))
-	}
+	lines = append(lines, fmt.Sprintf("  %s  %s", bar, p.AccentBold(pct)))
 	if t.backlightErr != nil {
 		lines = append(lines, p.Err("  "+t.backlightErr.Error()))
 	}
@@ -87,11 +72,7 @@ func (t *Tab) renderBrightnessSection(width int) []string {
 
 func (t *Tab) renderMonitorsSection(width int) []string {
 	p := t.palette
-	title := "Monitors & Layout"
-	if t.status.Backend != "" {
-		title += " (" + t.status.Backend + ")"
-	}
-	lines := []string{t.sectionHeader(sectionMonitors, title)}
+	lines := []string{t.sectionHeader(sectionMonitors, "Monitors & Layout")}
 
 	switch {
 	case t.displayLoading && t.display == nil:

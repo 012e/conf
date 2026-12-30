@@ -55,11 +55,5 @@ type MutatedMsg struct {
 	Action string
 }
 
-// StatusMsg updates the optional status line in the shell footer.
-type StatusMsg struct {
-	Text  string
-	IsErr bool
-}
-
 // RequestSidebarFocusMsg asks the shell to return focus to the sidebar.
 type RequestSidebarFocusMsg struct{}
