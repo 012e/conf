@@ -80,7 +80,7 @@ func isFavorite(favs map[string]struct{}, address string) bool {
 //   - paired: favorites first, then address ascending.
 //   - discovered: named devices first (sorted by alias ascending), then
 //     unnamed/MAC-alias devices (sorted by address ascending).
-func splitAndSortDevices(devices []domain.BluetoothDevice, favs map[string]struct{}) (paired, discovered []domain.BluetoothDevice) {
+func splitAndSortDevices(devices []deviceEntry, favs map[string]struct{}) (paired, discovered []deviceEntry) {
 	for _, d := range devices {
 		if d.Paired {
 			paired = append(paired, d)
@@ -89,7 +89,7 @@ func splitAndSortDevices(devices []domain.BluetoothDevice, favs map[string]struc
 		}
 	}
 
-	slices.SortFunc(paired, func(a, b domain.BluetoothDevice) int {
+	slices.SortFunc(paired, func(a, b deviceEntry) int {
 		fa := isFavorite(favs, a.Address)
 		fb := isFavorite(favs, b.Address)
 		if fa != fb {
@@ -98,10 +98,13 @@ func splitAndSortDevices(devices []domain.BluetoothDevice, favs map[string]struc
 			}
 			return 1
 		}
-		return strings.Compare(strings.ToUpper(a.Address), strings.ToUpper(b.Address))
+		if cmp := strings.Compare(strings.ToUpper(a.Address), strings.ToUpper(b.Address)); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.adapter, b.adapter)
 	})
 
-	slices.SortFunc(discovered, func(a, b domain.BluetoothDevice) int {
+	slices.SortFunc(discovered, func(a, b deviceEntry) int {
 		na := a.Alias != "" && !domain.IsBluetoothMACAlias(a.Alias)
 		nb := b.Alias != "" && !domain.IsBluetoothMACAlias(b.Alias)
 		if na != nb {
@@ -115,7 +118,10 @@ func splitAndSortDevices(devices []domain.BluetoothDevice, favs map[string]struc
 				return cmp
 			}
 		}
-		return strings.Compare(strings.ToUpper(a.Address), strings.ToUpper(b.Address))
+		if cmp := strings.Compare(strings.ToUpper(a.Address), strings.ToUpper(b.Address)); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.adapter, b.adapter)
 	})
 
 	return paired, discovered

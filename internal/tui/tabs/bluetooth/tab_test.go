@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -558,6 +559,10 @@ func TestEmptyAdapterAndHotplug(t *testing.T) {
 	if !strings.Contains(view, "No Bluetooth adapters found. Automatically refreshing when an adapter is detected…") {
 		t.Fatalf("expected empty adapter message, got:\n%s", view)
 	}
+	tab.Update(keyRune('a'))
+	if tab.mode != modeNormal {
+		t.Fatalf("expected modeNormal when pressing a with no adapters, got %d", tab.mode)
+	}
 
 	// Simulate hotplug.
 	mgr.mu.Lock()
@@ -565,8 +570,20 @@ func TestEmptyAdapterAndHotplug(t *testing.T) {
 	mgr.mu.Unlock()
 	pumpCmd(tab, tab.Refresh())
 	view = tab.View(100, 24)
-	if !strings.Contains(view, "hci0") || !strings.Contains(view, "Mouse") {
-		t.Fatalf("expected hotplugged adapter and devices, got:\n%s", view)
+	if !strings.Contains(view, "Paired Devices") || !strings.Contains(view, "Mouse") {
+		t.Fatalf("expected hotplugged paired devices, got:\n%s", view)
+	}
+	if strings.Contains(view, "Adapter") || strings.Contains(view, "hci0") {
+		t.Fatalf("unexpected adapter section or name in view:\n%s", view)
+	}
+
+	tab.Update(keyRune('a'))
+	if tab.mode != modeAdvanced {
+		t.Fatalf("expected modeAdvanced after hotplug, got %d", tab.mode)
+	}
+	modalView := tab.View(100, 24)
+	if !strings.Contains(modalView, "Advanced") || !strings.Contains(modalView, "hci0") {
+		t.Fatalf("expected Advanced modal with hci0, got:\n%s", modalView)
 	}
 }
 
@@ -575,34 +592,48 @@ func TestSectionCyclingAndScanToggle(t *testing.T) {
 	mgr := newFakeManager(defaultAdapters())
 	tab := newTestTab(t, mgr, "", "")
 
-	// Not scanning: Paired -> Adapter -> Paired.
+	// Not scanning: only Paired section exists.
 	if tab.section != sectionPaired {
 		t.Fatalf("expected initial sectionPaired, got %d", tab.section)
 	}
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdapter {
-		t.Fatalf("expected sectionAdapter, got %d", tab.section)
+	if help := tab.ShortHelp(); strings.Contains(help, "tab section") {
+		t.Fatalf("unexpected 'tab section' in ShortHelp while not scanning: %q", help)
 	}
 	tab.Update(keyType(tea.KeyTab))
 	if tab.section != sectionPaired {
-		t.Fatalf("expected wrap to sectionPaired, got %d", tab.section)
+		t.Fatalf("expected tab to stay on sectionPaired when not scanning, got %d", tab.section)
 	}
 	tab.Update(keyType(tea.KeyShiftTab))
-	if tab.section != sectionAdapter {
-		t.Fatalf("expected shift+tab to sectionAdapter, got %d", tab.section)
+	if tab.section != sectionPaired {
+		t.Fatalf("expected shift+tab to stay on sectionPaired when not scanning, got %d", tab.section)
 	}
 
-	// Start scanning: Paired -> Discovered -> Adapter -> Paired.
+	// Start scanning: Paired <-> Discovered.
 	_, cmd := tab.Update(keyRune('s'))
 	pumpCmd(tab, cmd)
 	if !tab.isScanning() {
 		t.Fatalf("expected scanning true")
 	}
-	tab.Update(keyRune('l')) // Adapter -> Paired
+	if help := tab.ShortHelp(); !strings.Contains(help, "tab section") {
+		t.Fatalf("expected 'tab section' in ShortHelp while scanning, got %q", help)
+	}
 	tab.Update(keyRune('l')) // Paired -> Discovered
 	if tab.section != sectionDiscovered {
 		t.Fatalf("expected sectionDiscovered while scanning, got %d", tab.section)
 	}
+	tab.Update(keyType(tea.KeyTab)) // Discovered -> Paired
+	if tab.section != sectionPaired {
+		t.Fatalf("expected wrap to sectionPaired while scanning, got %d", tab.section)
+	}
+	tab.Update(keyRune('h')) // Paired -> Discovered
+	if tab.section != sectionDiscovered {
+		t.Fatalf("expected h to wrap to sectionDiscovered, got %d", tab.section)
+	}
+	tab.Update(keyType(tea.KeyShiftTab)) // Discovered -> Paired
+	if tab.section != sectionPaired {
+		t.Fatalf("expected shift+tab to return to sectionPaired, got %d", tab.section)
+	}
+	tab.Update(keyType(tea.KeyTab)) // Paired -> Discovered
 
 	// Stop scanning while focused on Discovered -> auto-switches to Paired.
 	_, cmd = tab.Update(keyRune('s'))
@@ -744,7 +775,7 @@ func TestDiscoveredSortingAndPairWorkflow(t *testing.T) {
 	}
 
 	// Initiate pair directly (bypassing modal key capture for the test of pairDoneMsg).
-	cmd := tab.pairDeviceCmd("hci0", tab.discovered[0])
+	cmd := tab.pairDeviceCmd("hci0", tab.discovered[0].BluetoothDevice)
 	msgs := pumpCmd(tab, cmd)
 
 	if tab.mode != modeNormal {
@@ -781,39 +812,193 @@ func TestDiscoveredSortingAndPairWorkflow(t *testing.T) {
 	}
 }
 
-func TestAdapterControlsAndMultiAdapter(t *testing.T) {
+func TestAdvancedAdapterModalAndMultiAdapterDevices(t *testing.T) {
 	t.Parallel()
 	adapters := defaultAdapters()
+	adapters[0].Powered = false
 	adapters = append(adapters, domain.BluetoothAdapter{
 		Name:         "hci1",
 		Address:      "66:77:88:99:AA:BB",
 		Alias:        "USB Dongle",
-		Powered:      false,
+		Powered:      true,
 		Pairable:     false,
 		Discoverable: false,
+		Devices: []domain.BluetoothDevice{
+			{
+				Address:   "11:22:33:44:55:66",
+				Alias:     "Dongle Headset",
+				Icon:      "audio-headphones",
+				Paired:    true,
+				Trusted:   true,
+				Connected: false,
+			},
+		},
 	})
 	mgr := newFakeManager(adapters)
 	tab := newTestTab(t, mgr, "", "")
 
-	tab.Update(keyType(tea.KeyShiftTab)) // -> sectionAdapter
-	_, cmd := tab.Update(keyRune('o'))   // toggle power off
-	pumpCmd(tab, cmd)
-	_, cmd = tab.Update(keyRune('p')) // toggle pairable off
-	pumpCmd(tab, cmd)
-	_, cmd = tab.Update(keyRune('d')) // toggle discoverable on
-	pumpCmd(tab, cmd)
-
-	if tab.adapters[0].Powered || tab.adapters[0].Pairable || !tab.adapters[0].Discoverable {
-		t.Fatalf("unexpected adapter state: %+v", tab.adapters[0])
+	if help := tab.ShortHelp(); !strings.Contains(help, "a advanced") {
+		t.Fatalf("expected 'a advanced' in ShortHelp, got %q", help)
 	}
 
-	// Switch to second adapter.
+	view := tab.View(100, 30)
+	for _, want := range []string{"Mouse", "Headphones", "Dongle Headset"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("expected %q in view, got:\n%s", want, view)
+		}
+	}
+	for _, unwanted := range []string{"Adapter", "hci0", "hci1", "Laptop BT", "USB Dongle"} {
+		if strings.Contains(view, unwanted) {
+			t.Fatalf("unexpected %q in view:\n%s", unwanted, view)
+		}
+	}
+
+	// Adapter shortcut keys do nothing in normal mode.
+	for _, r := range []rune{'o', 'p', 'd'} {
+		_, cmd := tab.Update(keyRune(r))
+		pumpCmd(tab, cmd)
+	}
+	if calls := mgr.getCalls(); len(calls) != 0 {
+		t.Fatalf("expected no backend calls for o/p/d in normal mode, got %v", calls)
+	}
+
+	hasCall := func(want string) bool {
+		return slices.Contains(mgr.getCalls(), want)
+	}
+
+	// Dongle Headset (11:22:...) sorts first -> connect targets hci1.
+	_, cmd := tab.Update(keyType(tea.KeyEnter))
+	pumpCmd(tab, cmd)
+	if !hasCall("connect:hci1:11:22:33:44:55:66") {
+		t.Fatalf("expected connect:hci1:11:22:33:44:55:66, got %v", mgr.getCalls())
+	}
+
+	// Mouse (AA:AA:..., connected) sorts second -> disconnect targets hci0.
 	tab.Update(keyRune('j'))
-	if tab.selectedAdapter != 1 {
-		t.Fatalf("expected selectedAdapter 1, got %d", tab.selectedAdapter)
+	_, cmd = tab.Update(keyType(tea.KeyEnter))
+	pumpCmd(tab, cmd)
+	if !hasCall("disconnect:hci0:AA:AA:AA:AA:AA:AA") {
+		t.Fatalf("expected disconnect:hci0:AA:AA:AA:AA:AA:AA, got %v", mgr.getCalls())
 	}
-	if tab.pairedIdx != 0 || tab.discoveredIdx != 0 {
-		t.Fatalf("expected indices reset on adapter switch")
+
+	// Scan prefers powered adapter (hci1) and stops it when toggled off.
+	_, cmd = tab.Update(keyRune('s'))
+	pumpCmd(tab, cmd)
+	if !hasCall("start-discovery:hci1") {
+		t.Fatalf("expected start-discovery:hci1, got %v", mgr.getCalls())
+	}
+	_, cmd = tab.Update(keyRune('s'))
+	pumpCmd(tab, cmd)
+	if !hasCall("stop-discovery:hci1") {
+		t.Fatalf("expected stop-discovery:hci1, got %v", mgr.getCalls())
+	}
+
+	// Open Advanced modal with 'a'; defaults to powered hci1 (index 1).
+	tab.Update(keyRune('a'))
+	if tab.mode != modeAdvanced || !tab.CapturesKeys() {
+		t.Fatalf("expected modeAdvanced with CapturesKeys=true, got mode=%d", tab.mode)
+	}
+	if tab.selectedAdapter != 1 {
+		t.Fatalf("expected default selectedAdapter=1 (hci1), got %d", tab.selectedAdapter)
+	}
+
+	// Render modal at narrow and wide sizes and verify clamping and contents.
+	for _, size := range []struct{ w, h int }{{50, 18}, {120, 35}} {
+		modalView := tab.View(size.w, size.h)
+		lines := strings.Split(modalView, "\n")
+		if len(lines) > size.h {
+			t.Errorf("%dx%d: got %d lines, want <= %d", size.w, size.h, len(lines), size.h)
+		}
+		for i, l := range lines {
+			if w := lipgloss.Width(l); w > size.w {
+				t.Errorf("%dx%d line %d width %d > %d: %q", size.w, size.h, i, w, size.w, l)
+			}
+		}
+		for _, want := range []string{"Advanced", "hci0", "hci1"} {
+			if !strings.Contains(modalView, want) {
+				t.Errorf("%dx%d: expected %q in modal view:\n%s", size.w, size.h, want, modalView)
+			}
+		}
+		if size.w >= 120 {
+			for _, want := range []string{"Laptop BT", "USB Dongle"} {
+				if !strings.Contains(modalView, want) {
+					t.Errorf("%dx%d: expected %q in modal view:\n%s", size.w, size.h, want, modalView)
+				}
+			}
+		}
+	}
+
+	// Toggle power, pairable, discoverable on hci1.
+	for _, r := range []rune{'o', 'p', 'd'} {
+		_, cmd = tab.Update(keyRune(r))
+		pumpCmd(tab, cmd)
+	}
+	if tab.adapters[1].Powered || !tab.adapters[1].Pairable || !tab.adapters[1].Discoverable {
+		t.Fatalf("unexpected hci1 state: %+v", tab.adapters[1])
+	}
+	for _, want := range []string{
+		"adapter-power:hci1:off",
+		"adapter-pairable:hci1:on",
+		"adapter-discoverable:hci1:on",
+	} {
+		if !hasCall(want) {
+			t.Fatalf("expected call %q, got %v", want, mgr.getCalls())
+		}
+	}
+
+	// Switch to hci0 and power it on.
+	tab.Update(keyRune('k'))
+	if tab.selectedAdapter != 0 {
+		t.Fatalf("expected selectedAdapter=0 (hci0), got %d", tab.selectedAdapter)
+	}
+	_, cmd = tab.Update(keyRune('o'))
+	pumpCmd(tab, cmd)
+	if !tab.adapters[0].Powered {
+		t.Fatalf("expected hci0 powered on: %+v", tab.adapters[0])
+	}
+
+	// Close modal with Esc -> normal view excludes adapter info again.
+	tab.Update(keyType(tea.KeyEsc))
+	if tab.mode != modeNormal || tab.CapturesKeys() {
+		t.Fatalf("expected modeNormal after Esc, got mode=%d", tab.mode)
+	}
+	view = tab.View(100, 30)
+	for _, unwanted := range []string{"Adapter", "hci0", "hci1"} {
+		if strings.Contains(view, unwanted) {
+			t.Fatalf("unexpected %q after closing modal:\n%s", unwanted, view)
+		}
+	}
+
+	// Scan follows the adapter selected in Advanced (now hci0).
+	_, cmd = tab.Update(keyRune('s'))
+	pumpCmd(tab, cmd)
+	if !hasCall("start-discovery:hci0") {
+		t.Fatalf("expected start-discovery:hci0, got %v", mgr.getCalls())
+	}
+	_, cmd = tab.Update(keyRune('s'))
+	pumpCmd(tab, cmd)
+	if !hasCall("stop-discovery:hci0") {
+		t.Fatalf("expected stop-discovery:hci0, got %v", mgr.getCalls())
+	}
+
+	// 'a' toggles Advanced modal open and closed.
+	tab.Update(keyRune('a'))
+	if tab.mode != modeAdvanced {
+		t.Fatalf("expected modeAdvanced on 'a', got %d", tab.mode)
+	}
+	tab.Update(keyRune('a'))
+	if tab.mode != modeNormal {
+		t.Fatalf("expected modeNormal on second 'a', got %d", tab.mode)
+	}
+
+	// Auto-close modal if all adapters disappear on refresh.
+	tab.Update(keyRune('a'))
+	mgr.mu.Lock()
+	mgr.adapters = nil
+	mgr.mu.Unlock()
+	pumpCmd(tab, tab.Refresh())
+	if tab.mode != modeNormal {
+		t.Fatalf("expected modal auto-closed when adapters disappear, got mode=%d", tab.mode)
 	}
 }
 
@@ -991,9 +1176,13 @@ func TestMouseAndViewDimensions(t *testing.T) {
 		}
 	}
 
-	// Verify battery column renders when battery info exists.
-	if view := tab.View(120, 35); !strings.Contains(view, "85%") {
+	// Verify battery column renders when battery info exists and Adapter section is absent.
+	view := tab.View(120, 35)
+	if !strings.Contains(view, "85%") {
 		t.Fatalf("expected battery percentage in view:\n%s", view)
+	}
+	if strings.Contains(view, "Adapter") {
+		t.Fatalf("unexpected Adapter section in view:\n%s", view)
 	}
 
 	// Left-click second paired device row.

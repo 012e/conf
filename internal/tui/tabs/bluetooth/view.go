@@ -57,12 +57,6 @@ func (t *Tab) View(width, height int) string {
 			lines = append(lines, discLines...)
 			t.clickTargets = append(t.clickTargets, discTargets...)
 		}
-
-		lines = append(lines, "")
-		adapterStart := len(lines)
-		adapterLines, adapterTargets := t.renderAdapterSection(width, adapterStart)
-		lines = append(lines, adapterLines...)
-		t.clickTargets = append(t.clickTargets, adapterTargets...)
 	}
 
 	// Scroll viewport to keep the focused section's selected row visible.
@@ -187,7 +181,7 @@ func (t *Tab) renderPairedSection(width, startY int) ([]string, []clickTarget) {
 			connected = "Yes"
 		}
 
-		name := deviceIconPrefix(d.Icon) + " " + displayAlias(d)
+		name := deviceIconPrefix(d.Icon) + " " + displayAlias(d.BluetoothDevice)
 		name = tui.Truncate(name, nameW-1)
 
 		favCell := tui.PadRight(fav, favW)
@@ -250,7 +244,7 @@ func (t *Tab) renderDiscoveredSection(width, startY int) ([]string, []clickTarge
 		}
 
 		addr := tui.PadRight(tui.Truncate(d.Address, addrW-1), addrW)
-		name := deviceIconPrefix(d.Icon) + " " + displayAlias(d)
+		name := deviceIconPrefix(d.Icon) + " " + displayAlias(d.BluetoothDevice)
 		nameCell := tui.PadRight(tui.Truncate(name, nameW-1), nameW)
 		if selected && t.focused && t.section == sectionDiscovered {
 			nameCell = p.AccentBold(nameCell)
@@ -260,72 +254,6 @@ func (t *Tab) renderDiscoveredSection(width, startY int) ([]string, []clickTarge
 
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDiscovered, index: i})
 		lines = append(lines, "  "+cursor+addr+nameCell)
-	}
-
-	return lines, targets
-}
-
-func (t *Tab) renderAdapterSection(width, startY int) ([]string, []clickTarget) {
-	p := t.palette
-	lines := []string{t.sectionHeader(sectionAdapter, "Adapter")}
-	var targets []clickTarget
-
-	nameW := 10
-	powerW := 7
-	pairW := 10
-	discW := 12
-	aliasW := max(width-4-nameW-powerW-pairW-discW, 10)
-
-	hdr := "    " +
-		tui.PadRight("Name", nameW) +
-		tui.PadRight("Alias", aliasW) +
-		tui.PadRight("Power", powerW) +
-		tui.PadRight("Pairable", pairW) +
-		tui.PadRight("Discoverable", discW)
-	lines = append(lines, p.Dim(hdr))
-
-	for i, a := range t.adapters {
-		cursor := "  "
-		selected := i == t.selectedAdapter
-		if selected {
-			cursor = "▸ "
-		}
-
-		nameCell := tui.PadRight(tui.Truncate(a.Name, nameW-1), nameW)
-		aliasCell := tui.PadRight(tui.Truncate(a.Alias, aliasW-1), aliasW)
-		power := "Off"
-		if a.Powered {
-			power = "On"
-		}
-		powerCell := tui.PadRight(power, powerW)
-		if a.Powered {
-			powerCell = p.OK(powerCell)
-		}
-		pairable := "No"
-		if a.Pairable {
-			pairable = "Yes"
-		}
-		pairCell := tui.PadRight(pairable, pairW)
-		if a.Pairable {
-			pairCell = p.OK(pairCell)
-		}
-		discoverable := "No"
-		if a.Discoverable {
-			discoverable = "Yes"
-		}
-		discCell := tui.PadRight(discoverable, discW)
-		if a.Discoverable {
-			discCell = p.OK(discCell)
-		}
-
-		if selected && t.focused && t.section == sectionAdapter {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
-
-		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionAdapter, index: i})
-		lines = append(lines, "  "+cursor+nameCell+aliasCell+powerCell+pairCell+discCell)
 	}
 
 	return lines, targets
@@ -348,10 +276,6 @@ func (t *Tab) applyViewportScroll(lines []string, height int) []string {
 			}
 		case sectionDiscovered:
 			if ct.index == t.discoveredIdx {
-				focusY = ct.y
-			}
-		case sectionAdapter:
-			if ct.index == t.selectedAdapter {
 				focusY = ct.y
 			}
 		}
@@ -398,6 +322,9 @@ func (t *Tab) renderModal(width, height int) string {
 	var body []string
 
 	switch t.mode {
+	case modeAdvanced:
+		title = "Advanced — Adapters"
+		body = t.renderAdvancedModalBody(max(width-4, 16))
 	case modeSetAlias:
 		title = "Rename Device"
 		body = []string{
@@ -539,6 +466,80 @@ func (t *Tab) renderModal(width, height int) string {
 		boxLines[i] = tui.Truncate(l, width)
 	}
 	return strings.Join(boxLines, "\n")
+}
+
+func (t *Tab) renderAdvancedModalBody(maxInnerW int) []string {
+	p := t.palette
+	nameW := 10
+	powerW := 6
+	pairW := 9
+	discW := 12
+	fixedW := 2 + nameW + powerW + pairW + discW
+
+	aliasW := len("Alias")
+	for _, a := range t.adapters {
+		if w := lipgloss.Width(a.Alias); w > aliasW {
+			aliasW = w
+		}
+	}
+	aliasW += 2
+	minAlias := min(10, max(maxInnerW-fixedW, 6))
+	maxAlias := max(min(maxInnerW-fixedW, 24), 6)
+	aliasW = min(max(aliasW, minAlias), maxAlias)
+
+	hdr := "  " +
+		tui.PadRight("Name", nameW) +
+		tui.PadRight("Alias", aliasW) +
+		tui.PadRight("Power", powerW) +
+		tui.PadRight("Pairable", pairW) +
+		tui.PadRight("Discoverable", discW)
+	body := []string{p.Dim(hdr)}
+
+	for i, a := range t.adapters {
+		cursor := "  "
+		selected := i == t.selectedAdapter
+		if selected {
+			cursor = "▸ "
+		}
+
+		nameCell := tui.PadRight(tui.Truncate(a.Name, nameW-1), nameW)
+		if selected {
+			nameCell = p.AccentBold(nameCell)
+		}
+		aliasCell := tui.PadRight(tui.Truncate(a.Alias, aliasW-1), aliasW)
+
+		power := "Off"
+		if a.Powered {
+			power = "On"
+		}
+		powerCell := tui.PadRight(power, powerW)
+		if a.Powered {
+			powerCell = p.OK(powerCell)
+		}
+
+		pairable := "No"
+		if a.Pairable {
+			pairable = "Yes"
+		}
+		pairCell := tui.PadRight(pairable, pairW)
+		if a.Pairable {
+			pairCell = p.OK(pairCell)
+		}
+
+		discoverable := "No"
+		if a.Discoverable {
+			discoverable = "Yes"
+		}
+		discCell := tui.PadRight(discoverable, discW)
+		if a.Discoverable {
+			discCell = p.OK(discCell)
+		}
+
+		body = append(body, cursor+nameCell+aliasCell+powerCell+pairCell+discCell)
+	}
+
+	body = append(body, "", p.Dim("o power  p pairable  d discoverable  esc close"))
+	return body
 }
 
 func overlayCentered(baseLines []string, modal string, width, height int) []string {
