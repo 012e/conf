@@ -173,6 +173,7 @@ var knownDomains = []string{
 	domain.DomainPower,
 	domain.DomainBattery,
 	domain.DomainBluetooth,
+	domain.DomainWifi,
 	domain.DomainNotify,
 	domain.DomainDefaultApps,
 	domain.DomainDefaultDirs,
@@ -338,6 +339,7 @@ func Template() string {
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl
+# wifi = "iwd"                # iwd
 # notify = "dunstctl"
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs

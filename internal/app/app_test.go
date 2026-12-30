@@ -422,8 +422,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 12 {
-			t.Fatalf("expected 12 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 13 {
+			t.Fatalf("expected 13 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false

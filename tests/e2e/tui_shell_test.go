@@ -38,8 +38,8 @@ func TestTUICLIRejections(t *testing.T) {
 	if badTab.Code != 2 {
 		t.Errorf("tui --tab nonexistent exit code = %d, want 2\nstdout: %s\nstderr: %s", badTab.Code, badTab.Stdout, badTab.Stderr)
 	}
-	if !strings.Contains(badTab.Stderr, "display") || !strings.Contains(badTab.Stderr, "bluetooth") {
-		t.Errorf("tui --tab nonexistent stderr = %q, want substrings %q and %q", badTab.Stderr, "display", "bluetooth")
+	if !strings.Contains(badTab.Stderr, "display") || !strings.Contains(badTab.Stderr, "bluetooth") || !strings.Contains(badTab.Stderr, "wifi") {
+		t.Errorf("tui --tab nonexistent stderr = %q, want substrings %q, %q, and %q", badTab.Stderr, "display", "bluetooth", "wifi")
 	}
 }
 
@@ -53,7 +53,7 @@ func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
 	)
 
 	s := startTUI(t, []string{"tui"}, withTUIEnv(env...))
-	s.WaitForAll(defaultTUITimeout, "Display", "Bluetooth", "j/k move", "Brightness")
+	s.WaitForAll(defaultTUITimeout, "Display", "Bluetooth", "Wi-Fi", "j/k move", "Brightness")
 
 	// j/k tab switching.
 	s.SendText("j")
@@ -61,7 +61,9 @@ func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
 	s.SendText("k")
 	s.WaitFor("Brightness", defaultTUITimeout)
 
-	// 1/2 numeric tab jumping.
+	// 1/2/3 numeric tab jumping.
+	s.SendText("3")
+	s.WaitForAbsent("Brightness", defaultTUITimeout)
 	s.SendText("2")
 	s.WaitForAbsent("Brightness", defaultTUITimeout)
 	s.SendText("1")

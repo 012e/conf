@@ -116,8 +116,8 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # Bluetooth backend may additionally use pure-Go godbus/dbus for native BlueZ D-Bus access.
-  - package: '^conf/internal/backends/bluetooth$'
+  # Bluetooth and Wi-Fi backends may additionally use pure-Go godbus/dbus for native D-Bus access.
+  - package: '^conf/internal/backends/(bluetooth|wifi)$'
     shouldOnlyDependsOn:
       internal:
         - '^conf/internal/domain$'
@@ -126,7 +126,7 @@ dependenciesRules:
       external:
         - '^github\.com/godbus/dbus/v5(/.+)?$'
 
-  - package: '^conf/internal/backends/bluetooth$'
+  - package: '^conf/internal/backends/(bluetooth|wifi)$'
     shouldNotDependsOn:
       standard:
         - '^os/exec$'
@@ -254,6 +254,29 @@ dependenciesRules:
         - '^github\.com/charmbracelet/lipgloss(/.+)?$'
 
   - package: '^conf/internal/tui/tabs/display$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Wi-Fi TUI tab may additionally use pure-Go skip2/go-qrcode for QR sharing.
+  - package: '^conf/internal/tui/tabs/wifi$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/cli$'
+        - '^conf/internal/config$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
+        - '^conf/internal/tui$'
+        - '^conf/internal/tui/layoutcanvas$'
+      external:
+        - '^github\.com/charmbracelet/bubbletea$'
+        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^github\.com/charmbracelet/x/ansi(/.+)?$'
+        - '^github\.com/muesli/termenv(/.+)?$'
+        - '^github\.com/skip2/go-qrcode$'
+
+  - package: '^conf/internal/tui/tabs/wifi$'
     shouldNotDependsOn:
       standard:
         - '^os/exec$'

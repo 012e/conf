@@ -24,6 +24,7 @@ import (
 	"conf/internal/backends/notify"
 	"conf/internal/backends/power"
 	"conf/internal/backends/session"
+	"conf/internal/backends/wifi"
 	"conf/internal/cli"
 	cliaudio "conf/internal/cli/audio"
 	clibluetooth "conf/internal/cli/bluetooth"
@@ -153,6 +154,9 @@ func (a *App) registerBackends() {
 	btReg.Register(bluetooth.BluezFactory())
 	btReg.Register(bluetooth.BluetoothctlFactory(a.Runner))
 
+	wifiReg := registry.New[domain.Wifi](domain.DomainWifi)
+	wifiReg.Register(wifi.IwdFactory())
+
 	notifyReg := registry.New[domain.Notify](domain.DomainNotify)
 	notifyReg.Register(notify.DunstctlFactory(a.Runner))
 
@@ -180,6 +184,7 @@ func (a *App) registerBackends() {
 	a.Power = powerReg
 	a.Battery = batteryReg
 	a.Bluetooth = btReg
+	a.Wifi = wifiReg
 	a.Notify = notifyReg
 	a.DefaultApps = defaultAppsReg
 	a.DefaultDirs = defaultDirsReg

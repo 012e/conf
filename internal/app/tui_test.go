@@ -35,11 +35,14 @@ func TestTUICmdRejectsUnknownTab(t *testing.T) {
 	if !strings.Contains(errBuf.String(), "bluetooth") {
 		t.Errorf("expected stderr to list available tab \"bluetooth\", got %q", errBuf.String())
 	}
+	if !strings.Contains(errBuf.String(), "wifi") {
+		t.Errorf("expected stderr to list available tab \"wifi\", got %q", errBuf.String())
+	}
 }
 
 func TestTUICmdRequiresInteractiveTerminal(t *testing.T) {
 	t.Parallel()
-	for _, tabID := range []string{"display", "bluetooth"} {
+	for _, tabID := range []string{"display", "bluetooth", "wifi"} {
 		var out, errBuf bytes.Buffer
 		a := New(config.Default(), "", nil, &out, &errBuf)
 		code := a.Execute([]string{"tui", "--tab", tabID})
@@ -65,5 +68,8 @@ func TestTUICmdTabCompletion(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "bluetooth") {
 		t.Errorf("expected tab completion output to include \"bluetooth\", got %q", out.String())
+	}
+	if !strings.Contains(out.String(), "wifi") {
+		t.Errorf("expected tab completion output to include \"wifi\", got %q", out.String())
 	}
 }

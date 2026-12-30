@@ -10,12 +10,14 @@ import (
 	"conf/internal/tui"
 	bluetoothtab "conf/internal/tui/tabs/bluetooth"
 	displaytab "conf/internal/tui/tabs/display"
+	wifitab "conf/internal/tui/tabs/wifi"
 )
 
 func (a *App) buildTUITabs(p term.Palette) []tui.Tab {
 	return []tui.Tab{
 		displaytab.New(a.Env, p),
 		bluetoothtab.New(a.Env, p),
+		wifitab.New(a.Env, p),
 	}
 }
 
