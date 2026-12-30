@@ -26,7 +26,9 @@ func (m mockRunner) Run(name string, args ...string) (string, error) {
 }
 
 func TestUpowerProbe(t *testing.T) {
+	t.Parallel()
 	t.Run("missing binary", func(t *testing.T) {
+		t.Parallel()
 		f := battery.UpowerFactory(mockRunner{bins: map[string]string{}})
 		res := f.Probe()
 		if res.OK || !strings.Contains(res.Reason, "not found in PATH") {
@@ -35,6 +37,7 @@ func TestUpowerProbe(t *testing.T) {
 	})
 
 	t.Run("upower error", func(t *testing.T) {
+		t.Parallel()
 		f := battery.UpowerFactory(mockRunner{
 			bins: map[string]string{"upower": "/usr/bin/upower"},
 			run: func(string, ...string) (string, error) {
@@ -48,6 +51,7 @@ func TestUpowerProbe(t *testing.T) {
 	})
 
 	t.Run("no system battery", func(t *testing.T) {
+		t.Parallel()
 		f := battery.UpowerFactory(mockRunner{
 			bins: map[string]string{"upower": "/usr/bin/upower"},
 			run: func(string, ...string) (string, error) {
@@ -61,6 +65,7 @@ func TestUpowerProbe(t *testing.T) {
 	})
 
 	t.Run("ok", func(t *testing.T) {
+		t.Parallel()
 		f := battery.UpowerFactory(mockRunner{
 			bins: map[string]string{"upower": "/usr/bin/upower"},
 			run: func(string, ...string) (string, error) {
@@ -75,6 +80,7 @@ func TestUpowerProbe(t *testing.T) {
 }
 
 func TestUpowerStatusWithDisplayDevice(t *testing.T) {
+	t.Parallel()
 	r := mockRunner{
 		bins: map[string]string{"upower": "/usr/bin/upower"},
 		run: func(_ string, args ...string) (string, error) {
@@ -166,6 +172,7 @@ func TestUpowerStatusWithDisplayDevice(t *testing.T) {
 }
 
 func TestUpowerMultiBatteryWithoutDisplayDevice(t *testing.T) {
+	t.Parallel()
 	r := mockRunner{
 		bins: map[string]string{"upower": "/usr/bin/upower"},
 		run: func(_ string, args ...string) (string, error) {

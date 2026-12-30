@@ -50,6 +50,7 @@ DP-2 disconnected (normal left inverted right x axis y axis)
 `
 
 func TestScreensFromVerbose(t *testing.T) {
+	t.Parallel()
 	screens, err := screensFromVerbose(layoutVerboseFixture, false, func(string) bool { return false })
 	if err != nil {
 		t.Fatalf("screensFromVerbose error: %v", err)
@@ -75,6 +76,7 @@ func TestScreensFromVerbose(t *testing.T) {
 }
 
 func TestBuildLayoutTargetNormalizesAndValidates(t *testing.T) {
+	t.Parallel()
 	cur, _, err := parseXrandrVerboseOrdered(layoutVerboseFixture, false, func(string) bool { return false })
 	if err != nil {
 		t.Fatalf("parse error: %v", err)

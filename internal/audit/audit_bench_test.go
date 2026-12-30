@@ -15,7 +15,7 @@ func seedBenchStore(b *testing.B, store *audit.Store, count int) {
 	backends := []string{"wpctl", "sysfs", "xrandr", "setxkbmap", "user-dirs"}
 	base := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 
-	for i := 0; i < count; i++ {
+	for i := range count {
 		idx := i % len(domains)
 		status := "ok"
 		exitCode := 0

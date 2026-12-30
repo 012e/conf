@@ -34,7 +34,7 @@ func loadFavorites(path string) map[string]struct{} {
 	if err != nil {
 		return favs
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		addr := strings.ToUpper(strings.TrimSpace(line))
 		if addr == "" || strings.HasPrefix(addr, "#") {
 			continue

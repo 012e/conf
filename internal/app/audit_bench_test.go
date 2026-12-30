@@ -65,7 +65,7 @@ func BenchmarkExecuteAuditEnabled(b *testing.B) {
 func BenchmarkExecuteAuditEnabledRotating1000(b *testing.B) {
 	auditPath := filepath.Join(b.TempDir(), "audit.jsonl")
 	store := audit.NewStore(auditPath, 1000)
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		if err := store.Append(audit.Entry{
 			Command:  fmt.Sprintf("audio volume set %d", i),
 			Domain:   "audio",

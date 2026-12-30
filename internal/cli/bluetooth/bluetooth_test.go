@@ -51,6 +51,7 @@ func newBTEnv(fb *fakeBT, jsonOut bool) (*cli.Env, *bytes.Buffer) {
 }
 
 func TestBluetoothGetRejectsArgs(t *testing.T) {
+	t.Parallel()
 	env, _ := newBTEnv(&fakeBT{powered: true}, false)
 	cmd := bluetooth.New(env)
 	cmd.SilenceUsage = true
@@ -62,6 +63,7 @@ func TestBluetoothGetRejectsArgs(t *testing.T) {
 }
 
 func TestBluetoothSwitchCommands(t *testing.T) {
+	t.Parallel()
 	fb := &fakeBT{powered: false}
 	for _, tc := range []struct {
 		arg      string

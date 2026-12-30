@@ -207,7 +207,7 @@ func parseSkipOptions(raw string) []string {
 		return nil
 	}
 	var out []string
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		if trimmed := strings.TrimSpace(part); trimmed != "" {
 			out = append(out, trimmed)
 		}
@@ -247,7 +247,7 @@ func newProfileRemoveCmd(env *cli.Env, detect func() (domain.Display, error)) *c
 		Use:     "remove <profile>",
 		Aliases: []string{"rm"},
 		Short:   "Remove a saved monitor profile",
-		Args:  cobra.ExactArgs(1),
+		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			b, err := detect()
 			if err != nil {

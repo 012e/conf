@@ -3,6 +3,7 @@ package layoutcanvas
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"conf/internal/domain"
@@ -110,7 +111,7 @@ func EnabledBounds(screens []domain.DisplayScreen) (minX, minY, maxX, maxY int, 
 // DetectOverlaps returns a set of screen indices that overlap with at least one other enabled screen.
 func DetectOverlaps(screens []domain.DisplayScreen) map[int]bool {
 	overlaps := make(map[int]bool)
-	for i := 0; i < len(screens); i++ {
+	for i := range screens {
 		if !screens[i].Enabled {
 			continue
 		}
@@ -287,8 +288,8 @@ func projectScreens(screens []domain.DisplayScreen, canvasW, canvasH int) canvas
 
 func (p canvasProjection) screenAt(col, row int) int {
 	// Check in reverse draw order so topmost box wins.
-	for i := len(p.boxes) - 1; i >= 0; i-- {
-		b := p.boxes[i]
+	for _, b := range slices.Backward(p.boxes) {
+
 		if col >= b.x && col < b.x+b.w && row >= b.y && row < b.y+b.h {
 			return b.idx
 		}
@@ -479,7 +480,7 @@ func RenderStatic(screens []domain.DisplayScreen, width int, p term.Palette) str
 	b.WriteString(strings.Repeat("─", canvasW))
 	b.WriteRune('┐')
 	b.WriteByte('\n')
-	for _, line := range strings.Split(canvas, "\n") {
+	for line := range strings.SplitSeq(canvas, "\n") {
 		b.WriteRune('│')
 		b.WriteString(line)
 		b.WriteRune('│')

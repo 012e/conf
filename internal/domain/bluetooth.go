@@ -120,7 +120,7 @@ func IsBluetoothMACAlias(s string) bool {
 	if sep != ':' && sep != '-' {
 		return false
 	}
-	for i := 0; i < 17; i++ {
+	for i := range 17 {
 		c := s[i]
 		if (i+1)%3 == 0 {
 			if c != sep {

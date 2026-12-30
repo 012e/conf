@@ -316,8 +316,6 @@ func cloneAdapters(src []domain.BluetoothAdapter) []domain.BluetoothAdapter {
 	return out
 }
 
-func intPtr(v int) *int { return &v }
-
 func defaultAdapters() []domain.BluetoothAdapter {
 	return []domain.BluetoothAdapter{
 		{
@@ -336,7 +334,7 @@ func defaultAdapters() []domain.BluetoothAdapter {
 					Paired:            true,
 					Trusted:           true,
 					Connected:         false,
-					BatteryPercentage: intPtr(85),
+					BatteryPercentage: new(85),
 				},
 				{
 					Address:   "AA:AA:AA:AA:AA:AA",
@@ -479,7 +477,9 @@ func typeString(tab *Tab, s string) {
 }
 
 func TestIdentityAndStates(t *testing.T) {
+	t.Parallel()
 	t.Run("unavailable", func(t *testing.T) {
+		t.Parallel()
 		tab := newTestTab(t, nil, "", "")
 		if tab.ID() != "bluetooth" || tab.Title() != "Bluetooth" {
 			t.Fatalf("unexpected id=%q title=%q", tab.ID(), tab.Title())
@@ -490,6 +490,7 @@ func TestIdentityAndStates(t *testing.T) {
 	})
 
 	t.Run("load error", func(t *testing.T) {
+		t.Parallel()
 		mgr := newFakeManager(nil)
 		mgr.listErr = errors.New("dbus unavailable")
 		tab := newTestTab(t, mgr, "", "")
@@ -499,6 +500,7 @@ func TestIdentityAndStates(t *testing.T) {
 	})
 
 	t.Run("degraded basic backend", func(t *testing.T) {
+		t.Parallel()
 		basic := &fakeBasicBluetooth{
 			status: domain.BluetoothStatus{Backend: "rfkill", Name: "hci0", Powered: false},
 		}
@@ -516,7 +518,9 @@ func TestIdentityAndStates(t *testing.T) {
 }
 
 func TestRFKillBanners(t *testing.T) {
+	t.Parallel()
 	t.Run("soft blocked", func(t *testing.T) {
+		t.Parallel()
 		dir := writeRFKill(t, "0")
 		tab := newTestTab(t, newFakeManager(defaultAdapters()), dir, "")
 		view := tab.View(100, 30)
@@ -526,6 +530,7 @@ func TestRFKillBanners(t *testing.T) {
 	})
 
 	t.Run("hard blocked", func(t *testing.T) {
+		t.Parallel()
 		dir := writeRFKill(t, "2")
 		tab := newTestTab(t, newFakeManager(defaultAdapters()), dir, "")
 		view := tab.View(100, 30)
@@ -535,6 +540,7 @@ func TestRFKillBanners(t *testing.T) {
 	})
 
 	t.Run("unblocked", func(t *testing.T) {
+		t.Parallel()
 		dir := writeRFKill(t, "1")
 		tab := newTestTab(t, newFakeManager(defaultAdapters()), dir, "")
 		view := tab.View(100, 30)
@@ -545,6 +551,7 @@ func TestRFKillBanners(t *testing.T) {
 }
 
 func TestEmptyAdapterAndHotplug(t *testing.T) {
+	t.Parallel()
 	mgr := newFakeManager(nil)
 	tab := newTestTab(t, mgr, "", "")
 	view := tab.View(100, 24)
@@ -564,6 +571,7 @@ func TestEmptyAdapterAndHotplug(t *testing.T) {
 }
 
 func TestSectionCyclingAndScanToggle(t *testing.T) {
+	t.Parallel()
 	mgr := newFakeManager(defaultAdapters())
 	tab := newTestTab(t, mgr, "", "")
 
@@ -605,6 +613,7 @@ func TestSectionCyclingAndScanToggle(t *testing.T) {
 }
 
 func TestPairedDeviceActions(t *testing.T) {
+	t.Parallel()
 	mgr := newFakeManager(defaultAdapters())
 	favPath := filepath.Join(t.TempDir(), "favs.txt")
 	tab := newTestTab(t, mgr, "", favPath)
@@ -695,6 +704,7 @@ func TestPairedDeviceActions(t *testing.T) {
 }
 
 func TestDiscoveredSortingAndPairWorkflow(t *testing.T) {
+	t.Parallel()
 	adapters := defaultAdapters()
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)
@@ -772,6 +782,7 @@ func TestDiscoveredSortingAndPairWorkflow(t *testing.T) {
 }
 
 func TestAdapterControlsAndMultiAdapter(t *testing.T) {
+	t.Parallel()
 	adapters := defaultAdapters()
 	adapters = append(adapters, domain.BluetoothAdapter{
 		Name:         "hci1",
@@ -807,10 +818,12 @@ func TestAdapterControlsAndMultiAdapter(t *testing.T) {
 }
 
 func TestAuthModals(t *testing.T) {
-	mgr := newFakeManager(defaultAdapters())
-	tab := newTestTab(t, mgr, "", "")
+	t.Parallel()
 
 	t.Run("confirm passkey", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "", "")
 		reply := make(chan domain.BluetoothAuthResponse, 1)
 		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
 			Kind:    domain.BluetoothAuthConfirmPasskey,
@@ -832,6 +845,9 @@ func TestAuthModals(t *testing.T) {
 	})
 
 	t.Run("enter pin validation and submit", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "", "")
 		reply := make(chan domain.BluetoothAuthResponse, 1)
 		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
 			Kind:   domain.BluetoothAuthEnterPinCode,
@@ -859,6 +875,9 @@ func TestAuthModals(t *testing.T) {
 	})
 
 	t.Run("enter passkey validation and submit", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "", "")
 		reply := make(chan domain.BluetoothAuthResponse, 1)
 		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
 			Kind:   domain.BluetoothAuthEnterPasskey,
@@ -882,6 +901,9 @@ func TestAuthModals(t *testing.T) {
 	})
 
 	t.Run("display pin dismiss", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "", "")
 		reply := make(chan domain.BluetoothAuthResponse, 1)
 		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
 			Kind:    domain.BluetoothAuthDisplayPinCode,
@@ -900,6 +922,9 @@ func TestAuthModals(t *testing.T) {
 	})
 
 	t.Run("display passkey cancel", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "", "")
 		reply := make(chan domain.BluetoothAuthResponse, 1)
 		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
 			Kind:    domain.BluetoothAuthDisplayPasskey,
@@ -921,6 +946,7 @@ func TestAuthModals(t *testing.T) {
 }
 
 func TestCloseCleanupAndIdempotence(t *testing.T) {
+	t.Parallel()
 	adapters := defaultAdapters()
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)
@@ -944,6 +970,7 @@ func TestCloseCleanupAndIdempotence(t *testing.T) {
 }
 
 func TestMouseAndViewDimensions(t *testing.T) {
+	t.Parallel()
 	adapters := defaultAdapters()
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)

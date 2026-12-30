@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseBrightness(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in        string
 		want      int
@@ -66,6 +67,7 @@ func TestParseBrightness(t *testing.T) {
 }
 
 func TestParseBrightnessStep(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in        string
 		want      int

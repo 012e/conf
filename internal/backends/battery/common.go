@@ -38,14 +38,6 @@ func round2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
-func intPtr(v int) *int {
-	return &v
-}
-
-func floatPtr(v float64) *float64 {
-	return &v
-}
-
 func inferPowerSource(state domain.BatteryState) domain.PowerSource {
 	switch state {
 	case domain.BatteryCharging, domain.BatteryFull, domain.BatteryNotCharging:

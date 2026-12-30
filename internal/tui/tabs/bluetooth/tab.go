@@ -326,7 +326,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 			state = "on"
 		}
 		return t, tea.Batch(
-			emitMutated(domain.DomainBluetooth, "power"),
+			emitMutated("power"),
 			emitStatus("bluetooth power "+state, false),
 			t.Refresh(),
 		)
@@ -814,7 +814,7 @@ func (t *Tab) handleActionDone(msg actionDoneMsg) (tui.Tab, tea.Cmd) {
 		return t, emitStatus(msg.err.Error(), true)
 	}
 	cmds := []tea.Cmd{
-		emitMutated(domain.DomainBluetooth, msg.action),
+		emitMutated(msg.action),
 		emitStatus(msg.status, false),
 		t.Refresh(),
 	}
@@ -833,7 +833,7 @@ func (t *Tab) handlePairDone(msg pairDoneMsg) (tui.Tab, tea.Cmd) {
 		if msg.paired {
 			t.section = sectionPaired
 			return t, tea.Batch(
-				emitMutated(domain.DomainBluetooth, "pair"),
+				emitMutated("pair"),
 				emitStatus(msg.err.Error(), true),
 				t.Refresh(),
 			)
@@ -842,7 +842,7 @@ func (t *Tab) handlePairDone(msg pairDoneMsg) (tui.Tab, tea.Cmd) {
 	}
 	t.section = sectionPaired
 	return t, tea.Batch(
-		emitMutated(domain.DomainBluetooth, "pair"),
+		emitMutated("pair"),
 		emitStatus(fmt.Sprintf("paired %s", msg.alias), false),
 		t.Refresh(),
 	)
@@ -909,11 +909,12 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 				}
 			}
 		}
-		if found >= 0 {
+		switch {
+		case found >= 0:
 			t.selectedAdapter = found
-		} else if t.selectedAdapter >= len(t.adapters) {
+		case t.selectedAdapter >= len(t.adapters):
 			t.selectedAdapter = len(t.adapters) - 1
-		} else if t.selectedAdapter < 0 {
+		case t.selectedAdapter < 0:
 			t.selectedAdapter = 0
 		}
 	}
@@ -1364,9 +1365,9 @@ func overrideFor(env *cli.Env, domainName string) string {
 	return env.OverrideFor(domainName, "")
 }
 
-func emitMutated(domainName, action string) tea.Cmd {
+func emitMutated(action string) tea.Cmd {
 	return func() tea.Msg {
-		return tui.MutatedMsg{Domain: domainName, Action: action}
+		return tui.MutatedMsg{Domain: domain.DomainBluetooth, Action: action}
 	}
 }
 

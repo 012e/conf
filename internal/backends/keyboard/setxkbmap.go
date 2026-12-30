@@ -67,7 +67,7 @@ var (
 // ParseSetxkbmap parses `setxkbmap -query` output.
 func ParseSetxkbmap(out string) XKBState {
 	var st XKBState
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		k, v, ok := strings.Cut(line, ":")
 		if !ok {
 			continue

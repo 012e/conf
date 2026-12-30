@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	gsettingsBackendName = "gsettings"
+	gsettingsBackendName  = "gsettings"
 	gnomeBackgroundSchema = "org.gnome.desktop.background"
 )
 
@@ -44,7 +44,7 @@ func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string) registr
 			if err != nil {
 				return registry.Fail("gsettings unavailable: " + err.Error())
 			}
-			for _, line := range strings.Split(out, "\n") {
+			for line := range strings.SplitSeq(out, "\n") {
 				if strings.TrimSpace(line) == gnomeBackgroundSchema {
 					return registry.OK("GNOME background schema available")
 				}

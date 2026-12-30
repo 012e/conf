@@ -27,6 +27,7 @@ func writeSysfsPowerSupply(t *testing.T, baseDir, name string, files map[string]
 }
 
 func TestBatterySysfsLifecycleAndErrors(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	sysfsBase := t.TempDir()
 	writeSysfsPowerSupply(t, sysfsBase, "AC", map[string]string{
@@ -126,6 +127,7 @@ func TestBatterySysfsLifecycleAndErrors(t *testing.T) {
 }
 
 func TestBatteryUpowerLifecycleAndFallback(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	emptySysfs := t.TempDir()
 	binDir := t.TempDir()

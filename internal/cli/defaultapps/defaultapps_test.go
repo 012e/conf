@@ -37,12 +37,10 @@ type basicBackend struct {
 	extMimes    map[string]string
 	knownMimes  map[string][]string
 	setCalls    []setCall
-	lastDesktop string
 	setErr      error
 }
 
 func (b *basicBackend) GetDefault(mimeType, desktop string) (domain.MimeDefault, error) {
-	b.lastDesktop = desktop
 	if desktop != "" {
 		if md, ok := b.defaults[desktop+":"+mimeType]; ok {
 			return md, nil
@@ -84,9 +82,10 @@ func (b *basicBackend) KnownMimes(prefix string) ([]string, error) {
 // managerBackend implements both domain.DefaultApps and domain.DefaultAppsManager (like mimeapps).
 type managerBackend struct {
 	*basicBackend
-	configured []domain.MimeDefault
-	unsetCalls []unsetCall
-	unsetMap   map[string]bool
+	configured  []domain.MimeDefault
+	unsetCalls  []unsetCall
+	unsetMap    map[string]bool
+	lastDesktop string
 }
 
 func (m *managerBackend) ListConfigured(desktop string) ([]domain.MimeDefault, error) {
@@ -204,6 +203,7 @@ func newTestRoot(t *testing.T, b domain.DefaultApps, name string, cfg *config.Co
 }
 
 func TestListRolesStatesAndJSON(t *testing.T) {
+	t.Parallel()
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
@@ -274,6 +274,7 @@ func TestListRolesStatesAndJSON(t *testing.T) {
 }
 
 func TestListAllFlagRemoved(t *testing.T) {
+	t.Parallel()
 	b := &basicBackend{}
 	root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 	root.SetArgs([]string{"default-apps", "role", "list", "--all"})
@@ -283,6 +284,7 @@ func TestListAllFlagRemoved(t *testing.T) {
 }
 
 func TestMimeListWithAndWithoutManager(t *testing.T) {
+	t.Parallel()
 	basic := &basicBackend{}
 	root, _, _ := newTestRoot(t, basic, "xdg-mime", nil)
 	root.SetArgs([]string{"default-apps", "mime", "list"})
@@ -329,6 +331,7 @@ func TestMimeListWithAndWithoutManager(t *testing.T) {
 }
 
 func TestGetTargetsNotesAndJSON(t *testing.T) {
+	t.Parallel()
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
@@ -383,6 +386,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Role + shadowing note
 	t.Run("role with shadow note", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, stderr := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "role", "get", "pdf"})
 		if err := root.Execute(); err != nil {
@@ -401,6 +405,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Layer 1 rejects MIME/ext/scheme/wildcard and points to `conf default-apps mime`.
 	for _, target := range []string{"application/pdf", ".pdf", "mailto:", "https://", "image/*"} {
 		t.Run("layer1_rejects_"+target, func(t *testing.T) {
+			t.Parallel()
 			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 			root.SetArgs([]string{"default-apps", "role", "get", target})
 			err := root.Execute()
@@ -417,6 +422,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Layer 2 rejects built-in roles and points to `conf default-apps`.
 	for _, role := range []string{"pdf", "BROWSER"} {
 		t.Run("layer2_rejects_role_"+role, func(t *testing.T) {
+			t.Parallel()
 			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 			root.SetArgs([]string{"default-apps", "mime", "get", role})
 			err := root.Execute()
@@ -432,6 +438,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Extension (Layer 2)
 	t.Run("extension target", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"--json", "default-apps", "mime", "get", ".pdf"})
 		if err := root.Execute(); err != nil {
@@ -453,6 +460,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Scheme targets (mailto: with missing app note, https://)
 	t.Run("scheme mailto missing app", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, stderr := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "mime", "get", "mailto:"})
 		if err := root.Execute(); err != nil {
@@ -467,6 +475,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	})
 
 	t.Run("scheme https://", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "mime", "get", "https://"})
 		if err := root.Execute(); err != nil {
@@ -479,6 +488,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Wildcard target
 	t.Run("wildcard image/*", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"--json", "default-apps", "mime", "get", "image/*"})
 		if err := root.Execute(); err != nil {
@@ -499,6 +509,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Exact MIME target
 	t.Run("exact mime", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "mime", "get", "APPLICATION/PDF"})
 		if err := root.Execute(); err != nil {
@@ -511,6 +522,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Mixed multi-MIME role
 	t.Run("mixed role", func(t *testing.T) {
+		t.Parallel()
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "role", "get", "browser"})
 		if err := root.Execute(); err != nil {
@@ -525,6 +537,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Unknown role suggestions (Layer 1)
 	t.Run("unknown role suggestions", func(t *testing.T) {
+		t.Parallel()
 		root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "role", "get", "browsr"})
 		err := root.Execute()
@@ -540,6 +553,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 
 	// Unknown MIME target explains accepted formats (Layer 2)
 	t.Run("invalid mime format message", func(t *testing.T) {
+		t.Parallel()
 		root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "mime", "get", "notamimetype"})
 		err := root.Execute()
@@ -556,6 +570,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 	// Invalid targets (Layer 2)
 	for _, bad := range []string{"://", "123:", ".", ".bad/ext", "/*", "video/*", "/pdf", "text/", "a/b/c"} {
 		t.Run("invalid_"+bad, func(t *testing.T) {
+			t.Parallel()
 			root, _, _ := newTestRoot(t, b, "mimeapps", nil)
 			root.SetArgs([]string{"default-apps", "mime", "get", bad})
 			if err := root.Execute(); err == nil {
@@ -566,6 +581,7 @@ func TestGetTargetsNotesAndJSON(t *testing.T) {
 }
 
 func TestSetAppResolutionAndFlags(t *testing.T) {
+	t.Parallel()
 	cfg, err := config.ParseString(`
 [aliases.default_apps]
 myzen = "app.zen_browser.zen.desktop"
@@ -592,6 +608,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			b := &basicBackend{installed: sampleInstalled()}
 			root, stdout, _ := newTestRoot(t, b, "mimeapps", cfg)
 			root.SetArgs([]string{"default-apps", "role", "set", "pdf", tc.query})
@@ -609,6 +626,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// Ambiguous match error lists candidates
 	t.Run("ambiguous match", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "role", "set", "pdf", "reader"})
@@ -625,6 +643,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// Typo suggestions
 	t.Run("typo suggestions", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "role", "set", "browser", "firfox"})
@@ -639,6 +658,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// --force requires .desktop suffix
 	t.Run("force without .desktop errors", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "role", "set", "--force", "pdf", "customapp"})
@@ -649,6 +669,7 @@ myzen = "app.zen_browser.zen.desktop"
 	})
 
 	t.Run("force with .desktop succeeds", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "role", "set", "--force", "pdf", "custom.app.desktop"})
@@ -662,6 +683,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// Fallbacks + deduplication + MimeTypes mismatch note + shadow warning
 	t.Run("fallbacks dedup mime note and shadow warning", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{
 			installed: sampleInstalled(),
 			defaults: map[string]domain.MimeDefault{
@@ -694,6 +716,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// --dry-run (text & JSON) does not call SetDefault
 	t.Run("dry run JSON and text", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "role", "set", "--dry-run", "browser", "firefox", "chromium"})
@@ -731,6 +754,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// Layer 1 set rejects MIME target; Layer 2 set rejects role
 	t.Run("layer1 set rejects mime", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "role", "set", "application/pdf", "zathura"})
@@ -741,6 +765,7 @@ myzen = "app.zen_browser.zen.desktop"
 	})
 
 	t.Run("layer2 set rejects role", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, _, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"default-apps", "mime", "set", "pdf", "zathura"})
@@ -752,6 +777,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// Layer 2 mime set works
 	t.Run("layer2 mime set", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{
 			installed: sampleInstalled(),
 			extMimes:  map[string]string{".pdf": "application/pdf"},
@@ -768,6 +794,7 @@ myzen = "app.zen_browser.zen.desktop"
 
 	// Non-dry-run --json
 	t.Run("set JSON", func(t *testing.T) {
+		t.Parallel()
 		b := &basicBackend{installed: sampleInstalled()}
 		root, stdout, _ := newTestRoot(t, b, "mimeapps", cfg)
 		root.SetArgs([]string{"--json", "default-apps", "role", "set", "--desktop", "KDE", "pdf", "zathura", "evince"})
@@ -792,8 +819,10 @@ myzen = "app.zen_browser.zen.desktop"
 }
 
 func TestUnsetCommand(t *testing.T) {
+	t.Parallel()
 	// Error when backend is not DefaultAppsManager
 	t.Run("non-manager backend errors", func(t *testing.T) {
+		t.Parallel()
 		basic := &basicBackend{}
 		root, _, _ := newTestRoot(t, basic, "xdg-mime", nil)
 		root.SetArgs([]string{"default-apps", "role", "unset", "pdf"})
@@ -805,6 +834,7 @@ func TestUnsetCommand(t *testing.T) {
 
 	// Removes entries
 	t.Run("removes entries", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{
 			basicBackend: &basicBackend{},
 			unsetMap: map[string]bool{
@@ -829,6 +859,7 @@ func TestUnsetCommand(t *testing.T) {
 
 	// Already unset
 	t.Run("already unset", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{
 			basicBackend: &basicBackend{},
 			unsetMap:     map[string]bool{},
@@ -845,6 +876,7 @@ func TestUnsetCommand(t *testing.T) {
 
 	// --dry-run does not call UnsetDefault
 	t.Run("dry run", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{
 			basicBackend: &basicBackend{},
 			configured: []domain.MimeDefault{
@@ -866,6 +898,7 @@ func TestUnsetCommand(t *testing.T) {
 
 	// Layer 1 unset rejects MIME target; Layer 2 unset rejects role
 	t.Run("layer1 unset rejects mime", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{basicBackend: &basicBackend{}}
 		root, _, _ := newTestRoot(t, mgr, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "role", "unset", "application/pdf"})
@@ -876,6 +909,7 @@ func TestUnsetCommand(t *testing.T) {
 	})
 
 	t.Run("layer2 unset rejects role", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{basicBackend: &basicBackend{}}
 		root, _, _ := newTestRoot(t, mgr, "mimeapps", nil)
 		root.SetArgs([]string{"default-apps", "mime", "unset", "pdf"})
@@ -887,6 +921,7 @@ func TestUnsetCommand(t *testing.T) {
 
 	// Layer 2 mime unset removes entry
 	t.Run("layer2 mime unset", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{
 			basicBackend: &basicBackend{},
 			unsetMap:     map[string]bool{"application/pdf": true},
@@ -903,6 +938,7 @@ func TestUnsetCommand(t *testing.T) {
 
 	// --json output
 	t.Run("json output", func(t *testing.T) {
+		t.Parallel()
 		mgr := &managerBackend{
 			basicBackend: &basicBackend{},
 			unsetMap:     map[string]bool{"application/pdf": true},
@@ -928,6 +964,7 @@ func TestUnsetCommand(t *testing.T) {
 }
 
 func TestHelpAvoidsJargon(t *testing.T) {
+	t.Parallel()
 	jargon := []string{"sink", "source", "dpms", "xset", "xkb", "xinput", "autorandr", "daemon"}
 	helpCmds := [][]string{
 		{"default-apps", "--help"},

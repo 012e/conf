@@ -41,9 +41,6 @@ func (f fakeBattery) Status() (domain.BatteryStatus, error) {
 	return f.status, nil
 }
 
-func intPtr(v int) *int         { return &v }
-func floatPtr(v float64) *float64 { return &v }
-
 func newPowerEnv(fp fakePower, jsonOut bool) (*cli.Env, *bytes.Buffer, *bytes.Buffer) {
 	var stdout, stderr bytes.Buffer
 	reg := registry.New[domain.Power]("power")
@@ -79,6 +76,7 @@ func newBatteryEnv(fb fakeBattery, jsonOut bool) (*cli.Env, *bytes.Buffer, *byte
 }
 
 func TestPowerProfileGetRejectsArgs(t *testing.T) {
+	t.Parallel()
 	env, _, _ := newPowerEnv(fakePower{}, false)
 
 	cmd := power.New(env)
@@ -91,6 +89,7 @@ func TestPowerProfileGetRejectsArgs(t *testing.T) {
 }
 
 func TestPowerProfileListJSONEmptyIsArray(t *testing.T) {
+	t.Parallel()
 	env, stdout, _ := newPowerEnv(fakePower{
 		status: domain.PowerStatus{Backend: "fake", Profiles: nil},
 	}, true)
@@ -109,6 +108,7 @@ func TestPowerProfileListJSONEmptyIsArray(t *testing.T) {
 }
 
 func TestPowerProfileListJSONProfiles(t *testing.T) {
+	t.Parallel()
 	env, stdout, _ := newPowerEnv(fakePower{
 		status: domain.PowerStatus{Backend: "fake", Profile: "balanced", Profiles: []string{"power-saver", "balanced", "performance"}},
 	}, true)
@@ -130,12 +130,14 @@ func TestPowerProfileListJSONProfiles(t *testing.T) {
 }
 
 func TestPowerProfileListReturnsErrorOnEmptyWithWarnings(t *testing.T) {
+	t.Parallel()
 	for _, jsonOut := range []bool{false, true} {
 		name := "text"
 		if jsonOut {
 			name = "json"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			env, stdout, _ := newPowerEnv(fakePower{
 				status: domain.PowerStatus{
 					Backend:  "fake",
@@ -160,26 +162,27 @@ func TestPowerProfileListReturnsErrorOnEmptyWithWarnings(t *testing.T) {
 }
 
 func TestPowerBatteryGetTextAndJSON(t *testing.T) {
+	t.Parallel()
 	status := domain.BatteryStatus{
 		Backend:          "fake",
 		PowerSource:      domain.PowerSourceBattery,
 		Percent:          82,
 		State:            domain.BatteryDischarging,
-		TimeRemainingSec: intPtr(3*3600 + 14*60),
+		TimeRemainingSec: new(3*3600 + 14*60),
 		Batteries: []domain.BatteryInfo{
 			{
 				Name:             "BAT0",
 				Percent:          82,
 				State:            domain.BatteryDischarging,
-				TimeRemainingSec: intPtr(3*3600 + 14*60),
-				PowerWatts:       floatPtr(12.3),
-				HealthPercent:    intPtr(91),
+				TimeRemainingSec: new(3*3600 + 14*60),
+				PowerWatts:       new(12.3),
+				HealthPercent:    new(91),
 			},
 			{
 				Name:             "BAT1",
 				Percent:          64,
 				State:            domain.BatteryCharging,
-				TimeRemainingSec: intPtr(42 * 60),
+				TimeRemainingSec: new(42 * 60),
 			},
 		},
 	}
@@ -274,6 +277,7 @@ func TestPowerBatteryGetTextAndJSON(t *testing.T) {
 }
 
 func TestPowerBatteryListAndBackendFlags(t *testing.T) {
+	t.Parallel()
 	emptyEnv, stdout, _ := newBatteryEnv(fakeBattery{status: domain.BatteryStatus{Backend: "fake", Batteries: nil}}, true)
 	cmd := power.New(emptyEnv)
 	cmd.SetArgs([]string{"battery", "list"})
@@ -291,9 +295,9 @@ func TestPowerBatteryListAndBackendFlags(t *testing.T) {
 				Name:             "BAT0",
 				Percent:          75,
 				State:            domain.BatteryDischarging,
-				PowerWatts:       floatPtr(9.5),
-				TimeRemainingSec: intPtr(2 * 3600),
-				HealthPercent:    intPtr(88),
+				PowerWatts:       new(9.5),
+				TimeRemainingSec: new(2 * 3600),
+				HealthPercent:    new(88),
 			},
 			{
 				Name:    "BAT1",

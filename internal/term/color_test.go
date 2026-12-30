@@ -16,6 +16,7 @@ func mapEnv(m map[string]string) func(string) string {
 }
 
 func TestDetectProfileNonTTYIsAscii(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	env := mapEnv(map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"})
 	if got := term.DetectProfile(&buf, env, "auto"); got != termenv.Ascii {
@@ -24,7 +25,7 @@ func TestDetectProfileNonTTYIsAscii(t *testing.T) {
 }
 
 func TestDetectProfileAlwaysRespectsCapabilities(t *testing.T) {
-	var buf bytes.Buffer
+	t.Parallel()
 	cases := []struct {
 		name string
 		env  map[string]string
@@ -41,6 +42,8 @@ func TestDetectProfileAlwaysRespectsCapabilities(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
 			got := term.DetectProfile(&buf, mapEnv(tc.env), "always")
 			if got != tc.want {
 				t.Fatalf("got %v, want %v", got, tc.want)
@@ -50,6 +53,7 @@ func TestDetectProfileAlwaysRespectsCapabilities(t *testing.T) {
 }
 
 func TestDetectProfileNever(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	env := mapEnv(map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"})
 	if got := term.DetectProfile(&buf, env, "never"); got != termenv.Ascii {
@@ -58,6 +62,7 @@ func TestDetectProfileNever(t *testing.T) {
 }
 
 func TestValidateColorMode(t *testing.T) {
+	t.Parallel()
 	valid := []string{
 		"auto", "AUTO", " auto ",
 		"always", "Always", "on", "true", "1",
@@ -106,6 +111,7 @@ func TestDetectProfileDoesNotLeakProcessEnv(t *testing.T) {
 }
 
 func TestPalettePlainAndColored(t *testing.T) {
+	t.Parallel()
 	plain := term.Plain()
 	if got := plain.OK("active"); got != "active" {
 		t.Fatalf("plain palette should not add escapes, got %q", got)
@@ -129,6 +135,7 @@ func TestPalettePlainAndColored(t *testing.T) {
 }
 
 func TestPadPreservesAlignment(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	p := term.NewPaletteWithProfile(&buf, termenv.ANSI)
 	got := term.Pad("wpctl", 10, p.Accent)

@@ -20,8 +20,8 @@ func writeTestPNG(t *testing.T, name string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
+	for y := range 16 {
+		for x := range 16 {
 			img.Set(x, y, color.RGBA{R: 30, G: 30, B: 46, A: 255})
 		}
 	}
@@ -41,7 +41,7 @@ func writeTestPNG(t *testing.T, name string) string {
 
 func runGsettings(t *testing.T, env []envOption, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("gsettings", args...)
+	cmd := exec.CommandContext(t.Context(), "gsettings", args...)
 	fullEnv := os.Environ()
 	for _, opt := range env {
 		fullEnv = opt(fullEnv)
@@ -81,6 +81,8 @@ func createCursorTheme(t *testing.T, iconsDir, name, displayName, comment string
 }
 
 func TestPersonalizationBackgroundFehE2E(t *testing.T) {
+	t.Parallel()
+	lockResource(t, &xvfbRootMu)
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "feh")
 	requireTool(t, "xsetroot")
@@ -141,6 +143,8 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 }
 
 func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
+	t.Parallel()
+	lockResource(t, &xvfbRootMu)
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xwallpaper")
 	requireTool(t, "xsetroot")
@@ -209,6 +213,7 @@ func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 }
 
 func TestPersonalizationBackgroundGsettingsE2E(t *testing.T) {
+	t.Parallel()
 	requireTool(t, "gsettings")
 
 	wall := writeTestPNG(t, "my wall.png")
@@ -275,6 +280,7 @@ func TestPersonalizationBackgroundGsettingsE2E(t *testing.T) {
 }
 
 func TestPersonalizationCursorXcursorE2E(t *testing.T) {
+	t.Parallel() // sole xrdb/cursor mutator
 	requireEnv(t, "DISPLAY")
 	requireTool(t, "xrdb")
 	requireTool(t, "xsetroot")
@@ -317,7 +323,7 @@ func TestPersonalizationCursorXcursorE2E(t *testing.T) {
 		t.Fatalf("unexpected cursor state: %+v", st)
 	}
 	for path, wants := range map[string][]string{
-		xrPath:                                      {"Xcursor.theme: E2E-Cursor", "Xcursor.size: 32"},
+		xrPath: {"Xcursor.theme: E2E-Cursor", "Xcursor.size: 32"},
 		filepath.Join(home, ".icons", "default", "index.theme"): {"Inherits=E2E-Cursor"},
 		filepath.Join(xdg, "gtk-3.0", "settings.ini"):           {"gtk-cursor-theme-name=E2E-Cursor", "gtk-cursor-theme-size=32"},
 		filepath.Join(xdg, "gtk-4.0", "settings.ini"):           {"gtk-cursor-theme-name=E2E-Cursor", "gtk-cursor-theme-size=32"},
@@ -369,6 +375,7 @@ func TestPersonalizationCursorXcursorE2E(t *testing.T) {
 }
 
 func TestPersonalizationCursorGsettingsE2E(t *testing.T) {
+	t.Parallel()
 	requireTool(t, "gsettings")
 
 	home := t.TempDir()

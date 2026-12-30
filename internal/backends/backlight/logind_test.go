@@ -56,7 +56,7 @@ func (f *fakeBusctlRunner) Run(name string, args ...string) (string, error) {
 	return "", errors.New("unexpected busctl args")
 }
 
-func writeFakeSysfsDevice(t *testing.T, base, dev, cur, max string) {
+func writeFakeSysfsDevice(t *testing.T, base, dev, cur, maxVal string) {
 	t.Helper()
 	dir := filepath.Join(base, dev)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -65,16 +65,18 @@ func writeFakeSysfsDevice(t *testing.T, base, dev, cur, max string) {
 	if err := os.WriteFile(filepath.Join(dir, "brightness"), []byte(cur+"\n"), 0o644); err != nil {
 		t.Fatalf("write brightness: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "max_brightness"), []byte(max+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "max_brightness"), []byte(maxVal+"\n"), 0o644); err != nil {
 		t.Fatalf("write max_brightness: %v", err)
 	}
 }
 
 func TestLogindProbeFailures(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	writeFakeSysfsDevice(t, base, "intel_backlight", "500", "1000")
 
 	t.Run("missing busctl", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{hasBusctl: false}
 		f := backlight.LogindFactoryWithBase(r, base, "")
 		res := f.Probe()
@@ -84,6 +86,7 @@ func TestLogindProbeFailures(t *testing.T) {
 	})
 
 	t.Run("empty baseDir does not call busctl", func(t *testing.T) {
+		t.Parallel()
 		emptyBase := t.TempDir()
 		r := &fakeBusctlRunner{
 			hasBusctl: true,
@@ -100,6 +103,7 @@ func TestLogindProbeFailures(t *testing.T) {
 	})
 
 	t.Run("missing requested device", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{hasBusctl: true}
 		f := backlight.LogindFactoryWithBase(r, base, "amdgpu_bl0")
 		res := f.Probe()
@@ -112,6 +116,7 @@ func TestLogindProbeFailures(t *testing.T) {
 	})
 
 	t.Run("busctl get-property error", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{hasBusctl: true, propErr: errors.New("dbus unavailable")}
 		f := backlight.LogindFactoryWithBase(r, base, "")
 		res := f.Probe()
@@ -121,6 +126,7 @@ func TestLogindProbeFailures(t *testing.T) {
 	})
 
 	t.Run("inactive session", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{
 			hasBusctl: true,
 			propOut:   "b false\n(so) \"seat0\" \"/org/freedesktop/login1/seat/seat0\"\n",
@@ -133,6 +139,7 @@ func TestLogindProbeFailures(t *testing.T) {
 	})
 
 	t.Run("unseated session", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{
 			hasBusctl: true,
 			propOut:   "b true\n(so) \"\" \"/\"\n",
@@ -151,6 +158,7 @@ func TestLogindProbeFailures(t *testing.T) {
 		"b true\n(so) unquoted\n",
 	} {
 		t.Run("malformed output", func(t *testing.T) {
+			t.Parallel()
 			r := &fakeBusctlRunner{hasBusctl: true, propOut: bad}
 			f := backlight.LogindFactoryWithBase(r, base, "")
 			res := f.Probe()
@@ -162,6 +170,7 @@ func TestLogindProbeFailures(t *testing.T) {
 }
 
 func TestLogindGetAndSetBrightness(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	writeFakeSysfsDevice(t, base, "intel_backlight", "500", "1000")
 
@@ -258,6 +267,7 @@ func TestLogindGetAndSetBrightness(t *testing.T) {
 }
 
 func TestLogindFactoryWithBaseFuncLazyDevice(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	writeFakeSysfsDevice(t, base, "intel_backlight", "200", "1000")
 	writeFakeSysfsDevice(t, base, "amdgpu_bl0", "800", "1000")
@@ -297,10 +307,12 @@ func TestLogindFactoryWithBaseFuncLazyDevice(t *testing.T) {
 }
 
 func TestBacklightRegistryPrefersLogindAndFallsBackToSysfs(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	writeFakeSysfsDevice(t, base, "intel_backlight", "500", "1000")
 
 	t.Run("prefers logind when active seated session", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{
 			hasBusctl: true,
 			propOut:   "b true\n(so) \"seat0\" \"/org/freedesktop/login1/seat/seat0\"\n",
@@ -319,6 +331,7 @@ func TestBacklightRegistryPrefersLogindAndFallsBackToSysfs(t *testing.T) {
 	})
 
 	t.Run("falls back to sysfs when logind unseated", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{
 			hasBusctl: true,
 			propOut:   "b true\n(so) \"\" \"/\"\n",
@@ -337,6 +350,7 @@ func TestBacklightRegistryPrefersLogindAndFallsBackToSysfs(t *testing.T) {
 	})
 
 	t.Run("falls back to sysfs when busctl missing", func(t *testing.T) {
+		t.Parallel()
 		r := &fakeBusctlRunner{hasBusctl: false}
 		reg := registry.New[domain.Backlight]("backlight")
 		reg.Register(backlight.LogindFactoryWithBase(r, base, ""))

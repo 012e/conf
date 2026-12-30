@@ -106,6 +106,7 @@ func newSessionEnv(fs *fakeSession, jsonOut bool) (*cli.Env, *bytes.Buffer, *byt
 }
 
 func TestSubcommandOrderAndShort(t *testing.T) {
+	t.Parallel()
 	fs := &fakeSession{}
 	env, _, _ := newSessionEnv(fs, false)
 	cmd := session.New(env)
@@ -123,6 +124,7 @@ func TestSubcommandOrderAndShort(t *testing.T) {
 }
 
 func TestIdleSwitchCommands(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		initial  domain.SessionState
@@ -207,6 +209,7 @@ func TestIdleSwitchCommands(t *testing.T) {
 				mode = "json"
 			}
 			t.Run(tc.name+"_"+mode, func(t *testing.T) {
+				t.Parallel()
 				fs := &fakeSession{state: tc.initial}
 				env, stdout, _ := newSessionEnv(fs, jsonOut)
 
@@ -242,6 +245,7 @@ func TestIdleSwitchCommands(t *testing.T) {
 }
 
 func TestIdleSetPositional(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		initial     domain.SessionState
@@ -321,6 +325,7 @@ func TestIdleSetPositional(t *testing.T) {
 				mode = "json"
 			}
 			t.Run(tc.name+"_"+mode, func(t *testing.T) {
+				t.Parallel()
 				fs := &fakeSession{state: tc.initial}
 				env, stdout, _ := newSessionEnv(fs, jsonOut)
 
@@ -356,7 +361,9 @@ func TestIdleSetPositional(t *testing.T) {
 }
 
 func TestIdleSetFlags(t *testing.T) {
+	t.Parallel()
 	t.Run("all_flags_text", func(t *testing.T) {
+		t.Parallel()
 		fs := &fakeSession{state: domain.SessionState{Backend: "fake-session"}}
 		env, stdout, _ := newSessionEnv(fs, false)
 		cmd := session.New(env)
@@ -371,6 +378,7 @@ func TestIdleSetFlags(t *testing.T) {
 	})
 
 	t.Run("partial_off_preserves_others_json", func(t *testing.T) {
+		t.Parallel()
 		fs := &fakeSession{state: domain.SessionState{
 			Backend:    "fake-session",
 			Enabled:    false,
@@ -397,6 +405,7 @@ func TestIdleSetFlags(t *testing.T) {
 	})
 
 	t.Run("disable_single_stage_with_zero_and_off", func(t *testing.T) {
+		t.Parallel()
 		fs := &fakeSession{state: domain.SessionState{
 			Backend:    "fake-session",
 			Enabled:    true,
@@ -428,6 +437,7 @@ func TestIdleSetFlags(t *testing.T) {
 	})
 
 	t.Run("out_of_order_rejected", func(t *testing.T) {
+		t.Parallel()
 		fs := &fakeSession{state: domain.SessionState{Backend: "fake-session"}}
 		env, _, _ := newSessionEnv(fs, false)
 		cmd := session.New(env)
@@ -440,6 +450,7 @@ func TestIdleSetFlags(t *testing.T) {
 	})
 
 	t.Run("out_of_order_against_existing_rejected", func(t *testing.T) {
+		t.Parallel()
 		fs := &fakeSession{state: domain.SessionState{
 			Backend:    "fake-session",
 			Enabled:    true,
@@ -459,6 +470,7 @@ func TestIdleSetFlags(t *testing.T) {
 }
 
 func TestIdleSetErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		args       []string
@@ -523,6 +535,7 @@ func TestIdleSetErrors(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			fs := &fakeSession{state: domain.SessionState{Backend: "fake-session"}}
 			env, _, _ := newSessionEnv(fs, false)
 			cmd := session.New(env)
@@ -541,6 +554,7 @@ func TestIdleSetErrors(t *testing.T) {
 }
 
 func TestScreenSaverCommands(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		initial  domain.SessionState
@@ -611,6 +625,7 @@ func TestScreenSaverCommands(t *testing.T) {
 				mode = "json"
 			}
 			t.Run(tc.name+"_"+mode, func(t *testing.T) {
+				t.Parallel()
 				fs := &fakeSession{state: tc.initial}
 				env, stdout, _ := newSessionEnv(fs, jsonOut)
 
@@ -643,6 +658,7 @@ func TestScreenSaverCommands(t *testing.T) {
 }
 
 func TestScreenSaverSet(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		initial  domain.SessionState
@@ -719,6 +735,7 @@ func TestScreenSaverSet(t *testing.T) {
 				mode = "json"
 			}
 			t.Run(tc.name+"_"+mode, func(t *testing.T) {
+				t.Parallel()
 				fs := &fakeSession{state: tc.initial}
 				env, stdout, _ := newSessionEnv(fs, jsonOut)
 

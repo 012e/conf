@@ -13,6 +13,7 @@ import (
 )
 
 func TestNewBoolSwitchCmd(t *testing.T) {
+	t.Parallel()
 	var calls []string
 	cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
 		Use:     "demo",
@@ -60,6 +61,7 @@ func TestNewBoolSwitchCmd(t *testing.T) {
 }
 
 func TestEnvOutputAndWarnings(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	env := &cli.Env{
 		Stdout:    &stdout,
@@ -94,6 +96,7 @@ func TestEnvOutputAndWarnings(t *testing.T) {
 }
 
 func TestNonNilSliceEmitJSON(t *testing.T) {
+	t.Parallel()
 	var stdout bytes.Buffer
 	env := &cli.Env{Stdout: &stdout}
 
@@ -179,7 +182,9 @@ func newNegArgsFixture(argsValidator cobra.PositionalArgs) *negArgsFixture {
 }
 
 func TestAllowNegativeArgs(t *testing.T) {
+	t.Parallel()
 	t.Run("basic negative values", func(t *testing.T) {
+		t.Parallel()
 		for _, val := range []string{"-5%", "-10", "-0.5", "-1", "-12.5%", "-0"} {
 			f := newNegArgsFixture(cobra.ExactArgs(1))
 			f.root.SetArgs([]string{"set", val})
@@ -196,6 +201,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 	})
 
 	t.Run("flags before after and before subcommand", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name    string
 			args    []string
@@ -212,6 +218,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				f := newNegArgsFixture(cobra.ExactArgs(1))
 				f.root.SetArgs(tc.args)
 				if err := f.root.Execute(); err != nil {
@@ -231,6 +238,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 	})
 
 	t.Run("help flags show help and skip RunE", func(t *testing.T) {
+		t.Parallel()
 		for _, helpFlag := range []string{"-h", "--help"} {
 			f := newNegArgsFixture(cobra.ExactArgs(1))
 			f.root.SetArgs([]string{"set", helpFlag})
@@ -247,6 +255,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 	})
 
 	t.Run("unknown shorthand flag still errors", func(t *testing.T) {
+		t.Parallel()
 		f := newNegArgsFixture(cobra.ExactArgs(1))
 		f.root.SetArgs([]string{"set", "-x"})
 		err := f.root.Execute()
@@ -259,6 +268,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 	})
 
 	t.Run("wrong arg count still fails Args validation", func(t *testing.T) {
+		t.Parallel()
 		for _, args := range [][]string{
 			{"set"},
 			{"set", "-5%", "-10%"},
@@ -276,6 +286,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 	})
 
 	t.Run("persistent flags parsed before PersistentPreRunE", func(t *testing.T) {
+		t.Parallel()
 		f := newNegArgsFixture(cobra.ExactArgs(1))
 		f.root.SetArgs([]string{"set", "-5%", "--config", "/tmp/custom.toml", "--color", "never"})
 		if err := f.root.Execute(); err != nil {
@@ -293,6 +304,7 @@ func TestAllowNegativeArgs(t *testing.T) {
 	})
 
 	t.Run("invalid color fails PersistentPreRunE validation", func(t *testing.T) {
+		t.Parallel()
 		f := newNegArgsFixture(cobra.ExactArgs(1))
 		f.root.SetArgs([]string{"set", "-5%", "--color=invalid"})
 		err := f.root.Execute()

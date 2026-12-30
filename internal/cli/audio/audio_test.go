@@ -46,6 +46,7 @@ func newTestEnv(b domain.Audio, name string) (*cli.Env, *bytes.Buffer, *bytes.Bu
 }
 
 func TestAudioSwitcherErrorDoesNotHardcodeBackends(t *testing.T) {
+	t.Parallel()
 	env, _, _ := newTestEnv(basicAudio{}, "fake-basic")
 	cmd := audio.New(env)
 	cmd.SilenceUsage = true
@@ -121,7 +122,9 @@ func newTestRoot(b domain.Audio, name string) (*cobra.Command, *bytes.Buffer) {
 }
 
 func TestAudioVolumeSetUpDown(t *testing.T) {
+	t.Parallel()
 	t.Run("set absolute values", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name     string
 			args     []string
@@ -136,6 +139,7 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				rec := &recordingAudio{volume: 42}
 				root, stdout := newTestRoot(rec, "fake-rec")
 				root.SetArgs(tc.args)
@@ -164,6 +168,7 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 	})
 
 	t.Run("up and down", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name      string
 			args      []string
@@ -181,6 +186,7 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				rec := &recordingAudio{volume: 42}
 				root, stdout := newTestRoot(rec, "fake-rec")
 				root.SetArgs(tc.args)
@@ -209,6 +215,7 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 	})
 
 	t.Run("rejections do not invoke backend", func(t *testing.T) {
+		t.Parallel()
 		cases := []struct {
 			name      string
 			args      []string
@@ -225,6 +232,7 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				rec := &recordingAudio{volume: 42}
 				root, _ := newTestRoot(rec, "fake-rec")
 				root.SetArgs(tc.args)
@@ -244,6 +252,7 @@ func TestAudioVolumeSetUpDown(t *testing.T) {
 }
 
 func TestAudioListJSONReturnsEmptyArrayWhenNil(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"audio", "speaker", "list", "--json"},
 		{"audio", "mic", "list", "--json"},

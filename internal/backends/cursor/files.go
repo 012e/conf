@@ -79,7 +79,7 @@ func readINIValues(path, section string) (map[string]string, error) {
 	values := map[string]string{}
 	inSection := false
 	targetHeader := "[" + section + "]"
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
@@ -155,19 +155,20 @@ func updateINIFile(path, section string, updates map[string]string, order []stri
 	}
 
 	if len(missing) > 0 {
-		if !sawSection {
+		switch {
+		case !sawSection:
 			if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) != "" {
 				lines = append(lines, "")
 			}
 			lines = append(lines, targetHeader)
 			lines = append(lines, missing...)
-		} else if sectionEnd >= 0 {
+		case sectionEnd >= 0:
 			head := make([]string, 0, len(lines)+len(missing))
 			head = append(head, lines[:sectionEnd]...)
 			head = append(head, missing...)
 			head = append(head, lines[sectionEnd:]...)
 			lines = head
-		} else {
+		default:
 			lines = append(lines, missing...)
 		}
 	}
@@ -225,7 +226,7 @@ func readXresources(path string) (theme string, size int, err error) {
 		}
 		return "", 0, err
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "!") || strings.HasPrefix(trimmed, "#") {
 			continue

@@ -9,6 +9,7 @@ import (
 )
 
 func TestTUICmdRejectsJSON(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	code := a.Execute([]string{"tui", "--json"})
@@ -21,6 +22,7 @@ func TestTUICmdRejectsJSON(t *testing.T) {
 }
 
 func TestTUICmdRejectsUnknownTab(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	code := a.Execute([]string{"tui", "--tab", "foo"})
@@ -36,6 +38,7 @@ func TestTUICmdRejectsUnknownTab(t *testing.T) {
 }
 
 func TestTUICmdRequiresInteractiveTerminal(t *testing.T) {
+	t.Parallel()
 	for _, tabID := range []string{"display", "bluetooth"} {
 		var out, errBuf bytes.Buffer
 		a := New(config.Default(), "", nil, &out, &errBuf)
@@ -50,6 +53,7 @@ func TestTUICmdRequiresInteractiveTerminal(t *testing.T) {
 }
 
 func TestTUICmdTabCompletion(t *testing.T) {
+	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 	code := a.Execute([]string{"__complete", "tui", "--tab", ""})

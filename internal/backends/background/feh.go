@@ -170,7 +170,7 @@ func fehArgsForMode(mode domain.BackgroundMode) ([]string, error) {
 
 // ParseFehbg extracts background entries from a ~/.fehbg shell script.
 func ParseFehbg(content string) []domain.BackgroundEntry {
-	for _, line := range strings.Split(content, "\n") {
+	for line := range strings.SplitSeq(content, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -209,8 +209,8 @@ func ParseFehbg(content string) []domain.BackgroundEntry {
 					color = tokens[i]
 				}
 			default:
-				if strings.HasPrefix(tok, "--image-bg=") {
-					color = strings.TrimPrefix(tok, "--image-bg=")
+				if after, ok := strings.CutPrefix(tok, "--image-bg="); ok {
+					color = after
 				} else if !strings.HasPrefix(tok, "-") {
 					paths = append(paths, tok)
 				}
@@ -253,12 +253,13 @@ func splitShellTokens(line string) []string {
 			continue
 		}
 		if inDouble {
-			if c == '"' {
+			switch {
+			case c == '"':
 				inDouble = false
-			} else if c == '\\' && i+1 < len(line) {
+			case c == '\\' && i+1 < len(line):
 				i++
 				cur.WriteByte(line[i])
-			} else {
+			default:
 				cur.WriteByte(c)
 			}
 			continue

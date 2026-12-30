@@ -142,19 +142,19 @@ func readSysfsBatteryInfo(dir, name string) domain.BatteryInfo {
 		energyWh = energyNow / 1e6
 		energyFullWh = energyFull / 1e6
 		hasEnergy = true
-		info.EnergyWh = floatPtr(round2(energyWh))
-		info.EnergyFullWh = floatPtr(round2(energyFullWh))
+		info.EnergyWh = new(round2(energyWh))
+		info.EnergyFullWh = new(round2(energyFullWh))
 		if hasEDesign && energyDesign > 0 {
-			info.EnergyDesignWh = floatPtr(round2(energyDesign / 1e6))
+			info.EnergyDesignWh = new(round2(energyDesign / 1e6))
 		}
 	} else if hasCNow && hasCFull && voltageUV > 0 {
 		energyWh = (chargeNow * voltageUV) / 1e12
 		energyFullWh = (chargeFull * voltageUV) / 1e12
 		hasEnergy = true
-		info.EnergyWh = floatPtr(round2(energyWh))
-		info.EnergyFullWh = floatPtr(round2(energyFullWh))
+		info.EnergyWh = new(round2(energyWh))
+		info.EnergyFullWh = new(round2(energyFullWh))
 		if hasCDesign && chargeDesign > 0 {
-			info.EnergyDesignWh = floatPtr(round2((chargeDesign * voltageUV) / 1e12))
+			info.EnergyDesignWh = new(round2((chargeDesign * voltageUV) / 1e12))
 		}
 	}
 
@@ -163,10 +163,10 @@ func readSysfsBatteryInfo(dir, name string) domain.BatteryInfo {
 	currentNow = math.Abs(currentNow)
 	if powerNow, ok := readOptionalFloat(dir, "power_now"); ok {
 		powerW = math.Abs(powerNow) / 1e6
-		info.PowerWatts = floatPtr(round2(powerW))
+		info.PowerWatts = new(round2(powerW))
 	} else if hasCurrentNow && voltageUV > 0 {
 		powerW = (currentNow * voltageUV) / 1e12
-		info.PowerWatts = floatPtr(round2(powerW))
+		info.PowerWatts = new(round2(powerW))
 	}
 
 	if capPct, ok := readOptionalInt(dir, "capacity"); ok {
@@ -185,27 +185,27 @@ func readSysfsBatteryInfo(dir, name string) domain.BatteryInfo {
 		} else if hasCDesign && chargeDesign > 0 && voltageUV > 0 {
 			rawDesign = (chargeDesign * voltageUV) / 1e12
 		}
-		info.HealthPercent = intPtr(clampPercent(int(math.Round(rawFull / rawDesign * 100))))
+		info.HealthPercent = new(clampPercent(int(math.Round(rawFull / rawDesign * 100))))
 	} else if hasCFull && chargeFull > 0 && hasCDesign && chargeDesign > 0 {
-		info.HealthPercent = intPtr(clampPercent(int(math.Round(chargeFull / chargeDesign * 100))))
+		info.HealthPercent = new(clampPercent(int(math.Round(chargeFull / chargeDesign * 100))))
 	}
 
 	if cycles, ok := readOptionalInt(dir, "cycle_count"); ok && cycles >= 0 {
-		info.CycleCount = intPtr(cycles)
+		info.CycleCount = new(cycles)
 	}
 
 	switch info.State {
 	case domain.BatteryDischarging:
 		if hasEnergy && energyWh > 0 && powerW > 0 {
-			info.TimeRemainingSec = intPtr(int(math.Round((energyWh / powerW) * 3600)))
+			info.TimeRemainingSec = new(int(math.Round((energyWh / powerW) * 3600)))
 		} else if hasCNow && chargeNow > 0 && hasCurrentNow && currentNow > 0 {
-			info.TimeRemainingSec = intPtr(int(math.Round((chargeNow / currentNow) * 3600)))
+			info.TimeRemainingSec = new(int(math.Round((chargeNow / currentNow) * 3600)))
 		}
 	case domain.BatteryCharging:
 		if hasEnergy && energyFullWh > energyWh && powerW > 0 {
-			info.TimeRemainingSec = intPtr(int(math.Round(((energyFullWh - energyWh) / powerW) * 3600)))
+			info.TimeRemainingSec = new(int(math.Round(((energyFullWh - energyWh) / powerW) * 3600)))
 		} else if hasCNow && hasCFull && chargeFull > chargeNow && hasCurrentNow && currentNow > 0 {
-			info.TimeRemainingSec = intPtr(int(math.Round(((chargeFull - chargeNow) / currentNow) * 3600)))
+			info.TimeRemainingSec = new(int(math.Round(((chargeFull - chargeNow) / currentNow) * 3600)))
 		}
 	}
 

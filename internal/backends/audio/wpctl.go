@@ -52,8 +52,8 @@ var (
 	_ domain.AudioSwitcher = (*wpctlBackend)(nil)
 )
 
-func (b *wpctlBackend) getVolume(target string) (int, bool, error) {
-	out, err := b.r.Run(wpctlBackendName, "get-volume", target)
+func (b *wpctlBackend) getVolume() (int, bool, error) {
+	out, err := b.r.Run(wpctlBackendName, "get-volume", wpctlDefaultSink)
 	if err != nil {
 		return 0, false, err
 	}
@@ -79,7 +79,7 @@ func ParseWpctlStatus(out, section string) []domain.AudioDevice {
 	inAudio := false
 	inTarget := false
 
-	for _, raw := range strings.Split(out, "\n") {
+	for raw := range strings.SplitSeq(out, "\n") {
 		trimmed := strings.TrimSpace(raw)
 		if trimmed == "Audio" {
 			inAudio = true
@@ -95,8 +95,8 @@ func ParseWpctlStatus(out, section string) []domain.AudioDevice {
 
 		clean := strings.TrimLeft(trimmed, "│├└─ ")
 		clean = strings.TrimSpace(clean)
-		if strings.HasSuffix(clean, ":") {
-			inTarget = strings.EqualFold(strings.TrimSuffix(clean, ":"), section)
+		if before, ok := strings.CutSuffix(clean, ":"); ok {
+			inTarget = strings.EqualFold(before, section)
 			continue
 		}
 		if !inTarget || clean == "" {
@@ -130,13 +130,13 @@ func (b *wpctlBackend) enrichNodeName(dev *domain.AudioDevice) {
 	if err != nil {
 		return
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "node.name =") {
-			dev.Name = strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "node.name =")), `"`)
-		} else if strings.HasPrefix(line, "node.description =") {
-			desc := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "node.description =")), `"`)
+		if after, ok := strings.CutPrefix(line, "node.name ="); ok {
+			dev.Name = strings.Trim(strings.TrimSpace(after), `"`)
+		} else if after, ok := strings.CutPrefix(line, "node.description ="); ok {
+			desc := strings.Trim(strings.TrimSpace(after), `"`)
 			if desc != "" {
 				dev.Description = desc
 			}
@@ -165,7 +165,7 @@ func (b *wpctlBackend) ListSources() ([]domain.AudioDevice, error) {
 }
 
 func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
-	vol, muted, err := b.getVolume(wpctlDefaultSink)
+	vol, muted, err := b.getVolume()
 	if err != nil {
 		return domain.AudioStatus{}, err
 	}
@@ -177,7 +177,7 @@ func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
 	out, err := b.r.Run(wpctlBackendName, "status")
 	if err != nil {
 		st.Warnings = append(st.Warnings, "wpctl status: "+err.Error())
-		return st, nil
+		return st, nil //nolint:nilerr // gracefully degrade wpctl status failures into non-fatal Status.Warnings
 	}
 	sinks := ParseWpctlStatus(out, "Sinks")
 	for i := range sinks {
@@ -210,7 +210,7 @@ func (b *wpctlBackend) SetVolume(percent int) (int, error) {
 	if _, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg); err != nil {
 		return 0, err
 	}
-	vol, _, err := b.getVolume(wpctlDefaultSink)
+	vol, _, err := b.getVolume()
 	return vol, err
 }
 
@@ -224,7 +224,7 @@ func (b *wpctlBackend) AdjustVolume(delta int) (int, error) {
 	if _, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg); err != nil {
 		return 0, err
 	}
-	vol, _, err := b.getVolume(wpctlDefaultSink)
+	vol, _, err := b.getVolume()
 	return vol, err
 }
 
@@ -236,7 +236,7 @@ func (b *wpctlBackend) SetMute(mode string) (bool, error) {
 	if _, err := b.r.Run(wpctlBackendName, "set-mute", wpctlDefaultSink, norm); err != nil {
 		return false, err
 	}
-	_, muted, err := b.getVolume(wpctlDefaultSink)
+	_, muted, err := b.getVolume()
 	return muted, err
 }
 

@@ -478,11 +478,12 @@ func (t *Tab) applyDisplayLoaded(msg displayLoadedMsg) {
 	t.detected = msg.detected
 	t.screens = msg.screens
 
-	if len(t.profiles) == 0 {
+	switch {
+	case len(t.profiles) == 0:
 		t.profileIdx = 0
-	} else if t.profileIdx >= len(t.profiles) {
+	case t.profileIdx >= len(t.profiles):
 		t.profileIdx = len(t.profiles) - 1
-	} else if t.profileIdx < 0 {
+	case t.profileIdx < 0:
 		t.profileIdx = 0
 	}
 }

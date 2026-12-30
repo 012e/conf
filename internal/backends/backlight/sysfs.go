@@ -112,15 +112,15 @@ func readSysfsBrightness(baseDir, defaultDevice, backendName string) (domain.Bri
 	if err != nil {
 		return domain.BrightnessState{}, "", err
 	}
-	max, err := readSysfsInt(filepath.Join(dir, "max_brightness"))
+	maxRaw, err := readSysfsInt(filepath.Join(dir, "max_brightness"))
 	if err != nil {
 		return domain.BrightnessState{}, "", err
 	}
 	pct := 0
-	if max > 0 {
-		pct = int(math.Round(float64(cur) * 100 / float64(max)))
+	if maxRaw > 0 {
+		pct = int(math.Round(float64(cur) * 100 / float64(maxRaw)))
 	}
-	return domain.BrightnessState{Backend: backendName, Device: name, Percent: pct, Raw: cur, Max: max}, dir, nil
+	return domain.BrightnessState{Backend: backendName, Device: name, Percent: pct, Raw: cur, Max: maxRaw}, dir, nil
 }
 
 func (b *sysfsBackend) GetBrightness() (domain.BrightnessState, error) {
@@ -138,36 +138,36 @@ func validateBrightnessPercent(percent int) error {
 	return nil
 }
 
-func clampRawBrightness(pct float64, max int) int {
-	raw := int(math.Round(pct * float64(max) / 100))
+func clampRawBrightness(pct float64, maxRaw int) int {
+	raw := int(math.Round(pct * float64(maxRaw) / 100))
 	if raw < 1 {
 		return 1
 	}
-	if raw > max {
-		return max
+	if raw > maxRaw {
+		return maxRaw
 	}
 	return raw
 }
 
 // ComputeAbsoluteBrightness computes the target raw brightness for an absolute percentage (1-100).
-// The raw value is clamped to [1, max] to avoid turning off the backlight.
-func ComputeAbsoluteBrightness(percent, max int) (int, error) {
+// The raw value is clamped to [1, maxRaw] to avoid turning off the backlight.
+func ComputeAbsoluteBrightness(percent, maxRaw int) (int, error) {
 	if err := validateBrightnessPercent(percent); err != nil {
 		return 0, err
 	}
-	if max <= 0 {
-		return 0, fmt.Errorf("invalid max brightness %d", max)
+	if maxRaw <= 0 {
+		return 0, fmt.Errorf("invalid max brightness %d", maxRaw)
 	}
-	return clampRawBrightness(float64(percent), max), nil
+	return clampRawBrightness(float64(percent), maxRaw), nil
 }
 
 // ComputeAdjustedBrightness computes the target raw brightness by applying a relative percentage delta.
-// The target percentage is clamped to [1, 100] (and the raw value to [1, max]).
-func ComputeAdjustedBrightness(delta, cur, max int) (int, error) {
-	if max <= 0 {
-		return 0, fmt.Errorf("invalid max brightness %d", max)
+// The target percentage is clamped to [1, 100] (and the raw value to [1, maxRaw]).
+func ComputeAdjustedBrightness(delta, cur, maxRaw int) (int, error) {
+	if maxRaw <= 0 {
+		return 0, fmt.Errorf("invalid max brightness %d", maxRaw)
 	}
-	curPct := float64(cur) * 100 / float64(max)
+	curPct := float64(cur) * 100 / float64(maxRaw)
 	targetPct := curPct + float64(delta)
 	if targetPct < domain.MinBrightnessPercent {
 		targetPct = domain.MinBrightnessPercent
@@ -175,7 +175,7 @@ func ComputeAdjustedBrightness(delta, cur, max int) (int, error) {
 	if targetPct > domain.MaxBrightnessPercent {
 		targetPct = domain.MaxBrightnessPercent
 	}
-	return clampRawBrightness(targetPct, max), nil
+	return clampRawBrightness(targetPct, maxRaw), nil
 }
 
 func (b *sysfsBackend) writeBrightness(dir string, target int) (domain.BrightnessState, error) {

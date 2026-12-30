@@ -85,6 +85,7 @@ func newTestEnv(cfg *config.Config, bg *stubBG, cur *stubCursor) (*cli.Env, *byt
 }
 
 func TestBackgroundCommands(t *testing.T) {
+	t.Parallel()
 	img := filepath.Join(t.TempDir(), "wall.png")
 	if err := os.WriteFile(img, []byte("png"), 0o644); err != nil {
 		t.Fatal(err)
@@ -145,6 +146,7 @@ func TestBackgroundCommands(t *testing.T) {
 }
 
 func TestCursorCommands(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Aliases[config.AliasCursors] = map[string]string{"bibata": "Bibata-Modern-Classic"}
 

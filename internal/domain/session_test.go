@@ -8,6 +8,7 @@ import (
 )
 
 func TestValidateSleepTimeouts(t *testing.T) {
+	t.Parallel()
 	valid := []struct {
 		name                   string
 		standby, suspend, off int
@@ -23,6 +24,7 @@ func TestValidateSleepTimeouts(t *testing.T) {
 	}
 	for _, tc := range valid {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if err := domain.ValidateSleepTimeouts(tc.standby, tc.suspend, tc.off); err != nil {
 				t.Fatalf("ValidateSleepTimeouts(%d, %d, %d) unexpected error: %v", tc.standby, tc.suspend, tc.off, err)
 			}
@@ -73,6 +75,7 @@ func TestValidateSleepTimeouts(t *testing.T) {
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			err := domain.ValidateSleepTimeouts(tc.standby, tc.suspend, tc.off)
 			if err == nil {
 				t.Fatalf("ValidateSleepTimeouts(%d, %d, %d) expected error, got nil", tc.standby, tc.suspend, tc.off)

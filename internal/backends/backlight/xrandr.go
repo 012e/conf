@@ -126,7 +126,7 @@ func ParseXrandrBrightness(out string) []XrandrBrightnessOutput {
 		cur = nil
 	}
 
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if m := reXrandrOutputHead.FindStringSubmatch(line); m != nil {
 			flush()
 			rest := strings.TrimSpace(m[3])
@@ -141,8 +141,8 @@ func ParseXrandrBrightness(out string) []XrandrBrightnessOutput {
 			continue
 		}
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "Brightness:") {
-			raw := strings.TrimSpace(strings.TrimPrefix(trimmed, "Brightness:"))
+		if after, ok := strings.CutPrefix(trimmed, "Brightness:"); ok {
+			raw := strings.TrimSpace(after)
 			val, err := strconv.ParseFloat(raw, 64)
 			if err == nil && !math.IsNaN(val) && !math.IsInf(val, 0) && val >= 0 {
 				cur.brightness = val

@@ -52,7 +52,7 @@ type upowerBackend struct {
 }
 
 func classifyUpowerPaths(out string) (batteryPaths, linePowerPaths []string, displayDevicePath string) {
-	for _, raw := range strings.Split(out, "\n") {
+	for raw := range strings.SplitSeq(out, "\n") {
 		p := strings.TrimSpace(raw)
 		if p == "" {
 			continue
@@ -71,7 +71,7 @@ func classifyUpowerPaths(out string) (batteryPaths, linePowerPaths []string, dis
 
 func parseUpowerFields(out string) map[string]string {
 	fields := map[string]string{}
-	for _, raw := range strings.Split(out, "\n") {
+	for raw := range strings.SplitSeq(out, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
@@ -160,42 +160,42 @@ func parseUpowerBattery(path string, fields map[string]string) (domain.BatteryIn
 	switch info.State {
 	case domain.BatteryDischarging:
 		if sec, ok := parseUpowerDurationSec(fields["time to empty"]); ok {
-			info.TimeRemainingSec = intPtr(sec)
+			info.TimeRemainingSec = new(sec)
 		}
 	case domain.BatteryCharging:
 		if sec, ok := parseUpowerDurationSec(fields["time to full"]); ok {
-			info.TimeRemainingSec = intPtr(sec)
+			info.TimeRemainingSec = new(sec)
 		}
 	}
 
 	if v, ok := parseUpowerNumber(fields["energy-rate"]); ok && v >= 0 {
-		info.PowerWatts = floatPtr(round2(v))
+		info.PowerWatts = new(round2(v))
 	}
 	var eFull, eDesign float64
 	var hasEFull, hasEDesign bool
 	if v, ok := parseUpowerNumber(fields["energy"]); ok && v >= 0 {
-		info.EnergyWh = floatPtr(round2(v))
+		info.EnergyWh = new(round2(v))
 	}
 	if v, ok := parseUpowerNumber(fields["energy-full"]); ok && v >= 0 {
 		eFull = v
 		hasEFull = true
-		info.EnergyFullWh = floatPtr(round2(v))
+		info.EnergyFullWh = new(round2(v))
 	}
 	if v, ok := parseUpowerNumber(fields["energy-full-design"]); ok && v > 0 {
 		eDesign = v
 		hasEDesign = true
-		info.EnergyDesignWh = floatPtr(round2(v))
+		info.EnergyDesignWh = new(round2(v))
 	}
 
 	if v, ok := parseUpowerNumber(fields["capacity"]); ok && v >= 0 {
-		info.HealthPercent = intPtr(clampPercent(int(math.Round(v))))
+		info.HealthPercent = new(clampPercent(int(math.Round(v))))
 	} else if hasEFull && hasEDesign && eDesign > 0 {
-		info.HealthPercent = intPtr(clampPercent(int(math.Round((eFull / eDesign) * 100))))
+		info.HealthPercent = new(clampPercent(int(math.Round((eFull / eDesign) * 100))))
 	}
 
 	if rawCycles := strings.TrimSpace(fields["charge-cycles"]); rawCycles != "" && !strings.EqualFold(rawCycles, "N/A") {
 		if cycles, err := strconv.Atoi(rawCycles); err == nil && cycles >= 0 {
-			info.CycleCount = intPtr(cycles)
+			info.CycleCount = new(cycles)
 		}
 	}
 
@@ -266,11 +266,11 @@ func (b *upowerBackend) Status() (domain.BatteryStatus, error) {
 				switch state {
 				case domain.BatteryDischarging:
 					if sec, ok := parseUpowerDurationSec(fields["time to empty"]); ok {
-						timeRem = intPtr(sec)
+						timeRem = new(sec)
 					}
 				case domain.BatteryCharging:
 					if sec, ok := parseUpowerDurationSec(fields["time to full"]); ok {
-						timeRem = intPtr(sec)
+						timeRem = new(sec)
 					}
 				default:
 					timeRem = nil

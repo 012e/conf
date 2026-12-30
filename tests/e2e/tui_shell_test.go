@@ -11,6 +11,7 @@ import (
 )
 
 func TestTUICLIRejections(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	env := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", t.TempDir()),
@@ -43,6 +44,8 @@ func TestTUICLIRejections(t *testing.T) {
 }
 
 func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
+	t.Parallel()
+	lockShared(t, &xvfbDisplayMu)
 	_, base := isolatedConfigOpts(t)
 	env := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", t.TempDir()),
@@ -98,6 +101,8 @@ func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
 }
 
 func TestTUIAuditRecordsMutation(t *testing.T) {
+	t.Parallel()
+	lockShared(t, &xvfbDisplayMu)
 	_, base := isolatedConfigOpts(t)
 	sysfsBase := t.TempDir()
 	writeSysfsBacklightDevice(t, sysfsBase, "intel_backlight", "500", "1000")

@@ -7,22 +7,26 @@ import (
 )
 
 func TestParseBackgroundMode(t *testing.T) {
-	valid := map[string]BackgroundMode{
-		"fill":      BackgroundModeFill,
-		"FILL":      BackgroundModeFill,
-		" fit ":     BackgroundModeFit,
-		"stretch":   BackgroundModeStretch,
-		"center":    BackgroundModeCenter,
-		"tile":      BackgroundModeTile,
-		"span":      BackgroundModeSpan,
+	t.Parallel()
+	valid := []struct {
+		input string
+		want  BackgroundMode
+	}{
+		{"fill", BackgroundModeFill},
+		{"FILL", BackgroundModeFill},
+		{" fit ", BackgroundModeFit},
+		{"stretch", BackgroundModeStretch},
+		{"center", BackgroundModeCenter},
+		{"tile", BackgroundModeTile},
+		{"span", BackgroundModeSpan},
 	}
-	for input, want := range valid {
-		got, err := ParseBackgroundMode(input)
+	for _, tc := range valid {
+		got, err := ParseBackgroundMode(tc.input)
 		if err != nil {
-			t.Errorf("ParseBackgroundMode(%q) unexpected error: %v", input, err)
+			t.Errorf("ParseBackgroundMode(%q) unexpected error: %v", tc.input, err)
 		}
-		if got != want {
-			t.Errorf("ParseBackgroundMode(%q) = %q, want %q", input, got, want)
+		if got != tc.want {
+			t.Errorf("ParseBackgroundMode(%q) = %q, want %q", tc.input, got, tc.want)
 		}
 	}
 
@@ -49,6 +53,7 @@ func TestParseBackgroundMode(t *testing.T) {
 }
 
 func TestNormalizeHexColor(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   string
 		want string

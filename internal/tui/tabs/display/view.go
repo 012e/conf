@@ -27,7 +27,7 @@ func (t *Tab) View(width, height int) string {
 	lines = append(lines, "")
 	lines = append(lines, t.renderMonitorsSection(width)...)
 	lines = append(lines, "")
-	lines = append(lines, t.renderProfilesSection(width)...)
+	lines = append(lines, t.renderProfilesSection()...)
 
 	return clampLines(strings.Join(lines, "\n"), width, height)
 }
@@ -136,7 +136,7 @@ func (t *Tab) renderMonitorsSection(width int) []string {
 			previewW = width
 		}
 		static := strings.TrimSuffix(layoutcanvas.RenderStatic(t.screens, previewW, p), "\n")
-		for _, l := range strings.Split(static, "\n") {
+		for l := range strings.SplitSeq(static, "\n") {
 			lines = append(lines, "  "+l)
 		}
 	}
@@ -144,7 +144,7 @@ func (t *Tab) renderMonitorsSection(width int) []string {
 	return lines
 }
 
-func (t *Tab) renderProfilesSection(width int) []string {
+func (t *Tab) renderProfilesSection() []string {
 	p := t.palette
 	lines := []string{t.sectionHeader(sectionProfiles, "Profiles")}
 

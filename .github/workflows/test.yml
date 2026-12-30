@@ -23,6 +23,9 @@ jobs:
       - name: go test
         run: go test -race -count=1 ./...
 
+      - name: arch-go
+        run: go tool arch-go --color no
+
   e2e:
     name: e2e tests (docker)
     runs-on: ubuntu-latest

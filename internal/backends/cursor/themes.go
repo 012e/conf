@@ -62,7 +62,7 @@ func (e cursorEnv) dataDirs() []string {
 		raw = defaultXDGDataDirs
 	}
 	var out []string
-	for _, dir := range strings.Split(raw, string(os.PathListSeparator)) {
+	for dir := range strings.SplitSeq(raw, string(os.PathListSeparator)) {
 		dir = strings.TrimSpace(dir)
 		if dir != "" {
 			out = append(out, dir)
@@ -90,7 +90,7 @@ func isGNOMEDesktop(getenv func(string) string) bool {
 	if desktop == "" {
 		return false
 	}
-	for _, tok := range strings.Split(desktop, ":") {
+	for tok := range strings.SplitSeq(desktop, ":") {
 		switch strings.TrimSpace(tok) {
 		case "gnome", "cinnamon", "unity", "budgie", "pantheon":
 			return true
@@ -158,7 +158,7 @@ func readThemeMetadata(indexPath string) (displayName, description string) {
 		return "", ""
 	}
 	inSection := false
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue

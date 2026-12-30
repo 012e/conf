@@ -34,6 +34,7 @@ func envMap(m map[string]string) func(string) string {
 }
 
 func TestParseListFiltersKeyboardsAndMatchesDevices(t *testing.T) {
+	t.Parallel()
 	sample := `⎡ Virtual core pointer                    	id=2	[master pointer  (3)]
 ⎜   ↳ Virtual core XTEST pointer              	id=4	[slave  pointer  (2)]
 ⎜   ↳ ELAN06FA:00 04F3:31BE Touchpad          	id=9	[slave  pointer  (2)]
@@ -83,6 +84,7 @@ func TestParseListFiltersKeyboardsAndMatchesDevices(t *testing.T) {
 }
 
 func TestParseXinputProps(t *testing.T) {
+	t.Parallel()
 	sample := `Device 'ELAN06FA:00 04F3:31BE Touchpad':
 	Device Enabled (181):	1
 	libinput Tapping Enabled (342):	0
@@ -97,6 +99,7 @@ func TestParseXinputProps(t *testing.T) {
 }
 
 func TestXinputFactoryWithEnvProbe(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		env    map[string]string
@@ -124,6 +127,7 @@ func TestXinputFactoryWithEnvProbe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := pointer.XinputFactoryWithEnv(&fakeRunner{bins: tc.bins}, envMap(tc.env))
 			res := f.Probe()
 			if res.OK != tc.wantOK {
@@ -134,6 +138,7 @@ func TestXinputFactoryWithEnvProbe(t *testing.T) {
 }
 
 func TestXinputDefaultDeviceResolution(t *testing.T) {
+	t.Parallel()
 	singleList := `⎡ Virtual core pointer	id=2	[master pointer (3)]
 ⎜   ↳ Virtual core XTEST pointer	id=4	[slave pointer (2)]
 ⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]
@@ -151,7 +156,7 @@ func TestXinputDefaultDeviceResolution(t *testing.T) {
 	// Single slave pointer resolves for both pointer and touchpad settings.
 	r := &fakeRunner{
 		bins: map[string]bool{"xinput": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, args ...string) (string, error) {
 			if args[0] == "list" {
 				return singleList, nil
 			}
@@ -167,7 +172,7 @@ func TestXinputDefaultDeviceResolution(t *testing.T) {
 	// Multiple slave pointers: general pointer setting errors cleanly; touchpad setting auto-picks the single touchpad.
 	rMulti := &fakeRunner{
 		bins: map[string]bool{"xinput": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, args ...string) (string, error) {
 			if args[0] == "list" {
 				return multiList, nil
 			}
@@ -185,12 +190,13 @@ func TestXinputDefaultDeviceResolution(t *testing.T) {
 }
 
 func TestXinputPointerSpeedGetSetAdjust(t *testing.T) {
+	t.Parallel()
 	listOut := `⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]`
 	accelVal := "0.000000"
 	var lastArgs []string
 	r := &fakeRunner{
 		bins: map[string]bool{"xinput": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, args ...string) (string, error) {
 			if args[0] == "list" {
 				return listOut, nil
 			}
@@ -240,9 +246,11 @@ func TestXinputPointerSpeedGetSetAdjust(t *testing.T) {
 }
 
 func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
+	t.Parallel()
 	listOut := `⎜   ↳ ELAN Touchpad	id=9	[slave pointer (2)]`
 
 	t.Run("accel_2_tuple_and_3_tuple", func(t *testing.T) {
+		t.Parallel()
 		for _, tc := range []struct {
 			name    string
 			initial string
@@ -263,11 +271,12 @@ func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				cur := tc.initial
 				var lastArgs []string
 				r := &fakeRunner{
 					bins: map[string]bool{"xinput": true},
-					runFn: func(name string, args ...string) (string, error) {
+					runFn: func(_ string, args ...string) (string, error) {
 						if args[0] == "list" {
 							return listOut, nil
 						}
@@ -302,6 +311,7 @@ func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
 	})
 
 	t.Run("standard_bool_settings", func(t *testing.T) {
+		t.Parallel()
 		state := map[string]string{
 			"Device Enabled":                     "1",
 			"libinput Tapping Enabled":           "0",
@@ -315,7 +325,7 @@ func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
 			for k, v := range state {
 				sb.WriteString("\t" + k + " (")
 				sb.WriteString(strings.Repeat("1", 0))
-				sb.WriteString(string(rune('0' + id%10)))
+				sb.WriteRune(rune('0' + id%10))
 				sb.WriteString("):\t" + v + "\n")
 				id++
 			}
@@ -323,7 +333,7 @@ func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
 		}
 		r := &fakeRunner{
 			bins: map[string]bool{"xinput": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, args ...string) (string, error) {
 				if args[0] == "list" {
 					return listOut, nil
 				}
@@ -361,6 +371,7 @@ func TestXinputPointerBoolSettingsAndAccelTuples(t *testing.T) {
 }
 
 func TestXinputOptionsInterface(t *testing.T) {
+	t.Parallel()
 	listOut := `⎜   ↳ ELAN Touchpad          	id=9	[slave  pointer  (2)]`
 	propsOut := `Device 'ELAN Touchpad':
 	Device Enabled (181):	1

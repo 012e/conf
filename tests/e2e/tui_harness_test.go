@@ -90,7 +90,7 @@ func startTUI(t *testing.T, args []string, opts ...tuiOption) *tuiSession {
 	}
 
 	bin := confBinary(t)
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(t.Context(), bin, args...)
 
 	env := os.Environ()
 	defaultEnv := []envOption{
@@ -140,8 +140,7 @@ func startTUI(t *testing.T, args []string, opts ...tuiOption) *tuiSession {
 		waitErr := s.cmd.Wait()
 		code := 0
 		if waitErr != nil {
-			var exitErr *exec.ExitError
-			if errors.As(waitErr, &exitErr) {
+			if exitErr, ok := errors.AsType[*exec.ExitError](waitErr); ok {
 				code = exitErr.ExitCode()
 			} else {
 				code = -1
@@ -199,9 +198,9 @@ func (s *tuiSession) Screen() string {
 	cols, rows := s.vt.Size()
 	lines := make([]string, rows)
 	var b strings.Builder
-	for y := 0; y < rows; y++ {
+	for y := range rows {
 		b.Reset()
-		for x := 0; x < cols; x++ {
+		for x := range cols {
 			ch := s.vt.Cell(x, y).Char
 			if ch == 0 {
 				ch = ' '
@@ -229,8 +228,8 @@ func (s *tuiSession) IsAltScreen() bool {
 // returning its display column (accounting for wide/multi-byte runes) and row.
 func (s *tuiSession) FindText(substr string) (col, row int, ok bool) {
 	for r, line := range s.Lines() {
-		if idx := strings.Index(line, substr); idx >= 0 {
-			return ansi.StringWidth(line[:idx]), r, true
+		if before, _, ok := strings.Cut(line, substr); ok {
+			return ansi.StringWidth(before), r, true
 		}
 	}
 	return 0, 0, false
@@ -305,17 +304,17 @@ func (s *tuiSession) SendText(text string) {
 	s.sendBytes([]byte(text))
 }
 
-func (s *tuiSession) PressEnter()    { s.sendBytes([]byte("\r")) }
-func (s *tuiSession) PressEsc()      { s.sendBytes([]byte("\x1b")) }
-func (s *tuiSession) PressTab()      { s.sendBytes([]byte("\t")) }
-func (s *tuiSession) PressShiftTab() { s.sendBytes([]byte("\x1b[Z")) }
+func (s *tuiSession) PressEnter()     { s.sendBytes([]byte("\r")) }
+func (s *tuiSession) PressEsc()       { s.sendBytes([]byte("\x1b")) }
+func (s *tuiSession) PressTab()       { s.sendBytes([]byte("\t")) }
+func (s *tuiSession) PressShiftTab()  { s.sendBytes([]byte("\x1b[Z")) }
 func (s *tuiSession) PressBackspace() { s.sendBytes([]byte("\x7f")) }
-func (s *tuiSession) PressCtrlC()    { s.sendBytes([]byte("\x03")) }
-func (s *tuiSession) PressUp()       { s.sendBytes([]byte("\x1b[A")) }
-func (s *tuiSession) PressDown()     { s.sendBytes([]byte("\x1b[B")) }
-func (s *tuiSession) PressRight()    { s.sendBytes([]byte("\x1b[C")) }
-func (s *tuiSession) PressLeft()     { s.sendBytes([]byte("\x1b[D")) }
-func (s *tuiSession) PressSpace()    { s.sendBytes([]byte(" ")) }
+func (s *tuiSession) PressCtrlC()     { s.sendBytes([]byte("\x03")) }
+func (s *tuiSession) PressUp()        { s.sendBytes([]byte("\x1b[A")) }
+func (s *tuiSession) PressDown()      { s.sendBytes([]byte("\x1b[B")) }
+func (s *tuiSession) PressRight()     { s.sendBytes([]byte("\x1b[C")) }
+func (s *tuiSession) PressLeft()      { s.sendBytes([]byte("\x1b[D")) }
+func (s *tuiSession) PressSpace()     { s.sendBytes([]byte(" ")) }
 
 func (s *tuiSession) Click(col, row int) {
 	// SGR mouse mode uses 1-based coordinates.

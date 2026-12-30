@@ -168,6 +168,7 @@ func newKBEnv(fk domain.Keyboard, jsonOut bool) (*cli.Env, *bytes.Buffer, *bytes
 }
 
 func TestKeyboardLayoutListAndCompletions(t *testing.T) {
+	t.Parallel()
 	fk := &fakeKeyboardBase{
 		layout:  domain.KeyboardLayoutState{Backend: "fake-kb", Layout: "us", Variant: "intl"},
 		layouts: sampleLayouts(),
@@ -264,6 +265,7 @@ func TestKeyboardLayoutListAndCompletions(t *testing.T) {
 }
 
 func TestKeyboardLayoutGetAndSet(t *testing.T) {
+	t.Parallel()
 	fk := &fakeKeyboardBase{
 		layout: domain.KeyboardLayoutState{Backend: "fake-kb", Layout: "us", Variant: "intl"},
 	}
@@ -298,6 +300,7 @@ func TestKeyboardLayoutGetAndSet(t *testing.T) {
 }
 
 func TestKeyboardRepeatCommands(t *testing.T) {
+	t.Parallel()
 	newFK := func() *fakeKeyboard {
 		return &fakeKeyboard{
 			fakeKeyboardBase: &fakeKeyboardBase{},
@@ -306,6 +309,7 @@ func TestKeyboardRepeatCommands(t *testing.T) {
 	}
 
 	t.Run("get_on_off_toggle", func(t *testing.T) {
+		t.Parallel()
 		fk := newFK()
 		env, stdout, _ := newKBEnv(fk, false)
 		cmd := keyboard.New(env)
@@ -339,6 +343,7 @@ func TestKeyboardRepeatCommands(t *testing.T) {
 	})
 
 	t.Run("set_positional_and_flags_and_units", func(t *testing.T) {
+		t.Parallel()
 		fk := newFK()
 		env, stdout, _ := newKBEnv(fk, false)
 
@@ -373,6 +378,7 @@ func TestKeyboardRepeatCommands(t *testing.T) {
 	})
 
 	t.Run("set_rejects_invalid_args", func(t *testing.T) {
+		t.Parallel()
 		cases := [][]string{
 			{"repeat", "set"},
 			{"repeat", "set", "200"},
@@ -401,6 +407,7 @@ func TestKeyboardRepeatCommands(t *testing.T) {
 	})
 
 	t.Run("unsupported_backend", func(t *testing.T) {
+		t.Parallel()
 		env, _, _ := newKBEnv(&fakeKeyboardBase{}, false)
 		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true
@@ -414,6 +421,7 @@ func TestKeyboardRepeatCommands(t *testing.T) {
 }
 
 func TestKeyboardCapsLockCommands(t *testing.T) {
+	t.Parallel()
 	fk := &fakeKeyboard{fakeKeyboardBase: &fakeKeyboardBase{}, caps: domain.CapsLockDefault}
 	env, stdout, _ := newKBEnv(fk, false)
 
@@ -466,7 +474,9 @@ func TestKeyboardCapsLockCommands(t *testing.T) {
 }
 
 func TestKeyboardOptionCommandsAndUnsupported(t *testing.T) {
+	t.Parallel()
 	t.Run("list_clear_json", func(t *testing.T) {
+		t.Parallel()
 		fk := &fakeKeyboard{
 			fakeKeyboardBase: &fakeKeyboardBase{},
 			options:          []string{"ctrl:nocaps"},
@@ -502,6 +512,7 @@ func TestKeyboardOptionCommandsAndUnsupported(t *testing.T) {
 	})
 
 	t.Run("add_replace_remove_toggle_set", func(t *testing.T) {
+		t.Parallel()
 		fk := &fakeKeyboard{
 			fakeKeyboardBase: &fakeKeyboardBase{},
 			options:          []string{"caps:escape", "compose:ralt"},
@@ -557,6 +568,7 @@ func TestKeyboardOptionCommandsAndUnsupported(t *testing.T) {
 	})
 
 	t.Run("unsupported_backend", func(t *testing.T) {
+		t.Parallel()
 		env, _, _ := newKBEnv(&fakeKeyboardBase{}, false)
 		cmd := keyboard.New(env)
 		cmd.SilenceUsage = true

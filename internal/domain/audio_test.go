@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseVolume(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in        string
 		want      int
@@ -59,6 +60,7 @@ func TestParseVolume(t *testing.T) {
 }
 
 func TestParseVolumeStep(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in        string
 		want      int

@@ -381,7 +381,7 @@ func completeDesktop(_ *cobra.Command, _ []string, toComplete string) ([]string,
 	}
 
 	if xdg := os.Getenv("XDG_CURRENT_DESKTOP"); xdg != "" {
-		for _, part := range strings.Split(xdg, ":") {
+		for part := range strings.SplitSeq(xdg, ":") {
 			add(part)
 		}
 	}

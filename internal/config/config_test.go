@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseString(t *testing.T) {
+	t.Parallel()
 	src := `
 # top comment
 [backends]
@@ -49,6 +50,7 @@ headset = "alsa_output.usb-Plantronics#1"
 }
 
 func TestParseInvalidTOML(t *testing.T) {
+	t.Parallel()
 	if _, err := config.ParseString(`[backends\naudio = `); err == nil {
 		t.Fatalf("expected error for invalid TOML")
 	}
@@ -102,6 +104,7 @@ func TestLoadWithDomains(t *testing.T) {
 }
 
 func TestMixedCaseKeyLookup(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		Backends: map[string]string{
 			"Audio": "pactl",
@@ -157,6 +160,7 @@ func TestLoadWithOptions(t *testing.T) {
 }
 
 func TestLoadWithOptionsRequireFile(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing.toml")
 	_, err := config.LoadWithOptions(missing, config.LoadOptions{
 		Domains:     config.KnownDomains(),

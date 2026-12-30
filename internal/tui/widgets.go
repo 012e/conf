@@ -21,13 +21,7 @@ func RenderProgressBar(percent, width int, p term.Palette) string {
 		percent = 100
 	}
 
-	filled := (percent*width + 50) / 100
-	if filled > width {
-		filled = width
-	}
-	if filled < 0 {
-		filled = 0
-	}
+	filled := max(min((percent*width+50)/100, width), 0)
 	empty := width - filled
 
 	var b strings.Builder

@@ -35,16 +35,19 @@ func showOutput(powered string) string {
 }
 
 func TestBluetoothctlProbe(t *testing.T) {
+	t.Parallel()
 	t.Run("missing binary", func(t *testing.T) {
+		t.Parallel()
 		if res := bluetooth.BluetoothctlFactory(&fakeRunner{}).Probe(); res.OK {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
 
 	t.Run("controller unavailable", func(t *testing.T) {
+		t.Parallel()
 		f := bluetooth.BluetoothctlFactory(&fakeRunner{
 			bins: map[string]bool{"bluetoothctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return "", errors.New("no default controller")
 			},
 		})
@@ -54,9 +57,10 @@ func TestBluetoothctlProbe(t *testing.T) {
 	})
 
 	t.Run("available", func(t *testing.T) {
+		t.Parallel()
 		f := bluetooth.BluetoothctlFactory(&fakeRunner{
 			bins: map[string]bool{"bluetoothctl": true},
-			runFn: func(name string, args ...string) (string, error) {
+			runFn: func(_ string, _ ...string) (string, error) {
 				return showOutput("yes"), nil
 			},
 		})
@@ -67,9 +71,10 @@ func TestBluetoothctlProbe(t *testing.T) {
 }
 
 func TestBluetoothctlStatus(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{
 		bins: map[string]bool{"bluetoothctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, _ ...string) (string, error) {
 			return showOutput("yes"), nil
 		},
 	}
@@ -87,7 +92,7 @@ func TestBluetoothctlStatus(t *testing.T) {
 
 	rErr := &fakeRunner{
 		bins: map[string]bool{"bluetoothctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, _ ...string) (string, error) {
 			return "", errors.New("show failed")
 		},
 	}
@@ -98,6 +103,7 @@ func TestBluetoothctlStatus(t *testing.T) {
 }
 
 func TestBluetoothctlSetPower(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name          string
 		initial       bool
@@ -117,6 +123,7 @@ func TestBluetoothctlSetPower(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			powered := tc.initial
 			var gotArg string
 			showCalls := 0
@@ -176,6 +183,7 @@ func newManager(t *testing.T, r *fakeRunner) domain.BluetoothManager {
 }
 
 func TestBluetoothctlListAdaptersMultiController(t *testing.T) {
+	t.Parallel()
 	r := &fakeRunner{
 		bins: map[string]bool{"bluetoothctl": true},
 		runFn: func(name string, args ...string) (string, error) {
@@ -272,6 +280,7 @@ func TestBluetoothctlListAdaptersMultiController(t *testing.T) {
 }
 
 func TestBluetoothctlListAdaptersFallbackAndDevicesError(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		listOut   string
@@ -284,9 +293,10 @@ func TestBluetoothctlListAdaptersFallbackAndDevicesError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := &fakeRunner{
 				bins: map[string]bool{"bluetoothctl": true},
-				runFn: func(name string, args ...string) (string, error) {
+				runFn: func(_ string, args ...string) (string, error) {
 					key := strings.Join(args, " ")
 					switch key {
 					case "list":
@@ -334,6 +344,7 @@ func TestBluetoothctlListAdaptersFallbackAndDevicesError(t *testing.T) {
 }
 
 func TestBluetoothctlManagerMutations(t *testing.T) {
+	t.Parallel()
 	const (
 		adapterMAC = "AA:BB:CC:DD:EE:FF"
 		deviceMAC  = "11:22:33:44:55:66"
@@ -418,6 +429,7 @@ func TestBluetoothctlManagerMutations(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			var got [][]string
 			r := &fakeRunner{
 				bins: map[string]bool{"bluetoothctl": true},
@@ -447,10 +459,11 @@ func TestBluetoothctlManagerMutations(t *testing.T) {
 }
 
 func TestBluetoothctlSetDeviceAliasError(t *testing.T) {
+	t.Parallel()
 	var ran bool
 	r := &fakeRunner{
 		bins: map[string]bool{"bluetoothctl": true},
-		runFn: func(name string, args ...string) (string, error) {
+		runFn: func(_ string, _ ...string) (string, error) {
 			ran = true
 			return "", nil
 		},

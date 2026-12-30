@@ -9,12 +9,13 @@ import (
 )
 
 func TestNotifyPauseAndClose(t *testing.T) {
+	t.Parallel() // sole dunst mutator
 	requireEnv(t, "DBUS_SESSION_BUS_ADDRESS")
 	requireTool(t, "dunstctl")
 	_, env := isolatedConfigOpts(t)
 
 	// Confirm dunst is reachable.
-	if err := exec.Command("dunstctl", "is-paused").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "dunstctl", "is-paused").Run(); err != nil {
 		t.Skipf("dunst daemon not reachable: %v", err)
 	}
 
@@ -52,7 +53,7 @@ func TestNotifyPauseAndClose(t *testing.T) {
 
 	// If notify-send is installed, emit a real notification before clearing all.
 	if _, err := exec.LookPath("notify-send"); err == nil {
-		_ = exec.Command("notify-send", "conf-e2e", "hello from e2e test").Run()
+		_ = exec.CommandContext(t.Context(), "notify-send", "conf-e2e", "hello from e2e test").Run()
 	}
 
 	clearRes := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "notify", "clear"}, env...).Stdout)

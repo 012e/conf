@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -257,11 +258,8 @@ func (b *mimeappsBackend) GetDefault(mimeType, desktop string) (domain.MimeDefau
 		addFallback(entry.desktopID, entry.source)
 	}
 	for _, app := range installedList {
-		for _, advertised := range app.MimeTypes {
-			if advertised == mt {
-				addFallback(app.ID, app.Path)
-				break
-			}
+		if slices.Contains(app.MimeTypes, mt) {
+			addFallback(app.ID, app.Path)
 		}
 	}
 

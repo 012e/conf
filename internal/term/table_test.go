@@ -12,6 +12,7 @@ import (
 )
 
 func TestTablePlainAndAligned(t *testing.T) {
+	t.Parallel()
 	p := term.Plain()
 	out := p.Table(
 		[]string{"ID", "NAME"},
@@ -33,6 +34,7 @@ func TestTablePlainAndAligned(t *testing.T) {
 }
 
 func TestTableKeepsCompactWhenUnderWidth(t *testing.T) {
+	t.Parallel()
 	p := term.Plain()
 	out := p.Table(
 		[]string{"ID", "NAME"},
@@ -46,6 +48,7 @@ func TestTableKeepsCompactWhenUnderWidth(t *testing.T) {
 }
 
 func TestTableColoredAndWrapped(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	p := term.NewPaletteWithProfile(&buf, termenv.TrueColor)
 	out := p.Table(
@@ -75,6 +78,7 @@ func TestTableColoredAndWrapped(t *testing.T) {
 }
 
 func TestTableKeepsRightBorderWhenSlightlyNarrowerThanNatural(t *testing.T) {
+	t.Parallel()
 	p := term.Plain()
 	rows := [][]string{
 		{"altwin:swap_lalt_lwin", "Alt and Win behavior", "Left Alt is swapped with Left Win"},
@@ -104,6 +108,7 @@ func TestTerminalWidthFromColumns(t *testing.T) {
 }
 
 func TestTableNoWrapKeepsKeyColumnsIntact(t *testing.T) {
+	t.Parallel()
 	p := term.Plain()
 	rows := [][]string{
 		{"audio", "wpctl", "100", "ACTIVE", "wpctl connected to PipeWire/WirePlumber"},

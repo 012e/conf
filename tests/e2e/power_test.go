@@ -12,6 +12,7 @@ import (
 )
 
 func TestPowerProfileLifecycleAndErrors(t *testing.T) {
+	t.Parallel()
 	_, base := isolatedConfigOpts(t)
 	binDir := t.TempDir()
 	stateFile := filepath.Join(t.TempDir(), "power-profile")

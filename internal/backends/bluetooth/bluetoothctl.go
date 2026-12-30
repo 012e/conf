@@ -48,16 +48,17 @@ func (b *btBackend) Status() (domain.BluetoothStatus, error) {
 		return domain.BluetoothStatus{}, err
 	}
 	st := domain.BluetoothStatus{Backend: backendName}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "Controller ") {
+		switch {
+		case strings.HasPrefix(t, "Controller "):
 			fields := strings.Fields(t)
 			if len(fields) >= 2 {
 				st.Controller = fields[1]
 			}
-		} else if strings.HasPrefix(t, "Name:") {
+		case strings.HasPrefix(t, "Name:"):
 			st.Name = strings.TrimSpace(strings.TrimPrefix(t, "Name:"))
-		} else if strings.HasPrefix(t, "Powered:") {
+		case strings.HasPrefix(t, "Powered:"):
 			st.Powered = strings.EqualFold(strings.TrimSpace(strings.TrimPrefix(t, "Powered:")), "yes")
 		}
 	}
@@ -271,7 +272,7 @@ func boolOnOff(on bool) string {
 
 func parseControllers(out string) []btControllerEntry {
 	var controllers []btControllerEntry
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(line)
 		if !strings.HasPrefix(t, "Controller ") {
 			continue
@@ -298,7 +299,7 @@ func parseAdapterShow(out, fallbackAddr, fallbackName string) domain.BluetoothAd
 		Name:    fallbackName,
 		Devices: []domain.BluetoothDevice{},
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(t, "Controller "):
@@ -331,7 +332,7 @@ func parseAdapterShow(out, fallbackAddr, fallbackName string) domain.BluetoothAd
 
 func parseDevices(out string) []btDeviceEntry {
 	var devices []btDeviceEntry
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(line)
 		if !strings.HasPrefix(t, "Device ") {
 			continue
@@ -353,7 +354,7 @@ func parseDeviceInfo(out, fallbackAddr, fallbackName string) domain.BluetoothDev
 		Address: fallbackAddr,
 		Name:    fallbackName,
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(t, "Device "):

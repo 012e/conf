@@ -7,6 +7,7 @@ import (
 )
 
 func TestNormalizeBatteryState(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want domain.BatteryState

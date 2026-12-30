@@ -14,8 +14,10 @@ import (
 )
 
 func TestAudioPactlFullFlow(t *testing.T) {
+	t.Parallel()
+	lockResource(t, &audioDaemonMu)
 	requireTool(t, "pactl")
-	if err := exec.Command("pactl", "info").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "pactl", "info").Run(); err != nil {
 		t.Skipf("PulseAudio/pipewire-pulse server not reachable: %v", err)
 	}
 
@@ -142,8 +144,10 @@ func TestAudioPactlFullFlow(t *testing.T) {
 }
 
 func TestAudioWpctlIfAvailable(t *testing.T) {
+	t.Parallel()
+	lockResource(t, &audioDaemonMu)
 	requireTool(t, "wpctl")
-	if err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Run(); err != nil {
 		t.Skipf("PipeWire/WirePlumber not reachable via wpctl: %v", err)
 	}
 
@@ -241,8 +245,10 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 }
 
 func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
+	t.Parallel()
+	lockResource(t, &audioDaemonMu)
 	requireTool(t, "pactl")
-	if err := exec.Command("pactl", "info").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "pactl", "info").Run(); err != nil {
 		t.Skipf("PulseAudio/pipewire-pulse server not reachable: %v", err)
 	}
 
@@ -337,12 +343,14 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 }
 
 func TestAudioAmixerLifecycleAndFallback(t *testing.T) {
+	t.Parallel()
+	lockResource(t, &audioDaemonMu)
 	requireTool(t, "amixer")
 	amixerPath, err := exec.LookPath("amixer")
 	if err != nil {
 		t.Skipf("amixer not found in PATH: %v", err)
 	}
-	if err := exec.Command("amixer", "sget", "Master").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "amixer", "sget", "Master").Run(); err != nil {
 		t.Skipf("ALSA Master control not reachable via amixer: %v", err)
 	}
 

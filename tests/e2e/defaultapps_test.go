@@ -83,6 +83,7 @@ MimeType=application/pdf;
 }
 
 func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
+	t.Parallel()
 	xdgConfig, _, env := setupIsolatedXDGApps(t)
 
 	// Seed a user comment in mimeapps.list so we can verify preservation across writes.
@@ -234,6 +235,7 @@ func TestDefaultAppsMimeappsLifecycle(t *testing.T) {
 }
 
 func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
+	t.Parallel()
 	_, _, env := setupIsolatedXDGApps(t)
 
 	// Layer 1 rejects MIME types and suggests `default-apps mime`.
@@ -302,6 +304,7 @@ func TestDefaultAppsLayerSeparationAndCompletion(t *testing.T) {
 }
 
 func TestDefaultAppsXdgMimeBackend(t *testing.T) {
+	t.Parallel()
 	requireTool(t, "xdg-mime")
 	_, _, env := setupIsolatedXDGApps(t)
 
@@ -332,6 +335,7 @@ func TestDefaultAppsXdgMimeBackend(t *testing.T) {
 }
 
 func TestDefaultAppsEdgeCasesAndXdgMimeGuards(t *testing.T) {
+	t.Parallel()
 	xdgConfig, _, env := setupIsolatedXDGApps(t)
 
 	// 1. Wildcard MIME (text/*) set/get/unset.

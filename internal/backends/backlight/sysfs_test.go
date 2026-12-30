@@ -10,6 +10,7 @@ import (
 )
 
 func TestComputeAbsoluteBrightness(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		percent int
@@ -30,6 +31,7 @@ func TestComputeAbsoluteBrightness(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := backlight.ComputeAbsoluteBrightness(tc.percent, tc.max)
 			if tc.wantErr {
 				if err == nil {
@@ -48,6 +50,7 @@ func TestComputeAbsoluteBrightness(t *testing.T) {
 }
 
 func TestComputeAdjustedBrightness(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		delta   int
@@ -65,6 +68,7 @@ func TestComputeAdjustedBrightness(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := backlight.ComputeAdjustedBrightness(tc.delta, tc.cur, tc.max)
 			if tc.wantErr {
 				if err == nil {
@@ -189,6 +193,7 @@ func TestSysfsFactoryWithBase(t *testing.T) {
 }
 
 func TestSysfsFactoryWithBaseFuncLazyDevice(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	for _, dev := range []struct {
 		name string

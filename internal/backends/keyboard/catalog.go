@@ -89,7 +89,7 @@ func ParseLayoutCatalogLST(content string) []domain.KeyboardLayout {
 	idxByName := map[string]int{}
 	section := ""
 
-	for _, raw := range strings.Split(content, "\n") {
+	for raw := range strings.SplitSeq(content, "\n") {
 		trimmed := strings.TrimSpace(raw)
 		if strings.HasPrefix(trimmed, "!") {
 			section = trimmed
@@ -212,7 +212,7 @@ func ParseOptionCatalogLST(content string) []domain.KeyboardOption {
 	var out []domain.KeyboardOption
 
 	inOptions := false
-	for _, raw := range strings.Split(content, "\n") {
+	for raw := range strings.SplitSeq(content, "\n") {
 		trimmed := strings.TrimSpace(raw)
 		if strings.HasPrefix(trimmed, "!") {
 			inOptions = trimmed == "! option"
@@ -258,7 +258,7 @@ func ParseOptionRules(content string, preferred map[string]bool) map[string]stri
 	chosen := map[string]candidate{}
 
 	inOptions := false
-	for _, raw := range strings.Split(content, "\n") {
+	for raw := range strings.SplitSeq(content, "\n") {
 		trimmed := strings.TrimSpace(raw)
 		if strings.HasPrefix(trimmed, "//") {
 			continue
@@ -360,7 +360,7 @@ func ParseActiveSymbols(xkbcompOut string, symMap map[string]string) []string {
 func SplitOptions(raw string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		p := strings.TrimSpace(part)
 		if p == "" || seen[p] {
 			continue

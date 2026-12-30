@@ -55,7 +55,7 @@ func parseGlobs2File(path string, dirOrder int) []globRule {
 		}
 		cs := false
 		if len(parts) >= 4 {
-			for _, flag := range strings.Split(parts[3], ",") {
+			for flag := range strings.SplitSeq(parts[3], ",") {
 				if strings.TrimSpace(flag) == "cs" {
 					cs = true
 					break
