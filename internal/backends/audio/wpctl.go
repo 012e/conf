@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	wpctlBackendName     = "wpctl"
-	wpctlDefaultSink     = "@DEFAULT_AUDIO_SINK@"
-	wpctlVolumeLimit     = "1.5"
-	wpctlSettleAttempts  = 10
-	wpctlSettleRetryWait = 25 * time.Millisecond
+	wpctlBackendName      = "wpctl"
+	wpctlDefaultSink      = "@DEFAULT_AUDIO_SINK@"
+	wpctlVolumeLimit      = "1.5"
+	wpctlMutationAttempts = 2
+	wpctlSettleAttempts   = 8
+	wpctlSettleRetryWait  = 25 * time.Millisecond
 )
 
 var (
@@ -205,25 +206,32 @@ func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
 	return st, nil
 }
 
-// waitVolumeChange polls `wpctl get-volume` briefly after a mutation because
-// `wpctl set-volume` / `wpctl set-mute` exit as soon as the PipeWire param
-// request is queued, before PipeWire's audio thread flushes the updated state.
-func (b *wpctlBackend) waitVolumeChange(settled func(vol int, muted bool) bool) (int, bool, error) {
+// runAndWaitVolume executes a wpctl mutation and polls `wpctl get-volume`
+// because `wpctl set-volume` / `wpctl set-mute` exit as soon as the PipeWire
+// param request is queued, before PipeWire's audio thread flushes the updated
+// state. If the first attempt never settles (e.g. a dropped or overwritten
+// route update), it retries the mutation once.
+func (b *wpctlBackend) runAndWaitVolume(run func() error, settled func(vol int, muted bool) bool) (int, bool, error) {
 	var (
 		vol   int
 		muted bool
 		err   error
 	)
-	for i := range wpctlSettleAttempts {
-		vol, muted, err = b.getVolume()
-		if err != nil {
+	for range wpctlMutationAttempts {
+		if err := run(); err != nil {
 			return 0, false, err
 		}
-		if settled == nil || settled(vol, muted) {
-			return vol, muted, nil
-		}
-		if i+1 < wpctlSettleAttempts {
-			time.Sleep(wpctlSettleRetryWait)
+		for i := range wpctlSettleAttempts {
+			vol, muted, err = b.getVolume()
+			if err != nil {
+				return 0, false, err
+			}
+			if settled == nil || settled(vol, muted) {
+				return vol, muted, nil
+			}
+			if i+1 < wpctlSettleAttempts {
+				time.Sleep(wpctlSettleRetryWait)
+			}
 		}
 	}
 	return vol, muted, nil
@@ -234,10 +242,10 @@ func (b *wpctlBackend) SetVolume(percent int) (int, error) {
 		return 0, err
 	}
 	arg := fmt.Sprintf("%d%%", percent)
-	if _, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg); err != nil {
-		return 0, err
-	}
-	vol, _, err := b.waitVolumeChange(func(v int, _ bool) bool {
+	vol, _, err := b.runAndWaitVolume(func() error {
+		_, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg)
+		return err
+	}, func(v int, _ bool) bool {
 		return v == percent
 	})
 	return vol, err
@@ -251,9 +259,6 @@ func (b *wpctlBackend) AdjustVolume(delta int) (int, error) {
 	} else {
 		arg = fmt.Sprintf("%d%%-", -delta)
 	}
-	if _, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg); err != nil {
-		return 0, err
-	}
 	want := min(domain.MaxVolumePercent, max(0, beforeVol+delta))
 	var settled func(int, bool) bool
 	if beforeErr == nil && delta != 0 && want != beforeVol {
@@ -261,7 +266,10 @@ func (b *wpctlBackend) AdjustVolume(delta int) (int, error) {
 			return v != beforeVol
 		}
 	}
-	vol, _, err := b.waitVolumeChange(settled)
+	vol, _, err := b.runAndWaitVolume(func() error {
+		_, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg)
+		return err
+	}, settled)
 	return vol, err
 }
 
@@ -277,9 +285,6 @@ func (b *wpctlBackend) SetMute(mode string) (bool, error) {
 	if norm == muteModeToggle {
 		_, beforeMuted, beforeErr = b.getVolume()
 	}
-	if _, err := b.r.Run(wpctlBackendName, "set-mute", wpctlDefaultSink, norm); err != nil {
-		return false, err
-	}
 	var settled func(int, bool) bool
 	switch norm {
 	case "1":
@@ -291,7 +296,10 @@ func (b *wpctlBackend) SetMute(mode string) (bool, error) {
 			settled = func(_ int, m bool) bool { return m != beforeMuted }
 		}
 	}
-	_, muted, err := b.waitVolumeChange(settled)
+	_, muted, err := b.runAndWaitVolume(func() error {
+		_, err := b.r.Run(wpctlBackendName, "set-mute", wpctlDefaultSink, norm)
+		return err
+	}, settled)
 	return muted, err
 }
 

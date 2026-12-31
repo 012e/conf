@@ -211,17 +211,18 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 	}
 
 	// Volume set, up, down, and mute on / toggle / off against live PipeWire/WirePlumber.
-	v := testkit.MustJSON[map[string]int](t, testkit.MustRunConf(t, append(baseJSON, "volume", "set", "40%"), env...).Stdout)
-	if v["volume"] != 40 {
-		t.Fatalf("wpctl volume set 40%% = %d, want 40", v["volume"])
+	// Start at 45% rather than WirePlumber's default 40% so set actually mutates the sink.
+	v := testkit.MustJSON[map[string]int](t, testkit.MustRunConf(t, append(baseJSON, "volume", "set", "45%"), env...).Stdout)
+	if v["volume"] != 45 {
+		t.Fatalf("wpctl volume set 45%% = %d, want 45", v["volume"])
 	}
 	v = testkit.MustJSON[map[string]int](t, testkit.MustRunConf(t, append(baseJSON, "volume", "up", "10%"), env...).Stdout)
-	if v["volume"] != 50 {
-		t.Fatalf("wpctl volume up 10%% = %d, want 50", v["volume"])
+	if v["volume"] != 55 {
+		t.Fatalf("wpctl volume up 10%% = %d, want 55", v["volume"])
 	}
 	v = testkit.MustJSON[map[string]int](t, testkit.MustRunConf(t, append(baseJSON, "volume", "down", "15%"), env...).Stdout)
-	if v["volume"] != 35 {
-		t.Fatalf("wpctl volume down 15%% = %d, want 35", v["volume"])
+	if v["volume"] != 40 {
+		t.Fatalf("wpctl volume down 15%% = %d, want 40", v["volume"])
 	}
 	m := testkit.MustJSON[map[string]bool](t, testkit.MustRunConf(t, append(baseJSON, "mute", "on"), env...).Stdout)
 	if !m["muted"] {

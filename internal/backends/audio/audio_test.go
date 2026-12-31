@@ -454,3 +454,36 @@ func TestWpctlWaitsForAsyncVolumeAndMutePropagation(t *testing.T) {
 		t.Fatalf("SetMute(on) = (%v, %v), want (true, nil)", muted, err)
 	}
 }
+
+func TestWpctlRetriesDroppedVolumeAdjustment(t *testing.T) {
+	t.Parallel()
+	setCalls := 0
+	r := &fakeRunner{run: func(name string, args ...string) (string, error) {
+		cmd := strings.Join(append([]string{name}, args...), " ")
+		switch cmd {
+		case "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 10%+":
+			setCalls++
+			return "", nil
+		case "wpctl get-volume @DEFAULT_AUDIO_SINK@":
+			if setCalls < 2 {
+				return "Volume: 0.40\n", nil // first mutation dropped/overwritten
+			}
+			return "Volume: 0.50\n", nil // second mutation applied
+		default:
+			t.Errorf("unexpected command: %q", cmd)
+			return "", errors.New("unexpected command")
+		}
+	}}
+
+	b, err := audio.WpctlFactory(r).New()
+	if err != nil {
+		t.Fatalf("WpctlFactory.New() error: %v", err)
+	}
+	vol, err := b.AdjustVolume(10)
+	if err != nil || vol != 50 {
+		t.Fatalf("AdjustVolume(10) = (%d, %v), want (50, nil)", vol, err)
+	}
+	if setCalls != 2 {
+		t.Fatalf("set-volume calls = %d, want 2", setCalls)
+	}
+}
