@@ -48,7 +48,7 @@ docker run -d \
   -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
   --tmpfs /run \
   --tmpfs /run/lock \
-  --tmpfs /tmp \
+  --tmpfs /tmp:rw,exec,mode=1777 \
   "$IMAGE_TAG" >/dev/null
 
 # Wait up to ~30s for user@1000.service systemd instance to reach running or degraded.

@@ -29,13 +29,13 @@ func dbusNameHasOwner(t *testing.T, name string) bool {
 }
 
 func dbusUnixSocketPath(addr string) (string, bool) {
-	for _, entry := range strings.Split(addr, ";") {
+	for entry := range strings.SplitSeq(addr, ";") {
 		entry = strings.TrimSpace(entry)
 		rest, ok := strings.CutPrefix(entry, "unix:")
 		if !ok {
 			continue
 		}
-		for _, kv := range strings.Split(rest, ",") {
+		for kv := range strings.SplitSeq(rest, ",") {
 			if p, ok := strings.CutPrefix(kv, "path="); ok && p != "" {
 				return p, true
 			}
