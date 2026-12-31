@@ -35,7 +35,7 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 
 ```sh
 conf tui                             # open interactive desktop settings TUI
-conf tui --tab display               # open the TUI directly on the display tab
+conf tui display                     # open the TUI directly on the display tab
 
 conf doctor                          # check which system tools conf detected
 conf doctor --backend audio=pactl    # inspect with a specific domain backend override

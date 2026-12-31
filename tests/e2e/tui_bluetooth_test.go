@@ -81,7 +81,7 @@ esac
 		withEnv("BT_STATE_FILE", stateFile),
 	)
 
-	sess := startTUI(t, []string{"tui", "--tab", "bluetooth"}, withTUIEnv(envOpts...))
+	sess := startTUI(t, []string{"tui", "bluetooth"}, withTUIEnv(envOpts...))
 	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "E2E Headphones", "Advanced [+]")
 
 	screen := sess.Screen()
@@ -172,7 +172,7 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 		fakeBluez.EnvOption(),
 	)
 
-	sess := startTUI(t, []string{"tui", "--tab", "bluetooth"}, withTUIEnv(envOpts...))
+	sess := startTUI(t, []string{"tui", "bluetooth"}, withTUIEnv(envOpts...))
 	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "WH-1000XM5", "85%", "MX Master 3", "Advanced [+]")
 	screen := sess.Screen()
 	for _, unwanted := range []string{"Adapter", "hci0", "E2E-Adapter", "Fav", "[hp]", "[ms]"} {

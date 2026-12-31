@@ -53,8 +53,8 @@ func TestTUIWifiIWDFullLifecycle(t *testing.T) {
 		fakeIWD.EnvOption(),
 	)
 
-	sess := startTUI(t, []string{"tui", "--tab", "wifi"}, withTUIEnv(envOpts...))
-	sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK", "CorpEAP", "5.18 GHz", "WPA2-Personal")
+	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
+	sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK", "CorpEAP", "Advanced [+]")
 
 	// Toggle autoconnect off on HomeNet.
 	sess.SendText("t")
@@ -142,10 +142,14 @@ func TestTUIWifiIWDFullLifecycle(t *testing.T) {
 		return err == nil && strings.Contains(string(data), "EAP-Method=PWD") && strings.Contains(string(data), "EAP-Identity=alice")
 	})
 
-	// enterpriseSavedMsg focuses Known Networks; Shift+Tab moves to Device section.
-	sess.WaitFor("▸ Known Networks", defaultTUITimeout)
-	sess.PressShiftTab()
-	sess.WaitFor("▸ Device", defaultTUITimeout)
+	// From New Networks, Tab moves to Advanced, Enter expands it, and Tab moves into Devices.
+	sess.WaitFor("▸ New Networks", defaultTUITimeout)
+	sess.PressTab()
+	sess.WaitFor("▸ Advanced [+]", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Devices", "5.18 GHz", "WPA2-Personal")
+	sess.PressTab()
+	sess.WaitFor("▸ Devices", defaultTUITimeout)
 	sess.SendText("i")
 	sess.WaitForAll(defaultTUITimeout, "Adapter Info", "AX210-E2E", "Intel-E2E")
 	sess.PressEsc()
@@ -193,7 +197,7 @@ func TestTUIWifiIWDFullLifecycle(t *testing.T) {
 	// Device power off/on.
 	sess.WaitFor("▸ Known Networks", defaultTUITimeout)
 	sess.PressShiftTab()
-	sess.WaitFor("▸ Device", defaultTUITimeout)
+	sess.WaitFor("▸ Devices", defaultTUITimeout)
 	sess.SendText("o")
 	waitForWifiCondition(t, "device powered off", defaultTUITimeout, func() bool {
 		return !fakeIWD.Powered()
@@ -205,6 +209,140 @@ func TestTUIWifiIWDFullLifecycle(t *testing.T) {
 	})
 
 	// Clean exit unregisters agent.
+	sess.SendText("q")
+	sess.MustExitZero(defaultTUITimeout)
+	if fakeIWD.AgentRegistered() {
+		t.Errorf("expected iwd agent to be unregistered on exit")
+	}
+}
+
+func TestTUIWifiIWDErrorAndEdgeCases(t *testing.T) {
+	_, base := isolatedConfigOpts(t)
+	storageDir := t.TempDir()
+	fakeIWD := startFakeIWD(t)
+	envOpts := append(append([]envOption(nil), base...),
+		withEnv("XDG_DATA_HOME", t.TempDir()),
+		withEnv("CONF_IWD_STORAGE_DIR", storageDir),
+		fakeIWD.EnvOption(),
+	)
+
+	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
+	sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK", "Advanced [+]")
+
+	// Disconnect HomeNet so ConnectedName() checks stay unambiguous.
+	waitForCursorLine(sess, "HomeNet", defaultTUITimeout)
+	sess.PressEnter()
+	waitForWifiCondition(t, "HomeNet disconnected", defaultTUITimeout, func() bool {
+		return fakeIWD.ConnectedName() == ""
+	})
+
+	// Move to New Networks.
+	sess.PressTab()
+	sess.WaitFor("▸ New Networks", defaultTUITimeout)
+
+	// 1. Empty SSID validation in Connect Hidden Network modal.
+	sess.SendText("n")
+	sess.WaitFor("Connect Hidden Network", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitFor("SSID cannot be empty", defaultTUITimeout)
+	sess.PressEsc()
+	sess.WaitForAbsent("Connect Hidden Network", defaultTUITimeout)
+
+	// 2. Hidden networks list toggle ('a' shows seeded hidden AP, 'a' again hides it).
+	sess.SendText("a")
+	sess.WaitForAll(defaultTUITimeout, "(hidden)", "11:22:33:44:55:66")
+	sess.SendText("a")
+	sess.WaitForAbsent("11:22:33:44:55:66", defaultTUITimeout)
+	sess.WaitForAbsent("(hidden)", defaultTUITimeout)
+
+	// 3. Auth modal cancellation (Esc on GuestPSK passphrase prompt).
+	waitForCursorLine(sess, "GuestPSK", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Enter Passphrase", "GuestPSK")
+	sess.PressEsc()
+	sess.WaitForAbsent("Enter Passphrase", defaultTUITimeout)
+	if got := fakeIWD.ConnectedName(); got != "" {
+		t.Fatalf("expected no connected network after canceling auth modal, got %q", got)
+	}
+
+	// 4. Wrong passphrase failure on GuestPSK.
+	waitForCursorLine(sess, "GuestPSK", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Enter Passphrase", "GuestPSK")
+	sess.SendText("wrongpass")
+	sess.PressEnter()
+	sess.WaitForAbsent("Enter Passphrase", defaultTUITimeout)
+	sess.WaitFor("operation failed", defaultTUITimeout)
+	if got := fakeIWD.ConnectedName(); got != "" {
+		t.Fatalf("expected no connected network after wrong passphrase, got %q", got)
+	}
+
+	// 6. Direct switch between two known networks (connect GuestPSK so both HomeNet and GuestPSK are known).
+	waitForCursorLine(sess, "GuestPSK", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Enter Passphrase", "GuestPSK")
+	sess.SendText("guestpass")
+	sess.PressEnter()
+	sess.WaitForAbsent("Enter Passphrase", defaultTUITimeout)
+	waitForWifiCondition(t, "GuestPSK connected", defaultTUITimeout, func() bool {
+		return fakeIWD.ConnectedName() == "GuestPSK"
+	})
+
+	// Return to Known Networks and press Enter on HomeNet to switch directly without disconnecting first.
+	sess.PressShiftTab()
+	sess.WaitFor("▸ Known Networks", defaultTUITimeout)
+	waitForCursorLine(sess, "HomeNet", defaultTUITimeout)
+	sess.PressEnter()
+	waitForWifiCondition(t, "directly switched to HomeNet", defaultTUITimeout, func() bool {
+		return fakeIWD.ConnectedName() == "HomeNet"
+	})
+
+	// 5. Empty SSID validation in Start Access Point modal.
+	sess.SendText("\x12") // Ctrl+R
+	sess.WaitFor("Switch Mode", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitForAbsent("Switch Mode", defaultTUITimeout)
+	waitForWifiCondition(t, "mode switched to ap", defaultTUITimeout, func() bool {
+		return fakeIWD.Mode() == "ap"
+	})
+	sess.WaitFor("▸ Access Point", defaultTUITimeout)
+	sess.SendText("n")
+	sess.WaitFor("Start Access Point", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitFor("SSID cannot be empty", defaultTUITimeout)
+	sess.PressEsc()
+	sess.WaitForAbsent("Start Access Point", defaultTUITimeout)
+
+	// 8. Clean exit unregisters agent.
+	sess.SendText("q")
+	sess.MustExitZero(defaultTUITimeout)
+	if fakeIWD.AgentRegistered() {
+		t.Errorf("expected iwd agent to be unregistered on exit")
+	}
+}
+
+func TestTUIWifiIWDPoweredOffShortcut(t *testing.T) {
+	_, base := isolatedConfigOpts(t)
+	fakeIWD := startFakeIWD(t)
+	fakeIWD.SetPowered(false)
+
+	envOpts := append(append([]envOption(nil), base...),
+		withEnv("XDG_DATA_HOME", t.TempDir()),
+		withEnv("CONF_IWD_STORAGE_DIR", t.TempDir()),
+		fakeIWD.EnvOption(),
+	)
+
+	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
+	sess.WaitForAll(defaultTUITimeout, "Wireless device is powered off", "Advanced [+]")
+
+	// Press 'o' directly while Advanced [+] is collapsed to power the device back on.
+	sess.SendText("o")
+	waitForWifiCondition(t, "device powered on via shortcut", defaultTUITimeout, func() bool {
+		return fakeIWD.Powered()
+	})
+	sess.WaitForAbsent("Wireless device is powered off", defaultTUITimeout)
+	sess.WaitFor("HomeNet", defaultTUITimeout)
+
 	sess.SendText("q")
 	sess.MustExitZero(defaultTUITimeout)
 	if fakeIWD.AgentRegistered() {

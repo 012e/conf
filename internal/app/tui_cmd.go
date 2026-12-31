@@ -22,15 +22,29 @@ func (a *App) buildTUITabs(p term.Palette) []tui.Tab {
 }
 
 func (a *App) newTUICmd() *cobra.Command {
-	var initialTab string
-
 	cmd := &cobra.Command{
-		Use:   "tui",
+		Use:   "tui [tab]",
 		Short: "Open interactive desktop settings TUI",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		Args:  cobra.MaximumNArgs(1),
+		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+			if len(args) > 0 {
+				return nil, cobra.ShellCompDirectiveNoFileComp
+			}
+			tabs := a.buildTUITabs(a.Palette(a.Stdout))
+			ids := make([]string, 0, len(tabs))
+			for _, t := range tabs {
+				ids = append(ids, t.ID())
+			}
+			return ids, cobra.ShellCompDirectiveNoFileComp
+		},
+		RunE: func(_ *cobra.Command, args []string) error {
 			if a.JSONOutput {
 				return usageError{err: fmt.Errorf("--json is not supported by conf tui")}
+			}
+
+			var initialTab string
+			if len(args) == 1 {
+				initialTab = args[0]
 			}
 
 			p := a.Palette(a.Stdout)
@@ -55,16 +69,6 @@ func (a *App) newTUICmd() *cobra.Command {
 			return err
 		},
 	}
-
-	cmd.Flags().StringVar(&initialTab, "tab", "", "Open a specific tab by ID")
-	_ = cmd.RegisterFlagCompletionFunc("tab", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
-		tabs := a.buildTUITabs(a.Palette(a.Stdout))
-		ids := make([]string, 0, len(tabs))
-		for _, t := range tabs {
-			ids = append(ids, t.ID())
-		}
-		return ids, cobra.ShellCompDirectiveNoFileComp
-	})
 
 	return cmd
 }

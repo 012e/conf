@@ -17,8 +17,8 @@ func TestTUIWifiNetworkManagerFullLifecycle(t *testing.T) {
 		fakeNM.EnvOption(),
 	)
 
-	sess := startTUI(t, []string{"tui", "--tab", "wifi"}, withTUIEnv(envOpts...))
-	sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK", "CorpEAP", "5.18 GHz", "WPA2-Personal")
+	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
+	sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK", "CorpEAP", "Advanced [+]")
 
 	// Toggle autoconnect off on HomeNet.
 	sess.SendText("t")
@@ -108,10 +108,14 @@ func TestTUIWifiNetworkManagerFullLifecycle(t *testing.T) {
 		return fakeNM.ConnectedName() == "CorpEAP"
 	})
 
-	// enterpriseSavedMsg focuses Known Networks; Shift+Tab moves to Device section.
-	sess.WaitFor("▸ Known Networks", defaultTUITimeout)
-	sess.PressShiftTab()
-	sess.WaitFor("▸ Device", defaultTUITimeout)
+	// From New Networks, Tab moves to Advanced, Enter expands it, and Tab moves into Devices.
+	sess.WaitFor("▸ New Networks", defaultTUITimeout)
+	sess.PressTab()
+	sess.WaitFor("▸ Advanced [+]", defaultTUITimeout)
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Devices", "5.20 GHz", "WPA2-Enterprise")
+	sess.PressTab()
+	sess.WaitFor("▸ Devices", defaultTUITimeout)
 	sess.SendText("i")
 	sess.WaitForAll(defaultTUITimeout, "Adapter Info", "iwlwifi-e2e")
 	sess.PressEsc()
@@ -161,7 +165,7 @@ func TestTUIWifiNetworkManagerFullLifecycle(t *testing.T) {
 	// Device power off/on.
 	sess.WaitFor("▸ Known Networks", defaultTUITimeout)
 	sess.PressShiftTab()
-	sess.WaitFor("▸ Device", defaultTUITimeout)
+	sess.WaitFor("▸ Devices", defaultTUITimeout)
 	sess.SendText("o")
 	waitForWifiCondition(t, "device powered off", defaultTUITimeout, func() bool {
 		return !fakeNM.Powered()
@@ -178,6 +182,166 @@ func TestTUIWifiNetworkManagerFullLifecycle(t *testing.T) {
 	if fakeNM.AgentRegistered() {
 		t.Errorf("expected NetworkManager secret agent to be unregistered on exit")
 	}
+}
+
+func TestTUIWifiNetworkManagerErrorAndEdgeCases(t *testing.T) {
+	t.Run("modals_and_errors", func(t *testing.T) {
+		_, base := isolatedConfigOpts(t)
+		fakeNM := startFakeNM(t)
+		envOpts := append(append([]envOption(nil), base...),
+			withEnv("XDG_DATA_HOME", t.TempDir()),
+			fakeNM.EnvOption(),
+		)
+
+		sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
+		sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK", "Advanced [+]")
+
+		// Disconnect HomeNet so ConnectedName stays empty through auth cancellation/failure.
+		waitForCursorLine(sess, "HomeNet", defaultTUITimeout)
+		sess.PressEnter()
+		waitForWifiCondition(t, "HomeNet disconnected", defaultTUITimeout, func() bool {
+			return fakeNM.ConnectedName() == ""
+		})
+
+		// Move to New Networks.
+		sess.PressTab()
+		sess.WaitFor("▸ New Networks", defaultTUITimeout)
+
+		// 1. Empty SSID validation in Connect Hidden Network modal.
+		sess.SendText("n")
+		sess.WaitFor("Connect Hidden Network", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitFor("SSID cannot be empty", defaultTUITimeout)
+		sess.PressEsc()
+		sess.WaitForAbsent("Connect Hidden Network", defaultTUITimeout)
+
+		// 2. Hidden networks list toggle in New Networks.
+		sess.SendText("a")
+		sess.WaitForAll(defaultTUITimeout, "(hidden)", "11:22:33:44:55:66")
+		sess.SendText("a")
+		sess.WaitForAbsent("11:22:33:44:55:66", defaultTUITimeout)
+
+		// 3. Auth modal cancellation on GuestPSK.
+		waitForCursorLine(sess, "GuestPSK", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAll(defaultTUITimeout, "Enter Passphrase", "GuestPSK")
+		sess.PressEsc()
+		sess.WaitForAbsent("Enter Passphrase", defaultTUITimeout)
+		if got := fakeNM.ConnectedName(); got != "" {
+			t.Errorf("after auth modal cancel, ConnectedName() = %q, want empty", got)
+		}
+
+		// 4. Wrong passphrase failure on GuestPSK.
+		waitForCursorLine(sess, "GuestPSK", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAll(defaultTUITimeout, "Enter Passphrase", "GuestPSK")
+		sess.SendText("wrongpass")
+		sess.PressEnter()
+		sess.WaitForAbsent("Enter Passphrase", defaultTUITimeout)
+		sess.WaitFor("wrong passphrase", defaultTUITimeout)
+		if got := fakeNM.ConnectedName(); got != "" {
+			t.Errorf("after wrong passphrase, ConnectedName() = %q, want empty", got)
+		}
+
+		// 5. Empty SSID validation in Start Access Point modal.
+		sess.SendText("\x12") // Ctrl+R
+		sess.WaitFor("Switch Mode", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAbsent("Switch Mode", defaultTUITimeout)
+		sess.WaitFor("▸ Access Point", defaultTUITimeout)
+		sess.SendText("n")
+		sess.WaitFor("Start Access Point", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitFor("SSID cannot be empty", defaultTUITimeout)
+		sess.PressEsc()
+		sess.WaitForAbsent("Start Access Point", defaultTUITimeout)
+
+		// Switch back to Station mode.
+		sess.SendText("\x12") // Ctrl+R
+		sess.WaitFor("Switch Mode", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAbsent("Switch Mode", defaultTUITimeout)
+		waitForWifiCondition(t, "mode switched back to station", defaultTUITimeout, func() bool {
+			return fakeNM.Mode() == "station"
+		})
+		sess.WaitForAll(defaultTUITimeout, "▸ Known Networks", "Advanced [+]")
+
+		// 7. Powered-off shortcut: power off device from Devices, collapse Advanced, verify banner,
+		// then press o directly with Advanced [+] collapsed to power it back on.
+		sess.PressShiftTab()
+		sess.WaitFor("▸ Advanced [+]", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Devices")
+		sess.PressTab()
+		sess.WaitFor("▸ Devices", defaultTUITimeout)
+		sess.SendText("o")
+		waitForWifiCondition(t, "device powered off", defaultTUITimeout, func() bool {
+			return !fakeNM.Powered()
+		})
+		sess.WaitFor("Wireless device is powered off", defaultTUITimeout)
+		sess.PressShiftTab()
+		sess.WaitFor("▸ Advanced [-]", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAll(defaultTUITimeout, "Wireless device is powered off", "Advanced [+]")
+		sess.SendText("o")
+		waitForWifiCondition(t, "device powered back on", defaultTUITimeout, func() bool {
+			return fakeNM.Powered()
+		})
+
+		// 8. Clean exit unregisters SecretAgent.
+		sess.SendText("q")
+		sess.MustExitZero(defaultTUITimeout)
+		if fakeNM.AgentRegistered() {
+			t.Errorf("expected NetworkManager secret agent to be unregistered on exit")
+		}
+	})
+
+	t.Run("direct_switch", func(t *testing.T) {
+		_, base := isolatedConfigOpts(t)
+		fakeNM := startFakeNM(t)
+		envOpts := append(append([]envOption(nil), base...),
+			withEnv("XDG_DATA_HOME", t.TempDir()),
+			fakeNM.EnvOption(),
+		)
+
+		sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
+		sess.WaitForAll(defaultTUITimeout, "Known Networks", "HomeNet", "New Networks", "GuestPSK")
+
+		// Disconnect HomeNet so we can connect GuestPSK and make it a second known in-range network.
+		waitForCursorLine(sess, "HomeNet", defaultTUITimeout)
+		sess.PressEnter()
+		waitForWifiCondition(t, "HomeNet disconnected", defaultTUITimeout, func() bool {
+			return fakeNM.ConnectedName() == ""
+		})
+
+		sess.PressTab()
+		sess.WaitFor("▸ New Networks", defaultTUITimeout)
+		waitForCursorLine(sess, "GuestPSK", defaultTUITimeout)
+		sess.PressEnter()
+		sess.WaitForAll(defaultTUITimeout, "Enter Passphrase", "GuestPSK")
+		sess.SendText("guestpass")
+		sess.PressEnter()
+		sess.WaitForAbsent("Enter Passphrase", defaultTUITimeout)
+		waitForWifiCondition(t, "GuestPSK connected", defaultTUITimeout, func() bool {
+			return fakeNM.ConnectedName() == "GuestPSK"
+		})
+
+		// Switch back to Known Networks and press Enter on HomeNet without disconnecting GuestPSK first.
+		sess.PressShiftTab()
+		sess.WaitFor("▸ Known Networks", defaultTUITimeout)
+		waitForCursorLine(sess, "HomeNet", defaultTUITimeout)
+		sess.PressEnter()
+		waitForWifiCondition(t, "directly switched to HomeNet", defaultTUITimeout, func() bool {
+			return fakeNM.ConnectedName() == "HomeNet"
+		})
+
+		// 8. Clean exit unregisters SecretAgent.
+		sess.SendText("q")
+		sess.MustExitZero(defaultTUITimeout)
+		if fakeNM.AgentRegistered() {
+			t.Errorf("expected NetworkManager secret agent to be unregistered on exit")
+		}
+	})
 }
 
 func TestWifiDoctorNetworkManagerAndCoexistence(t *testing.T) {
