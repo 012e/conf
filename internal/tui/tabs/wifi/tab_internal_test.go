@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/domain"
 )
@@ -98,7 +98,7 @@ func TestEnterpriseFormAllMethods(t *testing.T) {
 	// Cycle through all 5 methods.
 	seen := map[domain.WifiEAPMethod]bool{form.method(): true}
 	for range 4 {
-		form.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("l")})
+		form.handleKey(tea.KeyPressMsg{Code: 'l', Text: "l"})
 		seen[form.method()] = true
 	}
 	for _, m := range eapMethods {
@@ -128,7 +128,7 @@ func TestEnterpriseFormAllMethods(t *testing.T) {
 	// TTLS phase2 choice cycling.
 	form.setMethod(domain.WifiEAPTTLS)
 	form.focus = 6 // phase2_method
-	form.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("l")})
+	form.handleKey(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	if got := form.fieldValue("phase2_method"); got != "Tunneled-CHAP" {
 		t.Errorf("TTLS phase2 = %q, want Tunneled-CHAP", got)
 	}
@@ -137,7 +137,7 @@ func TestEnterpriseFormAllMethods(t *testing.T) {
 	if form.showSecrets {
 		t.Fatal("expected secrets hidden initially")
 	}
-	form.handleKey(tea.KeyMsg{Type: tea.KeyCtrlT})
+	form.handleKey(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	if !form.showSecrets {
 		t.Fatal("expected Ctrl+T to reveal secrets")
 	}

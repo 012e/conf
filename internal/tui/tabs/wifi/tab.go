@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -30,10 +30,17 @@ const (
 	watchedRefreshInterval = 5 * time.Second
 	defaultSpinnerInterval = 250 * time.Millisecond
 
-	keyLeft  = "left"
-	keyRight = "right"
-	keyDown  = "down"
-	keyEnter = "enter"
+	keyLeft      = "left"
+	keyRight     = "right"
+	keyDown      = "down"
+	keyEnter     = "enter"
+	keyEsc       = "esc"
+	keyTab       = "tab"
+	keyShiftTab  = "shift+tab"
+	keySpace     = "space"
+	keyBackspace = "backspace"
+	keyCtrlS     = "ctrl+s"
+	keyCtrlT     = "ctrl+t"
 	actionTimeout          = 20 * time.Second
 	connectTimeout         = 60 * time.Second
 
@@ -77,7 +84,7 @@ type advancedSection struct {
 	title         string
 	visible       func() bool
 	shortHelp     func() string
-	handleKey     func(tea.KeyMsg) (tui.Tab, tea.Cmd)
+	handleKey     func(tea.KeyPressMsg) (tui.Tab, tea.Cmd)
 	moveSelection func(delta int)
 	onClick       func(index int)
 	selectedIndex func() int
@@ -191,7 +198,7 @@ func New(env *cli.Env, p term.Palette) tui.Tab {
 }
 
 func newTabWithOptions(env *cli.Env, p term.Palette, opts tabOptions) *Tab {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = term.Plain()
 	}
 	if opts.rfkillDir == "" {
@@ -463,16 +470,16 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 	case tea.MouseMsg:
 		return t.handleMouse(msg)
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return t.handleKey(msg)
 	}
 
 	return t, nil
 }
 
-func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	if t.mode != modeNormal {
-		if msg.Type == tea.KeyCtrlC {
+		if msg.String() == "ctrl+c" {
 			if t.authReq != nil {
 				replyAuth(t.authReq, domain.WifiAuthResponse{Canceled: true})
 				t.clearAuthModal()
@@ -491,10 +498,10 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	}
 
 	switch msg.String() {
-	case "tab", "l", keyRight:
+	case keyTab, "l", keyRight:
 		t.cycleSection(1)
 		return t, nil
-	case "shift+tab", "h", keyLeft:
+	case keyShiftTab, "h", keyLeft:
 		t.cycleSection(-1)
 		return t, nil
 	case "ctrl+r":
@@ -543,9 +550,9 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleAdvancedKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case keyEnter, " ":
+	case keyEnter, keySpace:
 		if t.hasAdvancedSections() {
 			t.showAdvanced = !t.showAdvanced
 			t.clampSection()
@@ -555,19 +562,19 @@ func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleModalKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch t.mode {
 	case modeAdapterInfo:
-		if msg.Type == tea.KeyEsc || msg.Type == tea.KeyEnter {
+		if msg.Code == tea.KeyEsc || msg.Code == tea.KeyEnter {
 			t.mode = modeNormal
 		}
 		return t, nil
 
 	case modeSwitchMode:
 		switch msg.String() {
-		case "esc":
+		case keyEsc:
 			t.mode = modeNormal
-		case "j", keyDown, "k", "up", "tab", "shift+tab":
+		case "j", keyDown, "k", "up", keyTab, keyShiftTab:
 			if t.switchSelectedMode == domain.WifiModeStation {
 				t.switchSelectedMode = domain.WifiModeAP
 			} else {
@@ -588,18 +595,18 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		return t, nil
 
 	case modeConnectHidden:
-		switch msg.Type {
-		case tea.KeyEsc:
+		switch msg.String() {
+		case keyEsc:
 			t.mode = modeNormal
 			t.hiddenSSID = ""
 			t.hiddenErr = ""
-		case tea.KeyBackspace:
+		case keyBackspace:
 			runes := []rune(t.hiddenSSID)
 			if len(runes) > 0 {
 				t.hiddenSSID = string(runes[:len(runes)-1])
 				t.hiddenErr = ""
 			}
-		case tea.KeyEnter:
+		case keyEnter:
 			ssid := strings.TrimSpace(t.hiddenSSID)
 			if ssid == "" {
 				t.hiddenErr = "SSID cannot be empty"
@@ -613,22 +620,24 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 				return t, nil
 			}
 			return t, t.beginConnect("", ssid, t.connectHiddenCmd(d.Path, ssid))
-		case tea.KeySpace:
+		case keySpace:
 			t.hiddenSSID += " "
 			t.hiddenErr = ""
-		case tea.KeyRunes:
-			for _, r := range msg.Runes {
-				if unicode.IsPrint(r) {
-					t.hiddenSSID += string(r)
+		default:
+			if msg.Text != "" {
+				for _, r := range msg.Text {
+					if unicode.IsPrint(r) {
+						t.hiddenSSID += string(r)
+					}
 				}
+				t.hiddenErr = ""
 			}
-			t.hiddenErr = ""
 		}
 		return t, nil
 
 	case modeShareNetwork:
 		switch msg.String() {
-		case "esc", keyEnter, "q":
+		case keyEsc, keyEnter, "q":
 			t.mode = modeNormal
 			t.shareSSID = ""
 			t.sharePassphrase = ""
@@ -638,17 +647,17 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		return t, nil
 
 	case modeStartAP:
-		switch msg.Type {
-		case tea.KeyEsc:
+		switch msg.String() {
+		case keyEsc:
 			t.mode = modeNormal
 			t.apStartSSID = ""
 			t.apStartPSK = ""
 			t.apStartErr = ""
-		case tea.KeyTab, tea.KeyShiftTab:
+		case keyTab, keyShiftTab:
 			t.apStartFocus = (t.apStartFocus + 1) % 2
-		case tea.KeyCtrlT, tea.KeyCtrlS:
+		case keyCtrlT, keyCtrlS:
 			t.apShowPSK = !t.apShowPSK
-		case tea.KeyBackspace:
+		case keyBackspace:
 			if t.apStartFocus == 0 {
 				runes := []rune(t.apStartSSID)
 				if len(runes) > 0 {
@@ -661,7 +670,7 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 				}
 			}
 			t.apStartErr = ""
-		case tea.KeyEnter:
+		case keyEnter:
 			ssid := strings.TrimSpace(t.apStartSSID)
 			if ssid == "" {
 				t.apStartErr = "SSID cannot be empty"
@@ -677,24 +686,26 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 				return t, nil
 			}
 			return t, t.startAPCmd(d.Path, ssid, psk)
-		case tea.KeySpace:
+		case keySpace:
 			if t.apStartFocus == 0 {
 				t.apStartSSID += " "
 			} else {
 				t.apStartPSK += " "
 			}
 			t.apStartErr = ""
-		case tea.KeyRunes:
-			for _, r := range msg.Runes {
-				if unicode.IsPrint(r) {
-					if t.apStartFocus == 0 {
-						t.apStartSSID += string(r)
-					} else {
-						t.apStartPSK += string(r)
+		default:
+			if msg.Text != "" {
+				for _, r := range msg.Text {
+					if unicode.IsPrint(r) {
+						if t.apStartFocus == 0 {
+							t.apStartSSID += string(r)
+						} else {
+							t.apStartPSK += string(r)
+						}
 					}
 				}
+				t.apStartErr = ""
 			}
-			t.apStartErr = ""
 		}
 		return t, nil
 
@@ -724,20 +735,20 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleSingleSecretAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (t *Tab) handleSingleSecretAuthKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
+	case keyEsc:
 		replyAuth(t.authReq, domain.WifiAuthResponse{Canceled: true})
 		t.clearAuthModal()
-	case tea.KeyTab, tea.KeyShiftTab:
+	case keyTab, keyShiftTab:
 		t.authShowSecret = !t.authShowSecret
-	case tea.KeyBackspace:
+	case keyBackspace:
 		runes := []rune(t.authInput)
 		if len(runes) > 0 {
 			t.authInput = string(runes[:len(runes)-1])
 			t.authErr = ""
 		}
-	case tea.KeyEnter:
+	case keyEnter:
 		if t.pendingConnectPath != "" && t.mode == modeAuthPassphrase {
 			netPath := t.pendingConnectPath
 			netName := t.pendingConnectName
@@ -753,32 +764,34 @@ func (t *Tab) handleSingleSecretAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		}
 		replyAuth(t.authReq, resp)
 		t.clearAuthModal()
-	case tea.KeySpace:
+	case keySpace:
 		t.authInput += " "
 		t.authErr = ""
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
-			if unicode.IsPrint(r) {
-				t.authInput += string(r)
+	default:
+		if msg.Text != "" {
+			for _, r := range msg.Text {
+				if unicode.IsPrint(r) {
+					t.authInput += string(r)
+				}
 			}
+			t.authErr = ""
 		}
-		t.authErr = ""
 	}
 	return t, nil
 }
 
-func (t *Tab) handleUserPassAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (t *Tab) handleUserPassAuthKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
+	case keyEsc:
 		replyAuth(t.authReq, domain.WifiAuthResponse{Canceled: true})
 		t.clearAuthModal()
-	case tea.KeyTab:
+	case keyTab:
 		t.authFocus = (t.authFocus + 1) % 3
-	case tea.KeyShiftTab:
+	case keyShiftTab:
 		t.authFocus = (t.authFocus + 2) % 3
-	case tea.KeyCtrlT, tea.KeyCtrlS:
+	case keyCtrlT, keyCtrlS:
 		t.authShowSecret = !t.authShowSecret
-	case tea.KeyBackspace:
+	case keyBackspace:
 		switch t.authFocus {
 		case 0:
 			runes := []rune(t.authUsername)
@@ -791,7 +804,7 @@ func (t *Tab) handleUserPassAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 				t.authInput = string(runes[:len(runes)-1])
 			}
 		}
-	case tea.KeyEnter:
+	case keyEnter:
 		if t.authFocus == 0 {
 			t.authFocus = 1
 			return t, nil
@@ -802,21 +815,23 @@ func (t *Tab) handleUserPassAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			Password:  t.authInput,
 		})
 		t.clearAuthModal()
-	case tea.KeySpace:
+	case keySpace:
 		switch t.authFocus {
 		case 0:
 			t.authUsername += " "
 		case 1:
 			t.authInput += " "
 		}
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
-			if unicode.IsPrint(r) {
-				switch t.authFocus {
-				case 0:
-					t.authUsername += string(r)
-				case 1:
-					t.authInput += string(r)
+	default:
+		if msg.Text != "" {
+			for _, r := range msg.Text {
+				if unicode.IsPrint(r) {
+					switch t.authFocus {
+					case 0:
+						t.authUsername += string(r)
+					case 1:
+						t.authInput += string(r)
+					}
 				}
 			}
 		}
@@ -824,7 +839,7 @@ func (t *Tab) handleUserPassAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleKnownKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleKnownKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	d, ok := t.currentDevice()
 	if !ok || d.Station == nil {
 		return t, nil
@@ -840,7 +855,7 @@ func (t *Tab) handleKnownKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	case "a":
 		t.showAllKnown = !t.showAllKnown
 		t.knownIdx = clampIndex(t.knownIdx, t.knownRowCount(st))
-	case keyEnter, " ":
+	case keyEnter, keySpace:
 		if total == 0 || t.manager == nil {
 			return t, nil
 		}
@@ -911,7 +926,7 @@ func (t *Tab) handleKnownKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleNewKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	d, ok := t.currentDevice()
 	if !ok || d.Station == nil {
 		return t, nil
@@ -931,7 +946,7 @@ func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		t.hiddenSSID = ""
 		t.hiddenErr = ""
 		t.mode = modeConnectHidden
-	case keyEnter, " ":
+	case keyEnter, keySpace:
 		if total == 0 || t.manager == nil {
 			return t, nil
 		}
@@ -970,7 +985,7 @@ func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleAPKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleAPKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	d, ok := t.currentDevice()
 	if !ok || d.AP == nil {
 		return t, nil
@@ -992,7 +1007,7 @@ func (t *Tab) handleAPKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleAPClientsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleAPClientsKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	d, ok := t.currentDevice()
 	if !ok || d.AP == nil {
 		return t, nil
@@ -1006,7 +1021,7 @@ func (t *Tab) handleAPClientsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleDeviceKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleDeviceKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "j", keyDown:
 		if len(t.devices) > 0 {
@@ -1054,18 +1069,20 @@ func (t *Tab) handleMouse(msg tea.MouseMsg) (tui.Tab, tea.Cmd) {
 	if t.mode != modeNormal || t.manager == nil {
 		return t, nil
 	}
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
-		t.moveSelectionInFocusedSection(-1)
+	switch m := msg.(type) {
+	case tea.MouseWheelMsg:
+		switch m.Button {
+		case tea.MouseWheelUp:
+			t.moveSelectionInFocusedSection(-1)
+		case tea.MouseWheelDown:
+			t.moveSelectionInFocusedSection(1)
+		}
 		return t, nil
-	case tea.MouseButtonWheelDown:
-		t.moveSelectionInFocusedSection(1)
-		return t, nil
-	case tea.MouseButtonLeft:
-		if msg.Action != tea.MouseActionPress {
+	case tea.MouseClickMsg:
+		if m.Button != tea.MouseLeft {
 			return t, nil
 		}
-		relY := msg.Y - t.contentOriginY
+		relY := m.Y - t.contentOriginY
 		for _, ct := range t.clickTargets {
 			if ct.y != relY {
 				continue

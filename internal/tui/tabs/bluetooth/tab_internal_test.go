@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -258,7 +258,7 @@ func TestAdvancedMultipleSections(t *testing.T) {
 				diagIdx = index
 			}
 		},
-		handleKey: func(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+		handleKey: func(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 			switch msg.String() {
 			case "j", "down":
 				diagIdx = wrapIndex(diagIdx+1, len(diagRows))
@@ -296,8 +296,8 @@ func TestAdvancedMultipleSections(t *testing.T) {
 	}
 
 	// Expand Advanced: both subsections render with a blank line separating them.
-	tab.Update(tea.KeyMsg{Type: tea.KeyTab})
-	tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expanded := tab.View(100, 30)
 	for _, want := range []string{"Advanced [-]", "Adapters", "Diagnostics", "diag-alpha", "diag-beta"} {
 		if !strings.Contains(expanded, want) {
@@ -320,11 +320,11 @@ func TestAdvancedMultipleSections(t *testing.T) {
 	}
 
 	// Tab cycles Paired -> Advanced -> Adapters -> Diagnostics -> Paired.
-	tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if tab.section != sectionAdvancedAdapters {
 		t.Fatalf("expected Adapters focused, got %d", tab.section)
 	}
-	tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if tab.section != sectionDiagnostics {
 		t.Fatalf("expected Diagnostics focused, got %d", tab.section)
 	}
@@ -332,22 +332,22 @@ func TestAdvancedMultipleSections(t *testing.T) {
 		t.Fatalf("expected Diagnostics ShortHelp, got %q", help)
 	}
 	// Key routing goes to Diagnostics, not Adapters.
-	tab.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	tab.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	tab.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	tab.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 	if diagIdx != 1 || diagActions != 1 {
 		t.Fatalf("expected diagIdx=1 diagActions=1, got idx=%d actions=%d", diagIdx, diagActions)
 	}
-	tab.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	tab.Update(tea.KeyPressMsg{Code: 'o', Text: "o"})
 	if len(mgr.calls) != 0 {
 		t.Fatalf("expected no adapter calls when focused on Diagnostics, got %v", mgr.calls)
 	}
 
 	// Shift+Tab cycles back cleanly.
-	tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if tab.section != sectionPaired {
 		t.Fatalf("expected wrap to Paired, got %d", tab.section)
 	}
-	tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	if tab.section != sectionDiagnostics {
 		t.Fatalf("expected shift+tab to Diagnostics, got %d", tab.section)
 	}
@@ -365,15 +365,15 @@ func TestAdvancedMultipleSections(t *testing.T) {
 		}
 	}
 	tab.section = sectionPaired
-	tab.Update(tea.MouseMsg{X: 5, Y: diagHdr.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	tab.Update(tea.MouseClickMsg{X: 5, Y: diagHdr.y, Button: tea.MouseLeft})
 	if !tab.showAdvanced || tab.section != sectionDiagnostics {
 		t.Fatalf("expected Diagnostics header click to focus without collapsing, got show=%v sec=%d", tab.showAdvanced, tab.section)
 	}
-	tab.Update(tea.MouseMsg{X: 5, Y: diagRow0.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	tab.Update(tea.MouseClickMsg{X: 5, Y: diagRow0.y, Button: tea.MouseLeft})
 	if diagIdx != 0 {
 		t.Fatalf("expected click on Diagnostics row 0 to select idx 0, got %d", diagIdx)
 	}
-	tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	tab.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if diagIdx != 1 {
 		t.Fatalf("expected wheel down in Diagnostics to move to idx 1, got %d", diagIdx)
 	}

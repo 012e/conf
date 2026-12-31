@@ -7,10 +7,10 @@ import (
 
 	"conf/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 type stubMsg struct {
@@ -45,7 +45,7 @@ func (t *stubTab) Update(msg tea.Msg) (Tab, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		t.lastSize = msg
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		t.keys = append(t.keys, msg.String())
 	case tea.MouseMsg:
 		t.mouseCalls++
@@ -63,26 +63,27 @@ func (t *stubTab) Refresh() tea.Cmd           { t.refreshed++; return nil }
 func (t *stubTab) SetContentOrigin(x, y int)  { t.originX = x; t.originY = y }
 func (t *stubTab) Close() error               { t.closed++; return nil }
 
-func keyMsg(s string) tea.KeyMsg {
+func keyMsg(s string) tea.KeyPressMsg {
 	switch s {
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEsc}
 	case "tab":
-		return tea.KeyMsg{Type: tea.KeyTab}
+		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "up":
-		return tea.KeyMsg{Type: tea.KeyUp}
+		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "down":
-		return tea.KeyMsg{Type: tea.KeyDown}
+		return tea.KeyPressMsg{Code: tea.KeyDown}
 	case "left":
-		return tea.KeyMsg{Type: tea.KeyLeft}
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
 	case "right":
-		return tea.KeyMsg{Type: tea.KeyRight}
+		return tea.KeyPressMsg{Code: tea.KeyRight}
 	case "ctrl+c":
-		return tea.KeyMsg{Type: tea.KeyCtrlC}
+		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	default:
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+		r := []rune(s)[0]
+		return tea.KeyPressMsg{Code: r, Text: s}
 	}
 }
 
@@ -229,13 +230,13 @@ func TestLazyInitAndTabSwitching(t *testing.T) {
 	}
 
 	// Sidebar click on tab 2 (row 1 with no header) selects tab 2 in sidebar focus.
-	m, _ = updateModel(t, m, tea.MouseMsg{X: 2, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m, _ = updateModel(t, m, tea.MouseClickMsg{X: 2, Y: 1, Button: tea.MouseLeft})
 	if m.ActiveIndex() != 1 || m.FocusArea() != FocusSidebar {
 		t.Fatalf("expected click to select tab 2 in sidebar, got idx=%d focus=%v", m.ActiveIndex(), m.FocusArea())
 	}
 
 	// Clicking the already active tab in sidebar focuses content.
-	m, _ = updateModel(t, m, tea.MouseMsg{X: 2, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m, _ = updateModel(t, m, tea.MouseClickMsg{X: 2, Y: 1, Button: tea.MouseLeft})
 	if m.ActiveIndex() != 1 || m.FocusArea() != FocusContent || !t2.focused {
 		t.Fatalf("expected second click on active sidebar row to focus content, got idx=%d focus=%v t2.focused=%v",
 			m.ActiveIndex(), m.FocusArea(), t2.focused)
@@ -270,7 +271,7 @@ func TestFocusTransitions(t *testing.T) {
 	}
 
 	// Click inside content pane focuses content and forwards mouse msg.
-	m, _ = updateModel(t, m, tea.MouseMsg{X: 25, Y: 4, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m, _ = updateModel(t, m, tea.MouseClickMsg{X: 25, Y: 4, Button: tea.MouseLeft})
 	if m.FocusArea() != FocusContent || t1.mouseCalls != 1 {
 		t.Fatalf("expected content click to focus and forward, got focus=%v mouseCalls=%d", m.FocusArea(), t1.mouseCalls)
 	}
@@ -345,7 +346,7 @@ func TestMutatedMsgAndNotifications(t *testing.T) {
 
 	// NotificationMsg updates footer line in View().
 	m, _ = updateModel(t, m, NotifySuccess("saved successfully")())
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "saved successfully") {
 		t.Fatalf("expected View to contain notification text, got:\n%s", view)
 	}
@@ -353,7 +354,7 @@ func TestMutatedMsgAndNotifications(t *testing.T) {
 
 func TestNotificationStyles(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	tab := &stubTab{id: "one", title: "One"}
 	m, err := New(Config{Tabs: []Tab{tab}, Palette: colorPal})
 	if err != nil {
@@ -379,7 +380,7 @@ func TestNotificationStyles(t *testing.T) {
 		if withNotifH != baseH-1 {
 			t.Fatalf("%s: expected content height %d with notification bar, got %d", tc.name, baseH-1, withNotifH)
 		}
-		view := m.View()
+		view := m.View().Content
 		clipped := PadRight(Truncate(tc.text, m.width), m.width)
 		if !strings.Contains(view, tc.style(clipped)) {
 			t.Fatalf("%s: expected notification rendered with expected style in:\n%s", tc.name, view)
@@ -392,7 +393,7 @@ func TestNotificationStyles(t *testing.T) {
 	if clearedH != baseH {
 		t.Fatalf("expected content height restored to %d after ClearNotification, got %d", baseH, clearedH)
 	}
-	if view := m.View(); strings.Contains(view, "couldn't connect") {
+	if view := m.View().Content; strings.Contains(view, "couldn't connect") {
 		t.Fatalf("expected notification cleared from view:\n%s", view)
 	}
 }
@@ -443,7 +444,7 @@ func TestLayoutNarrowAndWide(t *testing.T) {
 			t.Fatalf("width=%d: expected origin (%d,%d), got (%d,%d)",
 				size.w, size.originX, 0, tab.originX, tab.originY)
 		}
-		lines := strings.Split(m.View(), "\n")
+		lines := strings.Split(m.View().Content, "\n")
 		if len(lines) != size.h {
 			t.Fatalf("width=%d height=%d: expected %d lines, got %d", size.w, size.h, size.h, len(lines))
 		}
@@ -476,7 +477,7 @@ func TestWidgets(t *testing.T) {
 	}
 
 	// Colored palette produces ANSI-safe bar with expected cell width.
-	colorPal := term.NewPaletteWithProfile(nil, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(nil, colorprofile.TrueColor)
 	if got := lipgloss.Width(RenderProgressBar(40, 10, colorPal)); got != 10 {
 		t.Fatalf("expected colored progress bar width 10, got %d", got)
 	}
@@ -521,7 +522,7 @@ func TestCloseCallsOnlyInitializedTabs(t *testing.T) {
 
 func TestHelpLineColorsAndFallback(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	t1 := &stubTab{id: "one", title: "One"}
 	t2 := &stubTab{id: "two", title: "Two"}
 	m, err := New(Config{Tabs: []Tab{t1, t2}, Palette: colorPal})
@@ -531,7 +532,7 @@ func TestHelpLineColorsAndFallback(t *testing.T) {
 
 	for _, w := range []int{50, 80} {
 		m, _ = updateModel(t, m, tea.WindowSizeMsg{Width: w, Height: 12})
-		lines := strings.Split(m.View(), "\n")
+		lines := strings.Split(m.View().Content, "\n")
 		helpLine := lines[len(lines)-1]
 		if lw := lipgloss.Width(helpLine); lw > w {
 			t.Fatalf("width=%d: help line width %d exceeds %d", w, lw, w)
@@ -549,7 +550,7 @@ func TestHelpLineColorsAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	lines := strings.Split(mm.View(), "\n")
+	lines := strings.Split(mm.View().Content, "\n")
 	helpLine := lines[len(lines)-1]
 	if strings.Contains(helpLine, colorPal.Accent("modal")) {
 		t.Fatalf("expected fallback 'modal active' not to highlight 'modal' as a key: %q", helpLine)
@@ -564,7 +565,7 @@ func TestHelpLineColorsAndFallback(t *testing.T) {
 
 func TestSidebarFocusColors(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	t1 := &stubTab{id: "display", title: "Display"}
 	t2 := &stubTab{id: "bluetooth", title: "Bluetooth"}
 	m, err := New(Config{Tabs: []Tab{t1, t2}, Palette: colorPal})
@@ -577,7 +578,7 @@ func TestSidebarFocusColors(t *testing.T) {
 
 	// Initially FocusSidebar: active row is AccentBold.
 	sidebarRow := func(model Model) string {
-		lines := strings.Split(model.View(), "\n")
+		lines := strings.Split(model.View().Content, "\n")
 		return lines[0]
 	}
 	if row := sidebarRow(m); !strings.Contains(row, colorPal.AccentBold(activeContent)) {
@@ -601,7 +602,7 @@ func TestSidebarFocusColors(t *testing.T) {
 
 func TestSelectionWidgets(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	plain := term.Plain()
 	zero := term.Palette{}
 

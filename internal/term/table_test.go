@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 
 	"conf/internal/term"
 )
@@ -50,7 +50,7 @@ func TestTableKeepsCompactWhenUnderWidth(t *testing.T) {
 func TestTableColoredAndWrapped(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	p := term.NewPaletteWithProfile(&buf, termenv.TrueColor)
+	p := term.NewPaletteWithProfile(&buf, colorprofile.TrueColor)
 	out := p.Table(
 		[]string{"NAME", "DETAILS"},
 		[][]string{

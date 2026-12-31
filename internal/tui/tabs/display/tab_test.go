@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -306,12 +306,16 @@ func newLoadedTab(t *testing.T, fd *fakeDisplay, fb *fakeBacklight) testTab {
 	return tab
 }
 
-func keyRune(r rune) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+func keyRune(r rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: r, Text: string(r)}
 }
 
-func keyType(kt tea.KeyType) tea.KeyMsg {
-	return tea.KeyMsg{Type: kt}
+func keyType(code rune, mods ...tea.KeyMod) tea.KeyPressMsg {
+	var mod tea.KeyMod
+	for _, m := range mods {
+		mod |= m
+	}
+	return tea.KeyPressMsg{Code: code, Mod: mod}
 }
 
 func TestAsyncLoadSuccessAndView(t *testing.T) {
@@ -398,7 +402,7 @@ func TestBrightnessAdjustments(t *testing.T) {
 	tab := newLoadedTab(t, defaultFakeDisplay(), fb)
 
 	cases := []struct {
-		key     tea.KeyMsg
+		key     tea.KeyPressMsg
 		wantD   int
 		wantPct int
 	}{
@@ -461,7 +465,7 @@ func TestProfileOperations(t *testing.T) {
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		// Move to Profiles section (Brightness -> Profiles via shift+tab).
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyType(tea.KeyTab, tea.ModShift))
 		// Select second profile ("mobile").
 		tab.Update(keyRune('j'))
 		_, cmd := tab.Update(keyType(tea.KeyEnter))
@@ -486,7 +490,7 @@ func TestProfileOperations(t *testing.T) {
 		fd := defaultFakeDisplay()
 		fd.autoRes = domain.DisplayApplyResult{Profile: "desk", Changed: true}
 		tab := newLoadedTab(t, fd, defaultFakeBacklight())
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyType(tea.KeyTab, tea.ModShift))
 		_, cmd := tab.Update(keyRune('u'))
 		msgs := pumpCmd(t, tab, cmd)
 
@@ -508,7 +512,7 @@ func TestProfileOperations(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(t, fd, defaultFakeBacklight())
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyType(tea.KeyTab, tea.ModShift))
 		tab.Update(keyRune('s'))
 		if !tab.modal.CapturesKeys() {
 			t.Fatalf("expected CapturesKeys in save input mode")
@@ -540,7 +544,7 @@ func TestProfileOperations(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(t, fd, defaultFakeBacklight())
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyType(tea.KeyTab, tea.ModShift))
 		tab.Update(keyRune('s'))
 		_, cmd := tab.Update(keyType(tea.KeyEnter))
 		msgs := pumpCmd(t, tab, cmd)
@@ -562,7 +566,7 @@ func TestProfileOperations(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(t, fd, defaultFakeBacklight())
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyType(tea.KeyTab, tea.ModShift))
 
 		// Cancel overwrite.
 		tab.Update(keyRune('s'))
@@ -596,7 +600,7 @@ func TestProfileOperations(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
 		tab := newLoadedTab(t, fd, defaultFakeBacklight())
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyType(tea.KeyTab, tea.ModShift))
 
 		// Cancel delete.
 		tab.Update(keyRune('d'))
@@ -696,14 +700,14 @@ func TestEmbeddedArrangeMode(t *testing.T) {
 
 func TestFocusSelectionDimming(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	tab := newTestTab(t, defaultFakeDisplay(), defaultFakeBacklight(), colorPal)
 	pumpCmd(t, tab, tab.Init())
 
 	// 1. focused=true on Profiles (Brightness -> Profiles via shift+tab):
 	// Profiles header and selected profile are AccentBold.
 	tab.focus.SetFocused(true)
-	tab.Update(keyType(tea.KeyShiftTab))
+	tab.Update(keyType(tea.KeyTab, tea.ModShift))
 	view := tab.View(80, 24)
 	if !strings.Contains(view, colorPal.AccentBold("▸ Profiles")) {
 		t.Fatalf("profiles focused: expected AccentBold Profiles header:\n%s", view)
@@ -729,7 +733,7 @@ func TestFocusSelectionDimming(t *testing.T) {
 	// 3. focused=false (sidebar active) on Profiles (Brightness -> Profiles via shift+tab):
 	// active section header and selected profile are Dim.
 	tab.focus.SetFocused(false)
-	tab.Update(keyType(tea.KeyShiftTab))
+	tab.Update(keyType(tea.KeyTab, tea.ModShift))
 	view = tab.View(80, 24)
 	if !strings.Contains(view, colorPal.Dim("▸ Profiles")) {
 		t.Fatalf("unfocused: expected Dim Profiles header:\n%s", view)

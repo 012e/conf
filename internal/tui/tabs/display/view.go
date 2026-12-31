@@ -19,7 +19,7 @@ func (t *Tab) View(width, height int) string {
 
 	if t.mode == modeArrange {
 		t.arrangeModel.SetSize(width, height)
-		return clampLines(t.arrangeModel.View(), width, height)
+		return clampLines(t.arrangeModel.Render(), width, height)
 	}
 
 	var lines []string

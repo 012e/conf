@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/table"
 	"github.com/charmbracelet/x/ansi"
 	xterm "github.com/charmbracelet/x/term"
 )
@@ -89,9 +89,12 @@ func (p Palette) Table(headers []string, rows [][]string, opts ...TableOption) s
 		}
 	}
 
-	borderStyle := p.Renderer.NewStyle()
-	headerStyle := p.Renderer.NewStyle().Bold(true).Padding(0, 1)
-	baseStyle := p.Renderer.NewStyle().Padding(0, 1)
+	borderStyle := lipgloss.NewStyle()
+	headerStyle := lipgloss.NewStyle().Padding(0, 1)
+	if !p.IsPlain() {
+		headerStyle = headerStyle.Bold(true)
+	}
+	baseStyle := lipgloss.NewStyle().Padding(0, 1)
 
 	fixedWidths := map[int]int{}
 	if cfg.width > 0 && len(cfg.noWrap) > 0 {

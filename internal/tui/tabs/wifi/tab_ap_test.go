@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/domain"
 	"conf/internal/term"
@@ -37,12 +37,12 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 	}
 
 	// Tab to Advanced, expand with enter, then tab into Devices subsection.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Known -> New
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // New -> Advanced
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Known -> New
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // New -> Advanced
 	if !strings.Contains(tab.ShortHelp(), "enter expand") {
 		t.Fatalf("expected collapsed Advanced focused, got ShortHelp=%q", tab.ShortHelp())
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !strings.Contains(tab.ShortHelp(), "enter collapse") {
 		t.Fatalf("expected Advanced expanded, got ShortHelp=%q", tab.ShortHelp())
 	}
@@ -52,7 +52,7 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 			t.Fatalf("expected %q in expanded Advanced view:\n%s", want, expandedView)
 		}
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Advanced -> Devices
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Advanced -> Devices
 	if !strings.Contains(tab.ShortHelp(), "j/k device") {
 		t.Fatalf("expected Devices subsection focused after tab, got ShortHelp=%q", tab.ShortHelp())
 	}
@@ -66,7 +66,7 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 	if !strings.Contains(infoView, "AX210") || !strings.Contains(infoView, "Intel") {
 		t.Errorf("adapter info missing model/vendor:\n%s", infoView)
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	_, cmd := tab.Update(keyRune("o"))
 	_ = execCmdMsgs(cmd)
@@ -75,11 +75,11 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 	}
 
 	// Switch mode modal -> AP mode.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	if !tab.(tui.ModalTab).CapturesKeys() {
 		t.Fatal("expected switch mode modal to capture keys")
 	}
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_ = execCmdMsgs(cmd)
 	if !mgr.hasCall("mode:/net/connman/iwd/0/1:ap") {
 		t.Errorf("expected mode switch to ap, got %v", mgr.callList())
@@ -118,14 +118,14 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 	if !tab.(tui.ModalTab).CapturesKeys() {
 		t.Fatal("expected start AP modal to capture keys")
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !strings.Contains(tab.View(100, 30), "SSID cannot be empty") {
 		t.Fatalf("expected empty SSID validation error in view:\n%s", tab.View(100, 30))
 	}
 	typeText(t, tab, "Hotspot2")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	typeText(t, tab, "pass1234")
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_ = execCmdMsgs(cmd)
 	mgr.mu.Lock()
 	apPSK := mgr.lastAPPSK
@@ -147,7 +147,7 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 	}
 
 	// Scroll AP connected clients.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if !strings.Contains(tab.ShortHelp(), "j/k scroll") {
 		t.Fatalf("expected AP clients section focused, got ShortHelp=%q", tab.ShortHelp())
 	}

@@ -59,10 +59,10 @@ dependenciesRules:
   - package: '^conf/internal/term$'
     shouldOnlyDependsOn:
       external:
-        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^charm\.land/lipgloss/v2(/.+)?$'
         - '^github\.com/charmbracelet/x/ansi(/.+)?$'
         - '^github\.com/charmbracelet/x/term(/.+)?$'
-        - '^github\.com/muesli/termenv(/.+)?$'
+        - '^github\.com/charmbracelet/colorprofile$'
 
   - package: '^conf/internal/term$'
     shouldNotDependsOn:
@@ -181,7 +181,7 @@ dependenciesRules:
         - '^conf/internal/tui/layoutcanvas$'
       external:
         - '^github\.com/spf13/cobra$'
-        - '^github\.com/charmbracelet/bubbletea$'
+        - '^charm\.land/bubbletea/v2$'
 
   - package: '^conf/internal/cli/display$'
     shouldNotDependsOn:
@@ -196,7 +196,7 @@ dependenciesRules:
         - '^conf/internal/domain$'
         - '^conf/internal/term$'
       external:
-        - '^github\.com/charmbracelet/bubbletea$'
+        - '^charm\.land/bubbletea/v2$'
 
   - package: '^conf/internal/tui/layoutcanvas$'
     shouldNotDependsOn:
@@ -210,10 +210,9 @@ dependenciesRules:
       internal:
         - '^conf/internal/term$'
       external:
-        - '^github\.com/charmbracelet/bubbletea$'
-        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^charm\.land/bubbletea/v2$'
+        - '^charm\.land/lipgloss/v2(/.+)?$'
         - '^github\.com/charmbracelet/x/ansi(/.+)?$'
-        - '^github\.com/muesli/termenv(/.+)?$'
 
   - package: '^conf/internal/tui$'
     shouldNotDependsOn:
@@ -231,8 +230,8 @@ dependenciesRules:
         - '^conf/internal/term$'
         - '^conf/internal/tui$'
       external:
-        - '^github\.com/charmbracelet/bubbletea$'
-        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^charm\.land/bubbletea/v2$'
+        - '^charm\.land/lipgloss/v2(/.+)?$'
 
   - package: '^conf/internal/tui/tabs/bluetooth$'
     shouldNotDependsOn:
@@ -250,8 +249,8 @@ dependenciesRules:
         - '^conf/internal/tui$'
         - '^conf/internal/tui/layoutcanvas$'
       external:
-        - '^github\.com/charmbracelet/bubbletea$'
-        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^charm\.land/bubbletea/v2$'
+        - '^charm\.land/lipgloss/v2(/.+)?$'
 
   - package: '^conf/internal/tui/tabs/display$'
     shouldNotDependsOn:
@@ -270,10 +269,9 @@ dependenciesRules:
         - '^conf/internal/tui$'
         - '^conf/internal/tui/layoutcanvas$'
       external:
-        - '^github\.com/charmbracelet/bubbletea$'
-        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^charm\.land/bubbletea/v2$'
+        - '^charm\.land/lipgloss/v2(/.+)?$'
         - '^github\.com/charmbracelet/x/ansi(/.+)?$'
-        - '^github\.com/muesli/termenv(/.+)?$'
         - '^github\.com/skip2/go-qrcode$'
 
   - package: '^conf/internal/tui/tabs/wifi$'

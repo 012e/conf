@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
@@ -53,7 +53,7 @@ func newLayoutCmd(env *cli.Env) *cobra.Command {
 				ShowHeader: true,
 				ShowHelp:   true,
 			})
-			prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(env.Stdout))
+			prog := tea.NewProgram(m, tea.WithOutput(env.Stdout))
 			finalModel, err := prog.Run()
 			if err != nil {
 				return err

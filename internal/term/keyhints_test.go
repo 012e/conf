@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 
 	"conf/internal/term"
 )
@@ -51,7 +51,7 @@ func TestRenderKeyHints(t *testing.T) {
 		})
 	}
 
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	got := term.RenderKeyHints("j/k move · s stop scan  0-999999", colorPal)
 	wantColored := colorPal.Accent("j/k") + colorPal.Dim(" move") +
 		colorPal.Dim(" • ") +

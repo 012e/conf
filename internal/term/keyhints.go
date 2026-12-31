@@ -4,7 +4,7 @@ import "strings"
 
 // RenderKeyHints styles keyboard hint keys in cyan (Accent) and descriptions/separators in Dim.
 func RenderKeyHints(hints string, p Palette) string {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = Plain()
 	}
 	items := splitKeyHints(hints)

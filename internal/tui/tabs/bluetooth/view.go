@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"conf/internal/domain"
 	"conf/internal/tui"
@@ -532,7 +532,7 @@ func (t *Tab) renderModal(width, height int) string {
 		lines = append(lines, tui.PadRight(tui.Truncate(l, innerW), innerW))
 	}
 
-	box := p.Renderer.NewStyle().
+	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		Padding(0, 1).
 		Render(strings.Join(lines, "\n"))

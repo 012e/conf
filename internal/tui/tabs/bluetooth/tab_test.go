@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -501,12 +501,19 @@ func writeRFKill(t *testing.T, state string) string {
 	return dir
 }
 
-func keyRune(r rune) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+func keyRune(r rune) tea.KeyPressMsg {
+	if r == ' ' {
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	}
+	return tea.KeyPressMsg{Code: r, Text: string(r)}
 }
 
-func keyType(kt tea.KeyType) tea.KeyMsg {
-	return tea.KeyMsg{Type: kt}
+func keyType(code rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: code}
+}
+
+func keyShiftTab() tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 }
 
 func typeString(tab tui.Tab, s string) {
@@ -697,7 +704,7 @@ func TestSectionCyclingAndScanToggle(t *testing.T) {
 	if !strings.Contains(tab.ShortHelp(), "enter connect") {
 		t.Fatalf("expected wrap back to Paired, got %q", tab.ShortHelp())
 	}
-	tab.Update(keyType(tea.KeyShiftTab))
+	tab.Update(keyShiftTab())
 	if !strings.Contains(tab.ShortHelp(), "enter expand") {
 		t.Fatalf("expected shift+tab to wrap to Advanced, got %q", tab.ShortHelp())
 	}
@@ -733,11 +740,11 @@ func TestSectionCyclingAndScanToggle(t *testing.T) {
 	if !strings.Contains(tab.ShortHelp(), "enter expand") {
 		t.Fatalf("expected h to wrap to Advanced, got %q", tab.ShortHelp())
 	}
-	tab.Update(keyType(tea.KeyShiftTab)) // Advanced -> Discovered
+	tab.Update(keyShiftTab()) // Advanced -> Discovered
 	if !strings.Contains(tab.ShortHelp(), "enter pair") {
 		t.Fatalf("expected shift+tab to reach Discovered, got %q", tab.ShortHelp())
 	}
-	tab.Update(keyType(tea.KeyShiftTab)) // Discovered -> Paired
+	tab.Update(keyShiftTab()) // Discovered -> Paired
 	if !strings.Contains(tab.ShortHelp(), "enter connect") {
 		t.Fatalf("expected shift+tab to return to Paired, got %q", tab.ShortHelp())
 	}
@@ -1194,11 +1201,10 @@ func TestMouseAndViewDimensions(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected Headphones row in view:\n%s", view)
 	}
-	tab.Update(tea.MouseMsg{
+	tab.Update(tea.MouseClickMsg{
 		X:      col + 4, // + contentOriginX
 		Y:      row + 2, // + contentOriginY
-		Button: tea.MouseButtonLeft,
-		Action: tea.MouseActionPress,
+		Button: tea.MouseLeft,
 	})
 	// Pressing Enter should now connect Headphones (not disconnect Mouse).
 	_, cmd := tab.Update(keyType(tea.KeyEnter))
@@ -1208,7 +1214,7 @@ func TestMouseAndViewDimensions(t *testing.T) {
 	}
 
 	// Wheel down wraps from Headphones (index 1) to Mouse (index 0) -> Enter disconnects Mouse.
-	tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	tab.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	_, cmd = tab.Update(keyType(tea.KeyEnter))
 	pumpCmd(tab, cmd)
 	if !slices.Contains(mgr.getCalls(), "disconnect:hci0:AA:AA:AA:AA:AA:AA") {
@@ -1218,7 +1224,7 @@ func TestMouseAndViewDimensions(t *testing.T) {
 
 func TestFocusSelectionDimming(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	adapters := defaultAdapters()
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)

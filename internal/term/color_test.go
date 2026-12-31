@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 
 	"conf/internal/term"
 )
@@ -19,8 +19,8 @@ func TestDetectProfileNonTTYIsAscii(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
 	env := mapEnv(map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"})
-	if got := term.DetectProfile(&buf, env, "auto"); got != termenv.Ascii {
-		t.Fatalf("expected termenv.Ascii for non-TTY buffer, got %v", got)
+	if got := term.DetectProfile(&buf, env, "auto"); got != colorprofile.ASCII {
+		t.Fatalf("expected colorprofile.ASCII for non-TTY buffer, got %v", got)
 	}
 }
 
@@ -29,16 +29,16 @@ func TestDetectProfileAlwaysRespectsCapabilities(t *testing.T) {
 	cases := []struct {
 		name string
 		env  map[string]string
-		want termenv.Profile
+		want colorprofile.Profile
 	}{
-		{"truecolor env", map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"}, termenv.TrueColor},
-		{"24bit env", map[string]string{"TERM": "xterm", "COLORTERM": "24bit"}, termenv.TrueColor},
-		{"direct term", map[string]string{"TERM": "xterm-direct"}, termenv.TrueColor},
-		{"256color term", map[string]string{"TERM": "xterm-256color"}, termenv.ANSI256},
-		{"ghostty term", map[string]string{"TERM": "xterm-ghostty"}, termenv.ANSI256},
-		{"basic xterm", map[string]string{"TERM": "xterm"}, termenv.ANSI},
-		{"linux console", map[string]string{"TERM": "linux"}, termenv.ANSI},
-		{"dumb with always", map[string]string{"TERM": "dumb"}, termenv.ANSI},
+		{"truecolor env", map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"}, colorprofile.TrueColor},
+		{"24bit env", map[string]string{"TERM": "xterm", "COLORTERM": "24bit"}, colorprofile.TrueColor},
+		{"direct term", map[string]string{"TERM": "xterm-direct"}, colorprofile.TrueColor},
+		{"256color term", map[string]string{"TERM": "xterm-256color"}, colorprofile.ANSI256},
+		{"ghostty term", map[string]string{"TERM": "xterm-ghostty"}, colorprofile.ANSI256},
+		{"basic xterm", map[string]string{"TERM": "xterm"}, colorprofile.ANSI},
+		{"linux console", map[string]string{"TERM": "linux"}, colorprofile.ANSI},
+		{"dumb with always", map[string]string{"TERM": "dumb"}, colorprofile.ANSI},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,8 +56,8 @@ func TestDetectProfileNever(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
 	env := mapEnv(map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"})
-	if got := term.DetectProfile(&buf, env, "never"); got != termenv.Ascii {
-		t.Fatalf("expected termenv.Ascii for mode=never, got %v", got)
+	if got := term.DetectProfile(&buf, env, "never"); got != colorprofile.ASCII {
+		t.Fatalf("expected colorprofile.ASCII for mode=never, got %v", got)
 	}
 }
 
@@ -92,21 +92,21 @@ func TestDetectProfileDoesNotLeakProcessEnv(t *testing.T) {
 	// Process NO_COLOR=1 must NOT affect DetectProfile when injected getenv omits NO_COLOR.
 	t.Setenv("NO_COLOR", "1")
 	env := mapEnv(map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"})
-	if got := term.DetectProfile(devNull, env, "auto"); got != termenv.TrueColor {
-		t.Fatalf("expected termenv.TrueColor ignoring process NO_COLOR, got %v", got)
+	if got := term.DetectProfile(devNull, env, "auto"); got != colorprofile.TrueColor {
+		t.Fatalf("expected colorprofile.TrueColor ignoring process NO_COLOR, got %v", got)
 	}
 
 	// Injected NO_COLOR must disable color in auto mode even when process NO_COLOR is unset.
 	t.Setenv("NO_COLOR", "")
 	envNoColor := mapEnv(map[string]string{"NO_COLOR": "1", "TERM": "xterm-256color", "COLORTERM": "truecolor"})
-	if got := term.DetectProfile(devNull, envNoColor, "auto"); got != termenv.Ascii {
-		t.Fatalf("expected termenv.Ascii for injected NO_COLOR, got %v", got)
+	if got := term.DetectProfile(devNull, envNoColor, "auto"); got != colorprofile.ASCII {
+		t.Fatalf("expected colorprofile.ASCII for injected NO_COLOR, got %v", got)
 	}
 
 	// Injected TERM=dumb must disable color in auto mode.
 	envDumb := mapEnv(map[string]string{"TERM": "dumb"})
-	if got := term.DetectProfile(devNull, envDumb, "auto"); got != termenv.Ascii {
-		t.Fatalf("expected termenv.Ascii for injected TERM=dumb, got %v", got)
+	if got := term.DetectProfile(devNull, envDumb, "auto"); got != colorprofile.ASCII {
+		t.Fatalf("expected colorprofile.ASCII for injected TERM=dumb, got %v", got)
 	}
 }
 
@@ -118,17 +118,17 @@ func TestPalettePlainAndColored(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	tc := term.NewPaletteWithProfile(&buf, termenv.TrueColor)
-	if got := tc.OK("active"); !strings.Contains(got, "\x1b[38;2;") || !strings.HasSuffix(got, "\x1b[0m") {
+	tc := term.NewPaletteWithProfile(&buf, colorprofile.TrueColor)
+	if got := tc.OK("active"); !strings.Contains(got, "\x1b[38;2;") || !strings.HasSuffix(got, "\x1b[m") {
 		t.Fatalf("expected truecolor ANSI sequence, got %q", got)
 	}
 
-	c256 := term.NewPaletteWithProfile(&buf, termenv.ANSI256)
+	c256 := term.NewPaletteWithProfile(&buf, colorprofile.ANSI256)
 	if got := c256.Header("audio"); !strings.Contains(got, "38;5;") {
 		t.Fatalf("expected 256-color ANSI sequence, got %q", got)
 	}
 
-	c16 := term.NewPaletteWithProfile(&buf, termenv.ANSI)
+	c16 := term.NewPaletteWithProfile(&buf, colorprofile.ANSI)
 	if got := c16.Err("fail"); !strings.Contains(got, "31m") {
 		t.Fatalf("expected ANSI-16 sequence, got %q", got)
 	}
@@ -137,7 +137,7 @@ func TestPalettePlainAndColored(t *testing.T) {
 func TestPadPreservesAlignment(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	p := term.NewPaletteWithProfile(&buf, termenv.ANSI)
+	p := term.NewPaletteWithProfile(&buf, colorprofile.ANSI)
 	got := term.Pad("wpctl", 10, p.Accent)
 	if !strings.Contains(got, "wpctl     ") || !strings.Contains(got, "\x1b[") {
 		t.Fatalf("expected padded styled string, got %q", got)

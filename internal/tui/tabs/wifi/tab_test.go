@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"conf/internal/cli"
 	"conf/internal/config"
@@ -411,8 +411,12 @@ func loadTab(t *testing.T, tab tui.Tab) {
 	_, _ = tab.Update(msg)
 }
 
-func keyRune(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func keyRune(s string) tea.KeyPressMsg {
+	var code rune
+	if r := []rune(s); len(r) > 0 {
+		code = r[0]
+	}
+	return tea.KeyPressMsg{Code: code, Text: s}
 }
 
 func typeText(t *testing.T, tab tui.Tab, s string) {
@@ -514,9 +518,9 @@ func findViewText(view, substr string) (x, y int, ok bool) {
 
 func expandAdvanced(t *testing.T, tab tui.Tab) {
 	t.Helper()
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Known -> New
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // New -> Advanced
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Known -> New
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // New -> Advanced
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 func TestStationModeWorkflows(t *testing.T) {
@@ -550,12 +554,12 @@ func TestStationModeWorkflows(t *testing.T) {
 		}
 	}
 	// Collapse Advanced and return to Known Networks.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab}) // Advanced -> New
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab}) // New -> Known
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // Advanced -> New
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // New -> Known
 
 	// Disconnect connected Home network.
-	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if msgs := execCmdMsgs(cmd); len(msgs) != 1 {
 		t.Fatalf("expected actionDoneMsg, got %v", msgs)
 	}
@@ -565,7 +569,7 @@ func TestStationModeWorkflows(t *testing.T) {
 
 	// Move to Cafe (connected to another network -> disconnect then connect).
 	_, _ = tab.Update(keyRune("j"))
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_ = execCmdMsgs(cmd)
 	if !mgr.hasCall("connect:/net/connman/iwd/0/1/cafe_psk") {
 		t.Errorf("expected switch connect to cafe, got %v", mgr.callList())
@@ -584,7 +588,7 @@ func TestStationModeWorkflows(t *testing.T) {
 		t.Errorf("expected OldNet when showAllKnown is on")
 	}
 	_, _ = tab.Update(keyRune("j")) // OldNet
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	msgs := execCmdMsgs(cmd)
 	if len(msgs) == 0 {
 		t.Fatal("expected out-of-range status msg")
@@ -617,7 +621,7 @@ func TestStationModeWorkflows(t *testing.T) {
 	if !strings.Contains(smallView, "too small") {
 		t.Errorf("expected small terminal QR fallback, got:\n%s", smallView)
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if tab.(tui.ModalTab).CapturesKeys() {
 		t.Fatal("expected modal closed after Esc")
 	}
@@ -630,7 +634,7 @@ func TestStationModeWorkflows(t *testing.T) {
 	}
 
 	// Move to New Networks, toggle hidden, open Connect Hidden modal.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	_, _ = tab.Update(keyRune("a"))
 	if !strings.Contains(tab.View(100, 30), "11:22:33:44:55:66") {
 		t.Errorf("expected hidden AP MAC in view")
@@ -640,12 +644,12 @@ func TestStationModeWorkflows(t *testing.T) {
 		t.Fatal("expected connect hidden modal to capture keys")
 	}
 	// Empty SSID validation.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !strings.Contains(tab.View(100, 30), "SSID cannot be empty") || !tab.(tui.ModalTab).CapturesKeys() {
 		t.Fatalf("expected empty SSID error in view:\n%s", tab.View(100, 30))
 	}
 	typeText(t, tab, "SecretNet")
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_ = execCmdMsgs(cmd)
 	if !mgr.hasCall("connect-hidden:/net/connman/iwd/0/1:SecretNet") {
 		t.Errorf("expected connect-hidden call, got %v", mgr.callList())
@@ -656,7 +660,7 @@ func TestStationModeWorkflows(t *testing.T) {
 	mgr.devices[0].Station.KnownNetworks[0].Type = domain.WifiNetworkEAP
 	mgr.mu.Unlock()
 	loadTab(t, tab)
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab}) // back to Known (Home is selected)
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // back to Known (Home is selected)
 	_, cmd = tab.Update(keyRune("p"))
 	msgs = execCmdMsgs(cmd)
 	if len(msgs) == 0 {
@@ -715,8 +719,8 @@ func TestDegradedBackendAndMouseAndClose(t *testing.T) {
 	}
 
 	// Mouse wheel down scrolls selection from Home to Cafe; Enter disconnects/connects Cafe.
-	_, _ = tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	_ = execCmdMsgs(cmd)
 	if !mgr.hasCall("connect:/net/connman/iwd/0/1/cafe_psk") {
 		t.Errorf("expected wheel-down to select Cafe, got calls %v", mgr.callList())
@@ -728,9 +732,8 @@ func TestDegradedBackendAndMouseAndClose(t *testing.T) {
 	if !ok {
 		t.Fatalf("could not find Guest in view:\n%s", fullView)
 	}
-	_, _ = tab.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	_, _ = tab.Update(tea.MouseClickMsg{
+		Button: tea.MouseLeft,
 		X:      25,
 		Y:      2 + y,
 	})
@@ -790,7 +793,7 @@ func TestDegradedBackendAndMouseAndClose(t *testing.T) {
 func TestFocusSelectionDimming(t *testing.T) {
 	t.Parallel()
 
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	mgr := newFakeWifiManager(sampleStationDevice())
 	close(mgr.agentCh)
 	tab := newTestTab(t, newTestEnv(mgr), colorPal, t.TempDir(), nil)
@@ -805,8 +808,8 @@ func TestFocusSelectionDimming(t *testing.T) {
 
 	// Expand Advanced via keyboard and return focus to Known Networks.
 	expandAdvanced(t, tab)
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab}) // Advanced -> New
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab}) // New -> Known
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // Advanced -> New
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // New -> Known
 
 	// 1. focused=true on Known Networks: header and selected known row are AccentBold;
 	// inactive sections use Dim.
@@ -973,8 +976,8 @@ func TestConnectingStatusRenderedAndCleared(t *testing.T) {
 	loadTab(t, tab)
 
 	// Start connecting to a new network.
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Known -> New (Cafe)
-	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Known -> New (Cafe)
+	_, cmd := tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("expected connect command")
 	}
@@ -1016,8 +1019,8 @@ func TestConnectingStatusRenderedAndCleared(t *testing.T) {
 	mgr.mu.Lock()
 	mgr.actionErr = nil
 	mgr.mu.Unlock()
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyShiftTab}) // New -> Known (Home)
-	_, cmd = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // New -> Known (Home)
+	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	view = tab.View(100, 30)
 	if !strings.Contains(view, "|  Home") || strings.Contains(view, "(connecting…)") {
 		t.Fatalf("expected spinner without (connecting…) label on Known network row, got:\n%s", view)
