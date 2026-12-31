@@ -83,7 +83,7 @@ func createCursorTheme(t *testing.T, iconsDir, name, displayName, comment string
 func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 	t.Parallel()
 	lockResource(t, &xvfbRootMu)
-	requireEnv(t, "DISPLAY")
+	requireX11Display(t)
 	requireTool(t, "feh")
 	requireTool(t, "xsetroot")
 
@@ -145,7 +145,7 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 	t.Parallel()
 	lockResource(t, &xvfbRootMu)
-	requireEnv(t, "DISPLAY")
+	requireX11Display(t)
 	requireTool(t, "xwallpaper")
 	requireTool(t, "xsetroot")
 
@@ -281,7 +281,7 @@ func TestPersonalizationBackgroundGsettingsE2E(t *testing.T) {
 
 func TestPersonalizationCursorXcursorE2E(t *testing.T) {
 	t.Parallel() // sole xrdb/cursor mutator
-	requireEnv(t, "DISPLAY")
+	requireX11Display(t)
 	requireTool(t, "xrdb")
 	requireTool(t, "xsetroot")
 

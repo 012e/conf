@@ -1,0 +1,81 @@
+FROM golang:1.27-trixie AS systemd-base
+
+ENV container=docker
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    alsa-utils \
+    dbus \
+    dbus-user-session \
+    dunst \
+    feh \
+    gsettings-desktop-schemas \
+    libasound2-plugins \
+    libglib2.0-bin \
+    libnotify-bin \
+    libpam-systemd \
+    pipewire \
+    pipewire-pulse \
+    pulseaudio \
+    pulseaudio-utils \
+    systemd \
+    systemd-sysv \
+    wireplumber \
+    x11-xkb-utils \
+    x11-xserver-utils \
+    xdg-user-dirs \
+    xdg-utils \
+    xinput \
+    xkb-data \
+    xwallpaper \
+    xvfb \
+    && rm -rf /var/lib/apt/lists/*
+
+# Mask services that are unnecessary or fail inside an unprivileged/containerized systemd PID 1.
+RUN systemctl mask \
+    systemd-udevd.service \
+    systemd-udevd-kernel.socket \
+    systemd-udevd-control.socket \
+    systemd-remount-fs.service \
+    sys-kernel-debug.mount \
+    sys-kernel-tracing.mount \
+    getty@tty1.service
+
+# Create user tester (UID 1000) with lingering enabled so user@1000.service and /run/user/1000/bus start at boot.
+RUN useradd -m -u 1000 -s /bin/bash tester && \
+    mkdir -p /var/lib/systemd/linger && \
+    touch /var/lib/systemd/linger/tester
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN go build -o /usr/local/bin/conf . && \
+    chmod +x /src/tests/e2e/run-systemd.sh /src/tests/e2e/run-desktop.sh && \
+    chown -R tester:tester /src
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
+
+FROM systemd-base AS gnome
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    dconf-cli \
+    gnome-shell \
+    libgl1-mesa-dri \
+    mutter \
+    xwayland \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM systemd-base AS kde
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    kwin-wayland \
+    kwin-x11 \
+    libgl1-mesa-dri \
+    plasma-workspace \
+    qdbus-qt6 \
+    xwayland \
+    && rm -rf /var/lib/apt/lists/*

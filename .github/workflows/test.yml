@@ -37,3 +37,21 @@ jobs:
 
       - name: run e2e suite
         run: docker run --rm conf-e2e
+
+  e2e-desktop:
+    name: e2e (${{ matrix.de }} / ${{ matrix.session }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        de: [gnome, kde]
+        session: [x11, wayland]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: build e2e desktop image
+        run: docker build -f Dockerfile.e2e.desktop --target ${{ matrix.de }} -t conf-e2e-${{ matrix.de }} .
+
+      - name: run e2e desktop suite
+        run: ./tests/e2e/run-desktop.sh ${{ matrix.de }} ${{ matrix.session }} conf-e2e-${{ matrix.de }}

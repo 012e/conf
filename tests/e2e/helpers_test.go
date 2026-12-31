@@ -227,6 +227,56 @@ func requireTool(t *testing.T, name string) {
 	}
 }
 
+func e2eDE() string {
+	return strings.TrimSpace(os.Getenv("CONF_E2E_DE"))
+}
+
+func e2eSession() string {
+	return strings.TrimSpace(os.Getenv("CONF_E2E_SESSION"))
+}
+
+func isSystemdE2E() bool {
+	return strings.TrimSpace(os.Getenv("CONF_E2E_SYSTEMD")) == "1"
+}
+
+func requireDesktopSession(t *testing.T, de, session string) {
+	t.Helper()
+	gotDE := e2eDE()
+	gotSession := e2eSession()
+	if de != "" && gotDE != de {
+		t.Skipf("requires CONF_E2E_DE=%q (got %q)", de, gotDE)
+	}
+	if session != "" && gotSession != session {
+		t.Skipf("requires CONF_E2E_SESSION=%q (got %q)", session, gotSession)
+	}
+	if de == "" && session == "" && (gotDE == "" || gotDE == "minimal") {
+		t.Skipf("requires a desktop environment session (CONF_E2E_DE=%q)", gotDE)
+	}
+}
+
+func requireSystemd(t *testing.T) {
+	t.Helper()
+	if !isSystemdE2E() {
+		t.Skip("requires systemd --user E2E environment (CONF_E2E_SYSTEMD=1)")
+	}
+}
+
+func requireX11Display(t *testing.T) {
+	t.Helper()
+	if e2eSession() == "wayland" {
+		if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
+			t.Skip("DISPLAY is not set under Wayland session")
+		}
+		if _, err := exec.LookPath("xset"); err == nil {
+			if err := exec.CommandContext(t.Context(), "xset", "q").Run(); err != nil {
+				t.Skipf("X11 display not reachable under Wayland session: %v", err)
+			}
+		}
+		return
+	}
+	requireEnv(t, "DISPLAY")
+}
+
 func writeShim(t *testing.T, dir, name, script string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)

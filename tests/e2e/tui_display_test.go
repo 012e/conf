@@ -18,7 +18,7 @@ import (
 func TestTUIDisplayTabLifecycle(t *testing.T) {
 	t.Parallel()
 	lockExclusive(t, &xvfbDisplayMu)
-	requireEnv(t, "DISPLAY")
+	requireX11Display(t)
 	requireTool(t, "xrandr")
 
 	_, base := isolatedConfigOpts(t)
@@ -121,7 +121,7 @@ func TestTUIDisplayArrangeStandaloneAndMultiMonitor(t *testing.T) {
 	t.Run("real_xvfb", func(t *testing.T) {
 		t.Parallel()
 		lockShared(t, &xvfbDisplayMu)
-		requireEnv(t, "DISPLAY")
+		requireX11Display(t)
 		requireTool(t, "xrandr")
 		_, env := isolatedConfigOpts(t)
 
