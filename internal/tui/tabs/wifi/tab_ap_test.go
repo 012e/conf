@@ -199,6 +199,9 @@ func TestWifiWatcherEventsAndImmediateSpinner(t *testing.T) {
 
 	// Block the next ListDevices call so we can observe refreshInFlight + refreshQueued behavior.
 	listBlock := make(chan struct{})
+	var releaseListOnce sync.Once
+	releaseList := func() { releaseListOnce.Do(func() { close(listBlock) }) }
+	t.Cleanup(releaseList)
 	listHit := make(chan int, 8)
 	mgr.mu.Lock()
 	mgr.listBlock = listBlock
@@ -207,11 +210,18 @@ func TestWifiWatcherEventsAndImmediateSpinner(t *testing.T) {
 
 	// ScanFinished clears scanPending and triggers a refresh (call #2, blocked).
 	mgr.watchCh <- domain.WifiEvent{Kind: domain.WifiEventScanFinished, DevicePath: dev.Path}
-	for mgr.getListCalls() < 2 {
-		_, next := tab.Update(runner.nextMsg(t, 2*time.Second))
-		runner.spawn(next)
+	hitDeadline := time.After(2 * time.Second)
+	for blocked := false; !blocked; {
+		select {
+		case <-listHit:
+			blocked = true
+		case m := <-runner.msgCh:
+			_, next := tab.Update(m)
+			runner.spawn(next)
+		case <-hitDeadline:
+			t.Fatalf("timed out waiting for blocked ListDevices call #2 (got %d calls)", mgr.getListCalls())
+		}
 	}
-	<-listHit
 
 	// Send StateChanged while refresh call #2 is still blocked so it queues call #3.
 	mgr.watchCh <- domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: dev.Path}
@@ -227,11 +237,16 @@ func TestWifiWatcherEventsAndImmediateSpinner(t *testing.T) {
 		}
 	}
 	// Release call #2 and verify call #3 fires from the queued refresh.
-	close(listBlock)
+	releaseList()
 
 	deadline := time.After(2 * time.Second)
+waitCall3:
 	for mgr.getListCalls() < 3 {
 		select {
+		case n := <-listHit:
+			if n >= 3 {
+				break waitCall3
+			}
 		case m := <-runner.msgCh:
 			_, next := tab.Update(m)
 			runner.spawn(next)
