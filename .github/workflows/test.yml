@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .cache/e2e-vm/conf-e2e-vm-${{ matrix.de }}.qcow2
-          key: e2e-vm-${{ matrix.de }}-v1-${{ hashFiles('tests/e2e/vm/build-image.sh') }}
+          key: e2e-vm-${{ matrix.de }}-v1-${{ hashFiles('tests/e2e/vm/build-image.py') }}
 
       - name: enable /dev/kvm and install QEMU
         if: steps.vm-cache.outputs.cache-hit != 'true'
@@ -71,7 +71,7 @@ jobs:
 
       - name: build golden desktop VM image
         if: steps.vm-cache.outputs.cache-hit != 'true'
-        run: ./tests/e2e/vm/build-image.sh ${{ matrix.de }} .cache/e2e-vm/conf-e2e-vm-${{ matrix.de }}.qcow2
+        run: ./tests/e2e/vm/build-image.py ${{ matrix.de }} .cache/e2e-vm/conf-e2e-vm-${{ matrix.de }}.qcow2
 
   e2e-desktop:
     name: e2e (${{ matrix.de }} / ${{ matrix.session }})
@@ -94,7 +94,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .cache/e2e-vm/conf-e2e-vm-${{ matrix.de }}.qcow2
-          key: e2e-vm-${{ matrix.de }}-v1-${{ hashFiles('tests/e2e/vm/build-image.sh') }}
+          key: e2e-vm-${{ matrix.de }}-v1-${{ hashFiles('tests/e2e/vm/build-image.py') }}
 
       - name: enable /dev/kvm and install QEMU
         run: |
@@ -109,4 +109,4 @@ jobs:
             openssh-client
 
       - name: run e2e desktop VM suite
-        run: ./tests/e2e/run-desktop.sh ${{ matrix.de }} ${{ matrix.session }} .cache/e2e-vm/conf-e2e-vm-${{ matrix.de }}.qcow2
+        run: ./tests/e2e/run-desktop.py ${{ matrix.de }} ${{ matrix.session }} .cache/e2e-vm/conf-e2e-vm-${{ matrix.de }}.qcow2
