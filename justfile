@@ -34,6 +34,11 @@ e2e:
 lint:
     golangci-lint run
 
+# Run ruff lint and format checks on Python scripts
+ruff:
+    uv run ruff check
+    uv run ruff format --check
+
 # Verify go.mod and go.sum are tidy
 tidy-check:
     go mod tidy -diff
@@ -42,8 +47,8 @@ tidy-check:
 tidy:
     go mod tidy
 
-# Run all CI checks (unit tests, lint, tidy check)
-check: test lint tidy-check
+# Run all CI checks (unit tests, lint, ruff, tidy check)
+check: test lint ruff tidy-check
 
 # Remove build artifacts
 clean:

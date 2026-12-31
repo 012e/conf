@@ -11,8 +11,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, IO
+from typing import IO
 
 REQUIRED_CMDS = (
     "dbus-run-session",
@@ -41,18 +42,26 @@ PW_CMDS = (
 )
 
 PW_NODES = (
-    "{ factory.name=support.null-audio-sink node.name=e2e_pw_a "
-    'node.description="E2E PW A" media.class=Audio/Sink '
-    "object.linger=true audio.position=[FL FR] }",
-    "{ factory.name=support.null-audio-sink node.name=e2e_pw_b "
-    'node.description="E2E PW B" media.class=Audio/Sink '
-    "object.linger=true audio.position=[FL FR] }",
-    "{ factory.name=support.null-audio-sink node.name=e2e_pw_mic_a "
-    'node.description="E2E PW Mic A" media.class=Audio/Source '
-    "object.linger=true audio.position=[FL FR] }",
-    "{ factory.name=support.null-audio-sink node.name=e2e_pw_mic_b "
-    'node.description="E2E PW Mic B" media.class=Audio/Source '
-    "object.linger=true audio.position=[FL FR] }",
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_pw_a "
+        'node.description="E2E PW A" media.class=Audio/Sink '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_pw_b "
+        'node.description="E2E PW B" media.class=Audio/Sink '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_pw_mic_a "
+        'node.description="E2E PW Mic A" media.class=Audio/Source '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_pw_mic_b "
+        'node.description="E2E PW Mic B" media.class=Audio/Source '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
 )
 
 SECTION_END_RE = re.compile(r"Filters:|Streams:|Video")
@@ -61,7 +70,9 @@ INT_RE = re.compile(r"\d+")
 
 def check_deps() -> bool:
     strict = os.environ.get("CONF_E2E_STRICT", "0") == "1"
-    missing_req = [f"command: {cmd}" for cmd in REQUIRED_CMDS if shutil.which(cmd) is None]
+    missing_req = [
+        f"command: {cmd}" for cmd in REQUIRED_CMDS if shutil.which(cmd) is None
+    ]
     missing_opt: list[str] = []
 
     for cmd in PW_CMDS:
@@ -72,7 +83,11 @@ def check_deps() -> bool:
                 missing_opt.append(f"command: {cmd}")
 
     if missing_opt:
-        print("warning: optional PipeWire e2e dependencies missing:", file=sys.stderr, flush=True)
+        print(
+            "warning: optional PipeWire e2e dependencies missing:",
+            file=sys.stderr,
+            flush=True,
+        )
         for item in missing_opt:
             print(f"  - {item}", file=sys.stderr, flush=True)
 
@@ -143,7 +158,9 @@ def wait_for(
     return False
 
 
-def start_daemon(cmd: list[str], log_path: Path, env: dict[str, str] | None = None) -> tuple[subprocess.Popen[bytes], IO[bytes]]:
+def start_daemon(
+    cmd: list[str], log_path: Path, env: dict[str, str] | None = None
+) -> tuple[subprocess.Popen[bytes], IO[bytes]]:
     fh = log_path.open("wb")
     proc = subprocess.Popen(
         cmd,
@@ -257,7 +274,9 @@ def main(argv: list[str] | None = None) -> int:
             xvfb_log,
         )
         log_handles.append(fh)
-        if not wait_for(f"Xvfb ({display})", xvfb_log, 50, lambda: cmd_succeeds(["xset", "q"])):
+        if not wait_for(
+            f"Xvfb ({display})", xvfb_log, 50, lambda: cmd_succeeds(["xset", "q"])
+        ):
             return 1
 
         # 2. Start dunst notification daemon on the virtual display + session D-Bus.
@@ -294,7 +313,9 @@ def main(argv: list[str] | None = None) -> int:
             pa_log,
         )
         log_handles.append(fh)
-        if not wait_for("PulseAudio", pa_log, 50, lambda: cmd_succeeds(["pactl", "info"])):
+        if not wait_for(
+            "PulseAudio", pa_log, 50, lambda: cmd_succeeds(["pactl", "info"])
+        ):
             return 1
 
         subprocess.run(["pactl", "set-default-sink", "e2e_speakers"], check=True)
@@ -305,12 +326,7 @@ def main(argv: list[str] | None = None) -> int:
             asoundrc_backup = asoundrc.read_bytes()
         asoundrc_touched = True
         asoundrc.write_text(
-            "pcm.!default {\n"
-            "  type pulse\n"
-            "}\n"
-            "ctl.!default {\n"
-            "  type pulse\n"
-            "}\n",
+            "pcm.!default {\n  type pulse\n}\nctl.!default {\n  type pulse\n}\n",
             encoding="utf-8",
         )
 
@@ -400,17 +416,23 @@ def main(argv: list[str] | None = None) -> int:
                         "PipeWire default sink",
                         wp_log,
                         50,
-                        lambda: cmd_succeeds(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], env=pw_env),
+                        lambda: cmd_succeeds(
+                            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], env=pw_env
+                        ),
                     ):
                         # Wait for WirePlumber to register the virtual sources, then ensure a default source is selected.
                         src_id: str | None = None
 
                         def _find_mic_a() -> bool:
                             nonlocal src_id
-                            src_id = find_wpctl_source_id(wpctl_status(), "E2E PW Mic A")
+                            src_id = find_wpctl_source_id(
+                                wpctl_status(), "E2E PW Mic A"
+                            )
                             return src_id is not None
 
-                        wait_for("PipeWire source E2E PW Mic A", wp_log, 50, _find_mic_a)
+                        wait_for(
+                            "PipeWire source E2E PW Mic A", wp_log, 50, _find_mic_a
+                        )
                         if src_id:
                             subprocess.run(
                                 ["wpctl", "set-default", src_id],
@@ -456,7 +478,10 @@ def main(argv: list[str] | None = None) -> int:
                                 and pw_lb_b_proc is not None
                                 and pw_lb_a_proc.poll() is None
                                 and pw_lb_b_proc.poll() is None
-                                and cmd_succeeds(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], env=pw_env)
+                                and cmd_succeeds(
+                                    ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+                                    env=pw_env,
+                                )
                             ),
                         )
 
@@ -483,7 +508,9 @@ def main(argv: list[str] | None = None) -> int:
                         )
                         for path in (pw_log, wp_log, pw_node_log):
                             if path.is_file():
-                                sys.stderr.write(path.read_text(encoding="utf-8", errors="replace"))
+                                sys.stderr.write(
+                                    path.read_text(encoding="utf-8", errors="replace")
+                                )
                         sys.stderr.flush()
                         if strict:
                             return 1

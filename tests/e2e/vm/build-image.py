@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _common import (  # noqa: E402
+from _common import (
     build_qemu_cmd,
     check_host_requirements,
     common_ssh_opts,
@@ -246,7 +246,10 @@ def main(argv: list[str] | None = None) -> int:
         if not wait_for_ssh(qemu_proc, opts, qemu_log, serial_log):
             return 1
 
-        print(f"Provisioning VM SSH ready in {int(time.monotonic() - t_boot)}s", flush=True)
+        print(
+            f"Provisioning VM SSH ready in {int(time.monotonic() - t_boot)}s",
+            flush=True,
+        )
         print(f"=== Installing {de} desktop stack inside VM ===", flush=True)
         t_inst = time.monotonic()
         subprocess.run(

@@ -1,2 +1,4 @@
 dist/
 .cache/
+.venv/
+.ruff_cache/

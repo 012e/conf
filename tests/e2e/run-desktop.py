@@ -17,7 +17,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR / "vm"))
 
-from _common import (  # noqa: E402
+from _common import (
     build_qemu_cmd,
     check_host_requirements,
     common_ssh_opts,
@@ -74,16 +74,14 @@ def build_user_data(de: str, session: str, pubkey: str) -> str:
         )
 
     sessions_dir = "wayland-sessions" if session == "wayland" else "xsessions"
-    sddm_session_cmd = (
-        f'basename "$(ls /usr/share/{sessions_dir}/*plasma*.desktop 2>/dev/null | head -n1)" .desktop'
-    )
+    sddm_session_cmd = f'basename "$(ls /usr/share/{sessions_dir}/*plasma*.desktop 2>/dev/null | head -n1)" .desktop'
     return (
         common
         + "runcmd:\n"
         + "  - |\n"
         + "    mkdir -p /etc/sddm.conf.d\n"
         + f'    SESS="$({sddm_session_cmd})"\n'
-        + '    printf \'[Autologin]\\nUser=tester\\nSession=%s\\n\' "${SESS}" > /etc/sddm.conf.d/autologin.conf\n'
+        + "    printf '[Autologin]\\nUser=tester\\nSession=%s\\n' \"${SESS}\" > /etc/sddm.conf.d/autologin.conf\n"
         + "    systemctl start --no-block sddm\n"
     )
 
@@ -139,7 +137,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         overlay_img = work_dir / "overlay.qcow2"
         subprocess.run(
-            ["qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b", str(base_img), str(overlay_img)],
+            [
+                "qemu-img",
+                "create",
+                "-f",
+                "qcow2",
+                "-F",
+                "qcow2",
+                "-b",
+                str(base_img),
+                str(overlay_img),
+            ],
             stdout=subprocess.DEVNULL,
             check=True,
         )
@@ -228,7 +236,10 @@ def main(argv: list[str] | None = None) -> int:
             "CONF_E2E_TEST_BIN=/tmp/conf-e2e/e2e.test "
             "/tmp/conf-e2e/guest-run.py"
         )
-        result = subprocess.run(["ssh", *ssh_opts, "tester@127.0.0.1", remote_cmd])
+        result = subprocess.run(
+            ["ssh", *ssh_opts, "tester@127.0.0.1", remote_cmd],
+            check=False,
+        )
         return result.returncode
     except subprocess.CalledProcessError as exc:
         return exc.returncode or 1

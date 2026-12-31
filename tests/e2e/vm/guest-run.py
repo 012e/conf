@@ -12,8 +12,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, IO, NoReturn
+from typing import IO, NoReturn
 
 SESSION_ENV_ALLOWLIST = frozenset(
     {
@@ -38,18 +39,26 @@ ENV_PRINT_RE = re.compile(
 )
 
 PIPEWIRE_NODES = (
-    "{ factory.name=support.null-audio-sink node.name=e2e_speakers "
-    'node.description="E2E_Speakers" media.class=Audio/Sink '
-    "object.linger=true audio.position=[FL FR] }",
-    "{ factory.name=support.null-audio-sink node.name=e2e_headphones "
-    'node.description="E2E_Headphones" media.class=Audio/Sink '
-    "object.linger=true audio.position=[FL FR] }",
-    "{ factory.name=support.null-audio-sink node.name=e2e_mic_a "
-    'node.description="E2E_Mic_A" media.class=Audio/Source '
-    "object.linger=true audio.position=[FL FR] }",
-    "{ factory.name=support.null-audio-sink node.name=e2e_mic_b "
-    'node.description="E2E_Mic_B" media.class=Audio/Source '
-    "object.linger=true audio.position=[FL FR] }",
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_speakers "
+        'node.description="E2E_Speakers" media.class=Audio/Sink '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_headphones "
+        'node.description="E2E_Headphones" media.class=Audio/Sink '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_mic_a "
+        'node.description="E2E_Mic_A" media.class=Audio/Source '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
+    (
+        "{ factory.name=support.null-audio-sink node.name=e2e_mic_b "
+        'node.description="E2E_Mic_B" media.class=Audio/Source '
+        "object.linger=true audio.position=[FL FR] }"
+    ),
 )
 
 
@@ -90,7 +99,9 @@ def seat0_session_ready(expected_session: str) -> bool:
     sid = seat0_session_id()
     if not sid:
         return False
-    stype = run_capture(["loginctl", "show-session", sid, "-p", "Type", "--value"]).stdout.strip()
+    stype = run_capture(
+        ["loginctl", "show-session", sid, "-p", "Type", "--value"]
+    ).stdout.strip()
     active = run_capture(
         ["loginctl", "show-session", sid, "-p", "Active", "--value"]
     ).stdout.strip()
@@ -143,7 +154,9 @@ def pactl_has_entry(kind: str, needle: str) -> bool:
     return res.returncode == 0 and needle in res.stdout
 
 
-def wait_for(desc: str, attempts: int, predicate: Callable[[], bool], interval: float = 0.5) -> None:
+def wait_for(
+    desc: str, attempts: int, predicate: Callable[[], bool], interval: float = 0.5
+) -> None:
     for _ in range(attempts):
         if predicate():
             return
@@ -308,8 +321,12 @@ def main() -> int:
             "=== Waiting for systemd PipeWire / WirePlumber / pipewire-pulse ===",
             flush=True,
         )
-        wait_for("pipewire-pulse (pactl info)", 60, lambda: cmd_succeeds(["pactl", "info"]))
-        wait_for("WirePlumber (wpctl status)", 60, lambda: cmd_succeeds(["wpctl", "status"]))
+        wait_for(
+            "pipewire-pulse (pactl info)", 60, lambda: cmd_succeeds(["pactl", "info"])
+        )
+        wait_for(
+            "WirePlumber (wpctl status)", 60, lambda: cmd_succeeds(["wpctl", "status"])
+        )
 
         # Provision two named PipeWire null sinks and two sources on the real systemd PipeWire
         # instance (alongside the real snd-dummy ALSA hardware card) so audio switching, matching,
@@ -377,7 +394,10 @@ def main() -> int:
         os.environ["CONF_E2E_VM"] = "1"
         os.environ["CONF_E2E_STRICT"] = "1"
 
-        result = subprocess.run([test_bin, "-test.v", "-test.count=1"])
+        result = subprocess.run(
+            [test_bin, "-test.v", "-test.count=1"],
+            check=False,
+        )
         exit_code = result.returncode
         return exit_code
     except SystemExit as exc:

@@ -162,7 +162,11 @@ def wait_for_ssh(
 ) -> bool:
     for _ in range(timeout_secs):
         if qemu_proc.poll() is not None:
-            print("error: QEMU exited prematurely while booting", file=sys.stderr, flush=True)
+            print(
+                "error: QEMU exited prematurely while booting",
+                file=sys.stderr,
+                flush=True,
+            )
             tail_file(qemu_log)
             tail_file(serial_log)
             return False
@@ -170,6 +174,7 @@ def wait_for_ssh(
             ["ssh", *ssh_opts, "tester@127.0.0.1", "true"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            check=False,
         )
         if res.returncode == 0:
             return True
