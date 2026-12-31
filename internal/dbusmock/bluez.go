@@ -127,6 +127,9 @@ func StartBluezOnAddr(tb testing.TB, addr string, adapters ...*BluezAdapter) *Bl
 		stopDiscoveryCount: make(map[string]int),
 	}
 
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
 	if err := conn.Export(&bluezObjectManager{bus: b}, dbus.ObjectPath("/"), dbusx.ObjectManagerIface); err != nil {
 		tb.Fatalf("export ObjectManager: %v", err)
 	}
@@ -188,8 +191,8 @@ func (b *BluezBus) AddDevice(adapter string, dev *BluezDevice) {
 	}
 	dc := dev.clone()
 	a.Devices = append(a.Devices, &dc)
-	b.mu.Unlock()
 	b.exportDevice(adapter, dc.Address)
+	b.mu.Unlock()
 }
 
 // Adapter returns a cloned snapshot of the named adapter.
@@ -361,12 +364,12 @@ func (o *bluezAdapterObj) RemoveDevice(device dbus.ObjectPath) *dbus.Error {
 			break
 		}
 	}
-	o.bus.mu.Unlock()
-
 	if removedAddr == "" {
+		o.bus.mu.Unlock()
 		return dbus.NewError(errBluezDoesNotExist, []any{msgDeviceNotFound})
 	}
 	o.bus.unexportDevice(o.name, removedAddr)
+	o.bus.mu.Unlock()
 	return nil
 }
 

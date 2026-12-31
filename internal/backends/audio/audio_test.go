@@ -122,15 +122,18 @@ func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
 	t.Parallel()
 	t.Run("wpctl", func(t *testing.T) {
 		t.Parallel()
+		volState := "Volume: 0.50\n"
 		r := &fakeRunner{run: func(name string, args ...string) (string, error) {
 			cmd := strings.Join(append([]string{name}, args...), " ")
 			switch cmd {
 			case "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+":
+				volState = "Volume: 0.55\n"
 				return "", nil
 			case "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 10%-":
+				volState = "Volume: 0.45\n"
 				return "", nil
 			case "wpctl get-volume @DEFAULT_AUDIO_SINK@":
-				return "Volume: 0.55\n", nil
+				return volState, nil
 			default:
 				t.Errorf("unexpected command: %q", cmd)
 				return "", errors.New("unexpected command")
@@ -149,8 +152,8 @@ func TestAudioBackendsSetAndAdjustVolume(t *testing.T) {
 		if vol, err := b.AdjustVolume(5); err != nil || vol != 55 {
 			t.Fatalf("AdjustVolume(5) = (%d, %v), want (55, nil)", vol, err)
 		}
-		if vol, err := b.AdjustVolume(-10); err != nil || vol != 55 {
-			t.Fatalf("AdjustVolume(-10) = (%d, %v), want (55, nil)", vol, err)
+		if vol, err := b.AdjustVolume(-10); err != nil || vol != 45 {
+			t.Fatalf("AdjustVolume(-10) = (%d, %v), want (45, nil)", vol, err)
 		}
 	})
 

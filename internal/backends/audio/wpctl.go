@@ -17,9 +17,9 @@ const (
 	wpctlBackendName      = "wpctl"
 	wpctlDefaultSink      = "@DEFAULT_AUDIO_SINK@"
 	wpctlVolumeLimit      = "1.5"
-	wpctlMutationAttempts = 2
-	wpctlSettleAttempts   = 8
-	wpctlSettleRetryWait  = 25 * time.Millisecond
+	wpctlMutationAttempts = 3
+	wpctlSettleAttempts   = 10
+	wpctlSettleRetryWait  = 50 * time.Millisecond
 )
 
 var (
