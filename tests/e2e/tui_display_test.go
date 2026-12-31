@@ -52,6 +52,7 @@ func TestTUIDisplayTabLifecycle(t *testing.T) {
 	// Move focus: Brightness -> Monitors & Layout -> Profiles.
 	s.PressTab()
 	s.PressTab()
+	s.WaitFor("▸ Profiles", defaultTUITimeout)
 
 	// Save modal.
 	s.SendText("s")

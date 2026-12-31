@@ -239,6 +239,10 @@ func isSystemdE2E() bool {
 	return strings.TrimSpace(os.Getenv("CONF_E2E_SYSTEMD")) == "1"
 }
 
+func isVME2E() bool {
+	return strings.TrimSpace(os.Getenv("CONF_E2E_VM")) == "1"
+}
+
 func requireDesktopSession(t *testing.T, de, session string) {
 	t.Helper()
 	gotDE := e2eDE()
@@ -263,10 +267,17 @@ func requireSystemd(t *testing.T) {
 
 func requireX11Display(t *testing.T) {
 	t.Helper()
-	if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
-		t.Fatalf("DISPLAY is not set (session=%q)", e2eSession())
+	if e2eSession() == "wayland" {
+		t.Skip("requires native X11 session; running under wayland")
 	}
 	requireEnv(t, "DISPLAY")
+}
+
+func requireDunstSession(t *testing.T) {
+	t.Helper()
+	if de := e2eDE(); de == "gnome" || de == "kde" {
+		t.Skipf("requires standalone dunst notification daemon; %s manages org.freedesktop.Notifications", de)
+	}
 }
 
 func writeShim(t *testing.T, dir, name, script string) string {

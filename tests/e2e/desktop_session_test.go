@@ -11,13 +11,23 @@ import (
 	"testing"
 
 	"github.com/godbus/dbus/v5"
+
+	"conf/internal/registry"
 )
 
-func dbusNameHasOwner(t *testing.T, name string) bool {
+func dbusNameHasOwner(t *testing.T, systemBus bool, name string) bool {
 	t.Helper()
-	conn, err := dbus.ConnectSessionBus()
+	var (
+		conn *dbus.Conn
+		err  error
+	)
+	if systemBus {
+		conn, err = dbus.ConnectSystemBus()
+	} else {
+		conn, err = dbus.ConnectSessionBus()
+	}
 	if err != nil {
-		t.Fatalf("connect session dbus: %v", err)
+		t.Fatalf("connect dbus (system=%v): %v", systemBus, err)
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -44,7 +54,21 @@ func dbusUnixSocketPath(addr string) (string, bool) {
 	return "", false
 }
 
+func seat0LogindSessionID(t *testing.T) string {
+	t.Helper()
+	out := mustRunTool(t, "loginctl", "list-sessions", "--no-legend")
+	for line := range strings.SplitSeq(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 4 && fields[3] == "seat0" {
+			return fields[0]
+		}
+	}
+	t.Fatalf("no active seat0 logind session found in:\n%s", out)
+	return ""
+}
+
 func TestDesktopSystemdUserSession(t *testing.T) {
+	t.Parallel()
 	requireSystemd(t)
 	requireTool(t, "systemctl")
 
@@ -64,22 +88,72 @@ func TestDesktopSystemdUserSession(t *testing.T) {
 			t.Fatalf("DBUS_SESSION_BUS_ADDRESS socket %q does not exist: %v", sockPath, err)
 		}
 	}
+
+	if isVME2E() {
+		requireTool(t, "loginctl")
+		sid := seat0LogindSessionID(t)
+		props := mustRunTool(t, "loginctl", "show-session", sid, "-p", "Type", "-p", "Seat", "-p", "Active", "-p", "State")
+		kv := make(map[string]string)
+		for line := range strings.SplitSeq(props, "\n") {
+			if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+				kv[k] = v
+			}
+		}
+		if kv["Seat"] != "seat0" || kv["Active"] != "yes" || kv["State"] != "active" {
+			t.Fatalf("unexpected seat0 session %s properties: %v", sid, kv)
+		}
+		if wantType := e2eSession(); wantType != "" && kv["Type"] != wantType {
+			t.Fatalf("logind session %s Type = %q, want %q", sid, kv["Type"], wantType)
+		}
+	}
 }
 
 func TestDesktopCompositorActive(t *testing.T) {
+	t.Parallel()
 	requireDesktopSession(t, "", "")
 	requireEnv(t, "DBUS_SESSION_BUS_ADDRESS")
 
 	switch de := e2eDE(); de {
 	case "gnome":
-		hasShell := dbusNameHasOwner(t, "org.gnome.Shell")
-		hasMutter := dbusNameHasOwner(t, "org.gnome.Mutter.DisplayConfig")
-		if !hasShell && !hasMutter {
-			t.Fatal("expected org.gnome.Shell or org.gnome.Mutter.DisplayConfig to be owned on session D-Bus")
+		for _, svc := range []string{
+			"org.gnome.Shell",
+			"org.gnome.Mutter.DisplayConfig",
+			"org.gnome.SessionManager",
+			"org.freedesktop.Notifications",
+		} {
+			if !dbusNameHasOwner(t, false, svc) {
+				t.Fatalf("expected %s to be owned on GNOME session D-Bus", svc)
+			}
+		}
+		conn, err := dbus.ConnectSessionBus()
+		if err != nil {
+			t.Fatalf("connect session bus: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+		call := conn.Object("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig").
+			Call("org.gnome.Mutter.DisplayConfig.GetCurrentState", 0)
+		if call.Err != nil {
+			t.Fatalf("Mutter DisplayConfig.GetCurrentState failed: %v", call.Err)
+		}
+		if len(call.Body) < 2 {
+			t.Fatalf("unexpected GetCurrentState reply body length %d", len(call.Body))
 		}
 	case "kde":
-		if !dbusNameHasOwner(t, "org.kde.KWin") {
-			t.Fatal("expected org.kde.KWin to be owned on session D-Bus")
+		for _, svc := range []string{
+			"org.kde.KWin",
+			"org.kde.kded6",
+			"org.kde.Solid.PowerManagement",
+		} {
+			if !dbusNameHasOwner(t, false, svc) {
+				t.Fatalf("expected %s to be owned on KDE session D-Bus", svc)
+			}
+		}
+		if isVME2E() {
+			requireTool(t, "kscreen-doctor")
+			out := mustRunTool(t, "kscreen-doctor", "-o")
+			if !strings.Contains(out, "connected") {
+				t.Fatalf("expected at least one connected output from kscreen-doctor -o:\n%s", out)
+			}
 		}
 	default:
 		t.Skipf("no compositor check defined for CONF_E2E_DE=%q", de)
@@ -102,16 +176,105 @@ func TestDesktopCompositorActive(t *testing.T) {
 		if _, err := os.Stat(sockPath); err != nil {
 			t.Fatalf("Wayland socket %q does not exist: %v", sockPath, err)
 		}
+		if isVME2E() && strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
+			t.Fatal("expected Xwayland DISPLAY to be exported under real Wayland desktop session")
+		}
 	case "x11":
 		if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
 			t.Fatal("DISPLAY is not set under X11 session")
 		}
 		requireTool(t, "xset")
-		mustRunTool(t, "xset", "q")
+		xsetQ := mustRunTool(t, "xset", "q")
+		if isVME2E() && (!strings.Contains(xsetQ, "DPMS (") || strings.Contains(xsetQ, "Server does not have the DPMS Extension")) {
+			t.Fatalf("expected real Xorg DPMS extension in X11 desktop VM:\n%s", xsetQ)
+		}
+	}
+}
+
+func TestDesktopSystemServicesAndAudio(t *testing.T) {
+	t.Parallel()
+	requireDesktopSession(t, "", "")
+	if !isVME2E() {
+		t.Skip("requires real desktop VM (CONF_E2E_VM=1)")
+	}
+
+	for _, svc := range []string{
+		"org.freedesktop.login1",
+		"org.freedesktop.UPower",
+		"org.freedesktop.UPower.PowerProfiles",
+	} {
+		if !dbusNameHasOwner(t, true, svc) {
+			t.Fatalf("expected %s to be owned on system D-Bus", svc)
+		}
+	}
+
+	for _, unit := range []string{"pipewire.service", "pipewire-pulse.service", "wireplumber.service"} {
+		state := strings.TrimSpace(mustRunTool(t, "systemctl", "--user", "is-active", unit))
+		if state != "active" {
+			t.Fatalf("systemd user unit %s = %q, want active", unit, state)
+		}
+	}
+
+	// Real power-profiles-daemon without shims.
+	_, env := isolatedConfigOpts(t)
+	profs := mustJSON[[]string](t, mustRunConf(t, []string{"--json", "power", "profile", "list"}, env...).Stdout)
+	if len(profs) == 0 {
+		t.Fatalf("expected at least one power profile from live power-profiles-daemon, got empty")
+	}
+	gotProf := mustJSON[map[string]string](t, mustRunConf(t, []string{"--json", "power", "profile", "get"}, env...).Stdout)
+	if strings.TrimSpace(gotProf["profile"]) == "" {
+		t.Fatalf("expected non-empty active power profile, got %v", gotProf)
+	}
+}
+
+func TestDesktopDoctorExpectations(t *testing.T) {
+	t.Parallel()
+	requireDesktopSession(t, "", "")
+	if !isVME2E() {
+		t.Skip("requires real desktop VM (CONF_E2E_VM=1)")
+	}
+
+	// Preserve real desktop session env vars (XDG_CURRENT_DESKTOP, WAYLAND_DISPLAY, DISPLAY, etc.)
+	// while isolating conf's config/state dirs so doctor reflects authentic desktop auto-detection.
+	env := []envOption{
+		withEnv("XDG_CONFIG_HOME", t.TempDir()),
+		withEnv("XDG_STATE_HOME", t.TempDir()),
+	}
+
+	report := mustJSON[struct {
+		Domains []registry.DomainReport `json:"domains"`
+	}](t, mustRunConf(t, []string{"--json", "doctor"}, env...).Stdout)
+
+	selected := make(map[string]string, len(report.Domains))
+	for _, dr := range report.Domains {
+		selected[dr.Domain] = dr.Selected
+	}
+
+	want := map[string]string{
+		"audio":        "wpctl",
+		"power":        "powerprofilesctl",
+		"default-apps": "mimeapps",
+		"default-dirs": "user-dirs",
+		"notify":       "",
+	}
+	if e2eDE() == "gnome" {
+		want["background"] = "gsettings"
+		want["cursor"] = "gsettings"
+	}
+	if e2eSession() == "x11" {
+		want["display"] = "xrandr"
+		want["session"] = "xset"
+	}
+
+	for dom, wantBackend := range want {
+		if got := selected[dom]; got != wantBackend {
+			t.Errorf("doctor[%s] selected = %q, want %q (de=%s session=%s)", dom, got, wantBackend, e2eDE(), e2eSession())
+		}
 	}
 }
 
 func TestDesktopGSettingsPersistence(t *testing.T) {
+	t.Parallel()
 	requireDesktopSession(t, "gnome", "")
 	requireTool(t, "gsettings")
 

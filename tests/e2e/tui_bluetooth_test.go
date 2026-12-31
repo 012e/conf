@@ -258,9 +258,25 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	waitForBluezCondition(t, "hci0 powered off", defaultTUITimeout, func() bool {
 		return !fakeBluez.Adapter("hci0").Powered
 	})
+	sess.WaitForFunc("hci0 row refreshed to Off", defaultTUITimeout, func(screen string) bool {
+		for line := range strings.SplitSeq(screen, "\n") {
+			if strings.Contains(line, "hci0") && strings.Contains(line, "Off") {
+				return true
+			}
+		}
+		return false
+	})
 	sess.SendText("o")
 	waitForBluezCondition(t, "hci0 powered back on", defaultTUITimeout, func() bool {
 		return fakeBluez.Adapter("hci0").Powered
+	})
+	sess.WaitForFunc("hci0 row refreshed to On", defaultTUITimeout, func(screen string) bool {
+		for line := range strings.SplitSeq(screen, "\n") {
+			if strings.Contains(line, "hci0") && strings.Contains(line, "On") {
+				return true
+			}
+		}
+		return false
 	})
 
 	sess.PressShiftTab()
