@@ -263,16 +263,8 @@ func requireSystemd(t *testing.T) {
 
 func requireX11Display(t *testing.T) {
 	t.Helper()
-	if e2eSession() == "wayland" {
-		if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
-			t.Skip("DISPLAY is not set under Wayland session")
-		}
-		if _, err := exec.LookPath("xset"); err == nil {
-			if err := exec.CommandContext(t.Context(), "xset", "q").Run(); err != nil {
-				t.Skipf("X11 display not reachable under Wayland session: %v", err)
-			}
-		}
-		return
+	if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
+		t.Fatalf("DISPLAY is not set (session=%q)", e2eSession())
 	}
 	requireEnv(t, "DISPLAY")
 }

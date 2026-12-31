@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -11,19 +12,14 @@ import (
 func TestNotifyPauseAndClose(t *testing.T) {
 	t.Parallel() // sole dunst mutator
 	requireEnv(t, "DBUS_SESSION_BUS_ADDRESS")
-	if de := e2eDE(); de == "gnome" || de == "kde" {
-		if _, err := exec.LookPath("dunstctl"); err != nil {
-			t.Skipf("dunstctl not installed in %s session", de)
-		}
-		if err := exec.CommandContext(t.Context(), "dunstctl", "is-paused").Run(); err != nil {
-			t.Skipf("dunst daemon not active in %s session: %v", de, err)
-		}
-	}
 	requireTool(t, "dunstctl")
 	_, env := isolatedConfigOpts(t)
 
 	// Confirm dunst is reachable.
 	if err := exec.CommandContext(t.Context(), "dunstctl", "is-paused").Run(); err != nil {
+		if os.Getenv("CONF_E2E_STRICT") == "1" {
+			t.Fatalf("dunst daemon not reachable: %v", err)
+		}
 		t.Skipf("dunst daemon not reachable: %v", err)
 	}
 
