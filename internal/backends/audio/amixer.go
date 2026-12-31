@@ -118,7 +118,7 @@ func (b *amixerBackend) SetMute(mode string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	arg := "toggle"
+	arg := muteModeToggle
 	switch norm {
 	case "1":
 		arg = "mute"

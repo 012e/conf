@@ -405,3 +405,52 @@ func TestNormalizeMuteMode(t *testing.T) {
 		}
 	}
 }
+
+func TestWpctlWaitsForAsyncVolumeAndMutePropagation(t *testing.T) {
+	t.Parallel()
+	getCalls := 0
+	r := &fakeRunner{run: func(name string, args ...string) (string, error) {
+		cmd := strings.Join(append([]string{name}, args...), " ")
+		switch cmd {
+		case "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 40%",
+			"wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 15%-",
+			"wpctl set-mute @DEFAULT_AUDIO_SINK@ 1":
+			return "", nil
+		case "wpctl get-volume @DEFAULT_AUDIO_SINK@":
+			getCalls++
+			switch getCalls {
+			case 1:
+				return "Volume: 0.50\n", nil // stale after SetVolume(40)
+			case 2:
+				return "Volume: 0.40\n", nil // settled SetVolume(40)
+			case 3:
+				return "Volume: 0.50\n", nil // before read in AdjustVolume(-15)
+			case 4:
+				return "Volume: 0.50\n", nil // stale after AdjustVolume(-15)
+			case 5:
+				return "Volume: 0.35\n", nil // settled AdjustVolume(-15)
+			case 6:
+				return "Volume: 0.35\n", nil // stale after SetMute("on")
+			default:
+				return "Volume: 0.35 [MUTED]\n", nil // settled SetMute("on")
+			}
+		default:
+			t.Errorf("unexpected command: %q", cmd)
+			return "", errors.New("unexpected command")
+		}
+	}}
+
+	b, err := audio.WpctlFactory(r).New()
+	if err != nil {
+		t.Fatalf("WpctlFactory.New() error: %v", err)
+	}
+	if vol, err := b.SetVolume(40); err != nil || vol != 40 {
+		t.Fatalf("SetVolume(40) = (%d, %v), want (40, nil)", vol, err)
+	}
+	if vol, err := b.AdjustVolume(-15); err != nil || vol != 35 {
+		t.Fatalf("AdjustVolume(-15) = (%d, %v), want (35, nil)", vol, err)
+	}
+	if muted, err := b.SetMute("on"); err != nil || !muted {
+		t.Fatalf("SetMute(on) = (%v, %v), want (true, nil)", muted, err)
+	}
+}

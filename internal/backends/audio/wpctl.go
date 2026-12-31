@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"conf/internal/domain"
 	"conf/internal/execx"
@@ -13,9 +14,11 @@ import (
 )
 
 const (
-	wpctlBackendName = "wpctl"
-	wpctlDefaultSink = "@DEFAULT_AUDIO_SINK@"
-	wpctlVolumeLimit = "1.5"
+	wpctlBackendName     = "wpctl"
+	wpctlDefaultSink     = "@DEFAULT_AUDIO_SINK@"
+	wpctlVolumeLimit     = "1.5"
+	wpctlSettleAttempts  = 10
+	wpctlSettleRetryWait = 25 * time.Millisecond
 )
 
 var (
@@ -202,6 +205,30 @@ func (b *wpctlBackend) Status() (domain.AudioStatus, error) {
 	return st, nil
 }
 
+// waitVolumeChange polls `wpctl get-volume` briefly after a mutation because
+// `wpctl set-volume` / `wpctl set-mute` exit as soon as the PipeWire param
+// request is queued, before PipeWire's audio thread flushes the updated state.
+func (b *wpctlBackend) waitVolumeChange(settled func(vol int, muted bool) bool) (int, bool, error) {
+	var (
+		vol   int
+		muted bool
+		err   error
+	)
+	for i := range wpctlSettleAttempts {
+		vol, muted, err = b.getVolume()
+		if err != nil {
+			return 0, false, err
+		}
+		if settled == nil || settled(vol, muted) {
+			return vol, muted, nil
+		}
+		if i+1 < wpctlSettleAttempts {
+			time.Sleep(wpctlSettleRetryWait)
+		}
+	}
+	return vol, muted, nil
+}
+
 func (b *wpctlBackend) SetVolume(percent int) (int, error) {
 	if err := validateVolumePercent(percent); err != nil {
 		return 0, err
@@ -210,11 +237,14 @@ func (b *wpctlBackend) SetVolume(percent int) (int, error) {
 	if _, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg); err != nil {
 		return 0, err
 	}
-	vol, _, err := b.getVolume()
+	vol, _, err := b.waitVolumeChange(func(v int, _ bool) bool {
+		return v == percent
+	})
 	return vol, err
 }
 
 func (b *wpctlBackend) AdjustVolume(delta int) (int, error) {
+	beforeVol, _, beforeErr := b.getVolume()
 	var arg string
 	if delta >= 0 {
 		arg = fmt.Sprintf("%d%%+", delta)
@@ -224,7 +254,14 @@ func (b *wpctlBackend) AdjustVolume(delta int) (int, error) {
 	if _, err := b.r.Run(wpctlBackendName, "set-volume", "-l", wpctlVolumeLimit, wpctlDefaultSink, arg); err != nil {
 		return 0, err
 	}
-	vol, _, err := b.getVolume()
+	want := min(domain.MaxVolumePercent, max(0, beforeVol+delta))
+	var settled func(int, bool) bool
+	if beforeErr == nil && delta != 0 && want != beforeVol {
+		settled = func(v int, _ bool) bool {
+			return v != beforeVol
+		}
+	}
+	vol, _, err := b.waitVolumeChange(settled)
 	return vol, err
 }
 
@@ -233,10 +270,28 @@ func (b *wpctlBackend) SetMute(mode string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	var (
+		beforeMuted bool
+		beforeErr   error
+	)
+	if norm == muteModeToggle {
+		_, beforeMuted, beforeErr = b.getVolume()
+	}
 	if _, err := b.r.Run(wpctlBackendName, "set-mute", wpctlDefaultSink, norm); err != nil {
 		return false, err
 	}
-	_, muted, err := b.getVolume()
+	var settled func(int, bool) bool
+	switch norm {
+	case "1":
+		settled = func(_ int, m bool) bool { return m }
+	case "0":
+		settled = func(_ int, m bool) bool { return !m }
+	case muteModeToggle:
+		if beforeErr == nil {
+			settled = func(_ int, m bool) bool { return m != beforeMuted }
+		}
+	}
+	_, muted, err := b.waitVolumeChange(settled)
 	return muted, err
 }
 
