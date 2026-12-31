@@ -17,9 +17,9 @@
 ## Conventions
 
 - **Version control**: use the GitButler CLI (`but`) for all git write operations (commit, branch, push, pull, stash, etc.) instead of `git` write commands.
-- **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()`, and register it in `internal/app/app.go`.
-- **New domain**: also update `knownDomains` in `internal/config/config.go`, `Env` + `Registries()` in `internal/cli/env.go`, and `NewRootCmd()` in `internal/app/app.go`.
-- **New TUI tab**: implement `tui.Tab` in `internal/tui/tabs/<name>/` and register it in `buildTUITabs` in `internal/app/tui_cmd.go`.
+- **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()`, register it in `internal/app/app.go`, and add the package to `arch-go.yml` if creating a new package under `internal/backends/`.
+- **New domain**: also update `knownDomains` in `internal/config/config.go`, `Env` + `Registries()` in `internal/cli/env.go`, `NewRootCmd()` in `internal/app/app.go`, and `arch-go.yml` (for the new backend and CLI packages).
+- **New TUI tab**: implement `tui.Tab` in `internal/tui/tabs/<name>/`, register it in `buildTUITabs` in `internal/app/tui_cmd.go`, and add the tab package to `arch-go.yml`.
 - **CLI flags & output**:
   - Scope `--backend` to the command/subgroup owning the registry (e.g. `display brightness`, `power battery`).
   - Use `cli.AllowNegativeArgs` on commands accepting negative values like `-5%`.
@@ -30,5 +30,6 @@
 
 - All checks: `just check` (unit tests, lint, tidy check)
 - Unit tests: `just test` (`go test -race -count=1 ./...`)
+- Architecture checks: `just arch` (`go tool arch-go`)
 - Lint: `golangci-lint run` (CI uses v2.16) and `go mod tidy -diff`
 - E2E tests: `docker build -f Dockerfile.e2e -t conf-e2e . && docker run --rm conf-e2e`
