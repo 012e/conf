@@ -10,6 +10,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 )
 
@@ -27,21 +28,16 @@ func (b *nmBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthReque
 	}
 
 	agent := newNMSecretAgent()
-	if err := conn.Export(agent, nmSecretAgentPath, nmSecretAgentIface); err != nil {
+	exportCleanup, err := dbusx.ExportWithIntrospect(conn, agent, nmSecretAgentPath, nmSecretAgentIface, nmAgentIntrospectNode())
+	if err != nil {
 		agent.close()
 		return nil, nil, fmt.Errorf("export NetworkManager secret agent: %w", err)
-	}
-	if err := conn.Export(introspect.NewIntrospectable(nmAgentIntrospectNode()), nmSecretAgentPath, "org.freedesktop.DBus.Introspectable"); err != nil {
-		_ = conn.Export(nil, nmSecretAgentPath, nmSecretAgentIface)
-		agent.close()
-		return nil, nil, fmt.Errorf("export NetworkManager secret agent introspect: %w", err)
 	}
 
 	if err := conn.Object(nmBusName, nmAgentManagerPath).CallWithContext(
 		ctx, nmAgentManagerIface+".Register", 0, nmSecretAgentIdentifier,
 	).Err; err != nil {
-		_ = conn.Export(nil, nmSecretAgentPath, nmSecretAgentIface)
-		_ = conn.Export(nil, nmSecretAgentPath, "org.freedesktop.DBus.Introspectable")
+		exportCleanup()
 		agent.close()
 		return nil, nil, fmt.Errorf("register NetworkManager secret agent: %w", formatNMError(err))
 	}
@@ -55,8 +51,7 @@ func (b *nmBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthReque
 			_ = conn.Object(nmBusName, nmAgentManagerPath).CallWithContext(
 				unregCtx, nmAgentManagerIface+".Unregister", 0,
 			).Err
-			_ = conn.Export(nil, nmSecretAgentPath, nmSecretAgentIface)
-			_ = conn.Export(nil, nmSecretAgentPath, "org.freedesktop.DBus.Introspectable")
+			exportCleanup()
 		})
 	}
 
@@ -143,12 +138,12 @@ func (a *nmSecretAgent) prompt(req domain.WifiAuthRequest) (domain.WifiAuthRespo
 
 func nmConnectionName(connection map[string]map[string]dbus.Variant) string {
 	if wifiSec := connection[nmSecWireless]; wifiSec != nil {
-		if ssid := decodeNMSSID(variantBytes(wifiSec, nmKeySSID)); ssid != "" {
+		if ssid := decodeNMSSID(dbusx.VariantBytes(wifiSec, nmKeySSID)); ssid != "" {
 			return ssid
 		}
 	}
 	if connSec := connection[nmSecConnection]; connSec != nil {
-		return variantString(connSec, "id")
+		return dbusx.VariantString(connSec, "id")
 	}
 	return ""
 }
@@ -198,7 +193,7 @@ func (a *nmSecretAgent) GetSecrets(
 
 		identity := ""
 		if sec := connection[nmSec8021x]; sec != nil {
-			identity = variantString(sec, eapFieldIdentity)
+			identity = dbusx.VariantString(sec, eapFieldIdentity)
 		}
 		if identity != "" {
 			resp, err := a.prompt(domain.WifiAuthRequest{

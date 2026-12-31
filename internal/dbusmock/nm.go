@@ -1,6 +1,4 @@
-//go:build e2e
-
-package e2e
+package dbusmock
 
 import (
 	"context"
@@ -11,39 +9,56 @@ import (
 	"testing"
 	"time"
 
+	"conf/internal/dbusx"
+
 	"github.com/godbus/dbus/v5"
 )
 
 const (
-	fakeNMBusName          = "org.freedesktop.NetworkManager"
-	fakeNMPath             = dbus.ObjectPath("/org/freedesktop/NetworkManager")
-	fakeNMSettingsPath     = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings")
-	fakeNMAgentManagerPath = dbus.ObjectPath("/org/freedesktop/NetworkManager/AgentManager")
-	fakeNMDevicePath       = dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/1")
-	fakeNMSecretAgentPath  = dbus.ObjectPath("/org/freedesktop/NetworkManager/SecretAgent")
+	nmBusName          = "org.freedesktop.NetworkManager"
+	nmPath             = dbus.ObjectPath("/org/freedesktop/NetworkManager")
+	nmSettingsPath     = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings")
+	nmAgentManagerPath = dbus.ObjectPath("/org/freedesktop/NetworkManager/AgentManager")
+	nmDevicePath       = dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/1")
+	nmSecretAgentPath  = dbus.ObjectPath("/org/freedesktop/NetworkManager/SecretAgent")
 
-	fakeNMRootIface        = "org.freedesktop.NetworkManager"
-	fakeNMSettingsIface    = "org.freedesktop.NetworkManager.Settings"
-	fakeNMConnectionIface  = "org.freedesktop.NetworkManager.Settings.Connection"
-	fakeNMAgentMgrIface    = "org.freedesktop.NetworkManager.AgentManager"
-	fakeNMSecretAgentIface = "org.freedesktop.NetworkManager.SecretAgent"
-	fakeNMDeviceIface      = "org.freedesktop.NetworkManager.Device"
-	fakeNMWirelessIface    = "org.freedesktop.NetworkManager.Device.Wireless"
-	fakeNMAPIface          = "org.freedesktop.NetworkManager.AccessPoint"
-	fakeNMActiveConnIface  = "org.freedesktop.NetworkManager.Connection.Active"
-	fakeNMPropsIface       = "org.freedesktop.DBus.Properties"
+	nmRootIface        = "org.freedesktop.NetworkManager"
+	nmSettingsIface    = "org.freedesktop.NetworkManager.Settings"
+	nmConnectionIface  = "org.freedesktop.NetworkManager.Settings.Connection"
+	nmAgentMgrIface    = "org.freedesktop.NetworkManager.AgentManager"
+	nmSecretAgentIface = "org.freedesktop.NetworkManager.SecretAgent"
+	nmDeviceIface      = "org.freedesktop.NetworkManager.Device"
+	nmWirelessIface    = "org.freedesktop.NetworkManager.Device.Wireless"
+	nmAPIface          = "org.freedesktop.NetworkManager.AccessPoint"
+	nmActiveConnIface  = "org.freedesktop.NetworkManager.Connection.Active"
 
-	fakeNMDeviceStateDisconnected uint32 = 30
-	fakeNMDeviceStateActivated    uint32 = 100
-	fakeNMDeviceTypeWiFi          uint32 = 2
-	fakeNMModeInfra               uint32 = 2
-	fakeNMModeAP                  uint32 = 3
-	fakeNMWirelessCapAP           uint32 = 0x40
-	fakeNMActiveStateActivated    uint32 = 2
-	fakeNMActiveStateDeactivated  uint32 = 4
+	nmDeviceStateDisconnected uint32 = 30
+	nmDeviceStateActivated    uint32 = 100
+	nmDeviceTypeWiFi          uint32 = 2
+	nmModeInfra               uint32 = 2
+	nmModeAP                  uint32 = 3
+	nmWirelessCapAP           uint32 = 0x40
+	nmActiveStateActivated    uint32 = 2
+	nmActiveStateDeactivated  uint32 = 4
+
+	nmSecConnection = "connection"
+	nmSecWireless   = "802-11-wireless"
+	nmSecSecurity   = "802-11-wireless-security"
+	nmSecEAP        = "802-1x"
+
+	nmPropWirelessEnabled   = "WirelessEnabled"
+	nmPropWirelessHWEnabled = "WirelessHardwareEnabled"
+	nmPropAutoConnect       = "autoconnect"
+	nmPropMode              = "mode"
+	nmPropPSK               = "psk"
+	nmPropSSID              = "ssid"
+	nmModeStrInfra          = "infrastructure"
+
+	errNMConnNotFound = "org.freedesktop.NetworkManager.Settings.ConnectionNotFound"
+	msgConnNotFound   = "connection not found"
 )
 
-type fakeNMAP struct {
+type nmAP struct {
 	path        dbus.ObjectPath
 	ssid        []byte
 	hwAddress   string
@@ -55,22 +70,23 @@ type fakeNMAP struct {
 	requirePass string
 }
 
-type fakeNMConn struct {
+type nmConn struct {
 	path     dbus.ObjectPath
 	settings map[string]map[string]dbus.Variant
 	secrets  map[string]map[string]dbus.Variant
 	deleted  bool
 }
 
-type fakeNMActiveConn struct {
+type nmActiveConn struct {
 	path       dbus.ObjectPath
 	connection dbus.ObjectPath
 	specObj    dbus.ObjectPath
 	state      uint32
 }
 
-type fakeNMBus struct {
-	t    *testing.T
+// NMBus hosts a mock org.freedesktop.NetworkManager service over D-Bus.
+type NMBus struct {
+	t    testing.TB
 	addr string
 	conn *dbus.Conn
 
@@ -87,9 +103,9 @@ type fakeNMBus struct {
 	nextAPID   int
 	nextACID   int
 
-	connections map[dbus.ObjectPath]*fakeNMConn
-	aps         map[dbus.ObjectPath]*fakeNMAP
-	activeConns map[dbus.ObjectPath]*fakeNMActiveConn
+	connections map[dbus.ObjectPath]*nmConn
+	aps         map[dbus.ObjectPath]*nmAP
+	activeConns map[dbus.ObjectPath]*nmActiveConn
 
 	activeConnPath dbus.ObjectPath
 	activeAPPath   dbus.ObjectPath
@@ -98,67 +114,43 @@ type fakeNMBus struct {
 	agentPath   dbus.ObjectPath
 }
 
-func startFakeNM(t *testing.T) *fakeNMBus {
-	t.Helper()
-	return startFakeNMOnAddr(t, startPrivateDBus(t))
+// StartNM starts a private dbus-daemon and exports a mock NetworkManager service.
+func StartNM(tb testing.TB) *NMBus {
+	tb.Helper()
+	return StartNMOnAddr(tb, StartPrivateBus(tb))
 }
 
-func startFakeNMOnAddr(t *testing.T, addr string) *fakeNMBus {
-	t.Helper()
+// StartNMOnAddr exports a mock NetworkManager service on an existing bus address.
+func StartNMOnAddr(tb testing.TB, addr string) *NMBus {
+	tb.Helper()
+	conn := DialAndOwn(tb, addr, nmBusName)
 
-	conn, err := dbus.Dial(addr)
-	if err != nil {
-		t.Fatalf("dial private dbus %q: %v", addr, err)
-	}
-	if err := conn.Auth(nil); err != nil {
-		_ = conn.Close()
-		t.Fatalf("auth private dbus: %v", err)
-	}
-	if err := conn.Hello(); err != nil {
-		_ = conn.Close()
-		t.Fatalf("hello private dbus: %v", err)
-	}
-
-	reply, err := conn.RequestName(fakeNMBusName, dbus.NameFlagDoNotQueue)
-	if err != nil {
-		_ = conn.Close()
-		t.Fatalf("request name %s: %v", fakeNMBusName, err)
-	}
-	if reply != dbus.RequestNameReplyPrimaryOwner {
-		_ = conn.Close()
-		t.Fatalf("request name %s got reply %d, want primary owner", fakeNMBusName, reply)
-	}
-
-	b := &fakeNMBus{
-		t:                 t,
+	b := &NMBus{
+		t:                 tb,
 		addr:              addr,
 		conn:              conn,
 		wirelessEnabled:   true,
 		wirelessHWEnabled: true,
-		mode:              fakeNMModeInfra,
+		mode:              nmModeInfra,
 		lastScan:          time.Now().UnixMilli(),
-		connections:       make(map[dbus.ObjectPath]*fakeNMConn),
-		aps:               make(map[dbus.ObjectPath]*fakeNMAP),
-		activeConns:       make(map[dbus.ObjectPath]*fakeNMActiveConn),
+		connections:       make(map[dbus.ObjectPath]*nmConn),
+		aps:               make(map[dbus.ObjectPath]*nmAP),
+		activeConns:       make(map[dbus.ObjectPath]*nmActiveConn),
 		activeConnPath:    "/",
 		activeAPPath:      "/",
 	}
 
-	t.Cleanup(func() {
-		_ = conn.Close()
-	})
-
-	// Seed AccessPoints matching fakeIWD fixture.
-	homeAP := b.addAP(&fakeNMAP{
-		ssid:      []byte("HomeNet"),
+	// Seed AccessPoints matching IWD fixture.
+	homeAP := b.addAP(&nmAP{
+		ssid:      []byte(netNameHome),
 		hwAddress: "00:11:22:33:44:55",
 		strength:  96,
 		frequency: 5180,
 		flags:     0x1,
 		rsnFlags:  0x100,
 	})
-	b.addAP(&fakeNMAP{
-		ssid:        []byte("GuestPSK"),
+	b.addAP(&nmAP{
+		ssid:        []byte(netNamePSK),
 		hwAddress:   "00:11:22:33:44:66",
 		strength:    70,
 		frequency:   2437,
@@ -166,15 +158,15 @@ func startFakeNMOnAddr(t *testing.T, addr string) *fakeNMBus {
 		rsnFlags:    0x100,
 		requirePass: "guestpass",
 	})
-	b.addAP(&fakeNMAP{
-		ssid:      []byte("CorpEAP"),
+	b.addAP(&nmAP{
+		ssid:      []byte(netNameEAP),
 		hwAddress: "00:11:22:33:44:77",
 		strength:  60,
 		frequency: 5200,
 		flags:     0x1,
 		rsnFlags:  0x200,
 	})
-	b.addAP(&fakeNMAP{
+	b.addAP(&nmAP{
 		ssid:      []byte{},
 		hwAddress: "11:22:33:44:55:66",
 		strength:  46,
@@ -186,47 +178,47 @@ func startFakeNMOnAddr(t *testing.T, addr string) *fakeNMBus {
 	// Seed saved connections.
 	homeConn := b.addConn(
 		map[string]map[string]dbus.Variant{
-			"connection": {
-				"id":          dbus.MakeVariant("HomeNet"),
-				"uuid":        dbus.MakeVariant("11111111-1111-1111-1111-111111111111"),
-				"type":        dbus.MakeVariant("802-11-wireless"),
-				"autoconnect": dbus.MakeVariant(true),
+			nmSecConnection: {
+				"id":              dbus.MakeVariant(netNameHome),
+				"uuid":            dbus.MakeVariant("11111111-1111-1111-1111-111111111111"),
+				"type":            dbus.MakeVariant(nmSecWireless),
+				nmPropAutoConnect: dbus.MakeVariant(true),
 			},
-			"802-11-wireless": {
-				"ssid":     dbus.MakeVariant([]byte("HomeNet")),
-				"mode":     dbus.MakeVariant("infrastructure"),
-				"security": dbus.MakeVariant("802-11-wireless-security"),
+			nmSecWireless: {
+				nmPropSSID: dbus.MakeVariant([]byte(netNameHome)),
+				nmPropMode: dbus.MakeVariant(nmModeStrInfra),
+				"security": dbus.MakeVariant(nmSecSecurity),
 			},
-			"802-11-wireless-security": {
+			nmSecSecurity: {
 				"key-mgmt": dbus.MakeVariant("wpa-psk"),
 			},
 		},
 		map[string]map[string]dbus.Variant{
-			"802-11-wireless-security": {
-				"psk": dbus.MakeVariant("homesecret"),
+			nmSecSecurity: {
+				nmPropPSK: dbus.MakeVariant("homesecret"),
 			},
 		},
 	)
 	b.addConn(
 		map[string]map[string]dbus.Variant{
-			"connection": {
-				"id":          dbus.MakeVariant("OldNet"),
-				"uuid":        dbus.MakeVariant("22222222-2222-2222-2222-222222222222"),
-				"type":        dbus.MakeVariant("802-11-wireless"),
-				"autoconnect": dbus.MakeVariant(false),
+			nmSecConnection: {
+				"id":              dbus.MakeVariant(netNameOld),
+				"uuid":            dbus.MakeVariant("22222222-2222-2222-2222-222222222222"),
+				"type":            dbus.MakeVariant(nmSecWireless),
+				nmPropAutoConnect: dbus.MakeVariant(false),
 			},
-			"802-11-wireless": {
-				"ssid":     dbus.MakeVariant([]byte("OldNet")),
-				"mode":     dbus.MakeVariant("infrastructure"),
-				"security": dbus.MakeVariant("802-11-wireless-security"),
+			nmSecWireless: {
+				nmPropSSID: dbus.MakeVariant([]byte(netNameOld)),
+				nmPropMode: dbus.MakeVariant(nmModeStrInfra),
+				"security": dbus.MakeVariant(nmSecSecurity),
 			},
-			"802-11-wireless-security": {
+			nmSecSecurity: {
 				"key-mgmt": dbus.MakeVariant("wpa-psk"),
 			},
 		},
 		map[string]map[string]dbus.Variant{
-			"802-11-wireless-security": {
-				"psk": dbus.MakeVariant("oldsecret"),
+			nmSecSecurity: {
+				nmPropPSK: dbus.MakeVariant("oldsecret"),
 			},
 		},
 	)
@@ -237,52 +229,52 @@ func startFakeNMOnAddr(t *testing.T, addr string) *fakeNMBus {
 	b.activeAPPath = homeAP
 
 	// Export root NM object.
-	if err := conn.Export(&fakeNMRootObj{bus: b}, fakeNMPath, fakeNMRootIface); err != nil {
-		t.Fatalf("export NM root: %v", err)
+	if err := conn.Export(&nmRootObj{bus: b}, nmPath, nmRootIface); err != nil {
+		tb.Fatalf("export NM root: %v", err)
 	}
-	if err := conn.Export(&fakeNMRootProps{bus: b}, fakeNMPath, fakeNMPropsIface); err != nil {
-		t.Fatalf("export NM root props: %v", err)
+	if err := conn.Export(&nmRootProps{bus: b}, nmPath, dbusx.PropertiesIface); err != nil {
+		tb.Fatalf("export NM root props: %v", err)
 	}
 
 	// Export Settings manager.
-	if err := conn.Export(&fakeNMSettingsObj{bus: b}, fakeNMSettingsPath, fakeNMSettingsIface); err != nil {
-		t.Fatalf("export NM Settings: %v", err)
+	if err := conn.Export(&nmSettingsObj{bus: b}, nmSettingsPath, nmSettingsIface); err != nil {
+		tb.Fatalf("export NM Settings: %v", err)
 	}
 
 	// Export AgentManager.
-	if err := conn.Export(&fakeNMAgentMgrObj{bus: b}, fakeNMAgentManagerPath, fakeNMAgentMgrIface); err != nil {
-		t.Fatalf("export NM AgentManager: %v", err)
+	if err := conn.Export(&nmAgentMgrObj{bus: b}, nmAgentManagerPath, nmAgentMgrIface); err != nil {
+		tb.Fatalf("export NM AgentManager: %v", err)
 	}
 
 	// Export Device.
-	if err := conn.Export(&fakeNMDeviceObj{bus: b}, fakeNMDevicePath, fakeNMDeviceIface); err != nil {
-		t.Fatalf("export NM Device: %v", err)
+	if err := conn.Export(&nmDeviceObj{bus: b}, nmDevicePath, nmDeviceIface); err != nil {
+		tb.Fatalf("export NM Device: %v", err)
 	}
-	if err := conn.Export(&fakeNMWirelessObj{bus: b}, fakeNMDevicePath, fakeNMWirelessIface); err != nil {
-		t.Fatalf("export NM Device.Wireless: %v", err)
+	if err := conn.Export(&nmWirelessObj{bus: b}, nmDevicePath, nmWirelessIface); err != nil {
+		tb.Fatalf("export NM Device.Wireless: %v", err)
 	}
-	if err := conn.Export(&fakeNMDeviceProps{bus: b}, fakeNMDevicePath, fakeNMPropsIface); err != nil {
-		t.Fatalf("export NM Device props: %v", err)
+	if err := conn.Export(&nmDeviceProps{bus: b}, nmDevicePath, dbusx.PropertiesIface); err != nil {
+		tb.Fatalf("export NM Device props: %v", err)
 	}
 
 	return b
 }
 
-func (b *fakeNMBus) addAP(ap *fakeNMAP) dbus.ObjectPath {
+func (b *NMBus) addAP(ap *nmAP) dbus.ObjectPath {
 	b.nextAPID++
 	p := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/AccessPoint/%d", b.nextAPID))
 	ap.path = p
 	b.aps[p] = ap
-	if err := b.conn.Export(&fakeNMAPObj{}, p, fakeNMAPIface); err != nil {
+	if err := b.conn.Export(&nmAPObj{}, p, nmAPIface); err != nil {
 		b.t.Fatalf("export NM AP %s: %v", p, err)
 	}
-	if err := b.conn.Export(&fakeNMAPProps{bus: b, path: p}, p, fakeNMPropsIface); err != nil {
+	if err := b.conn.Export(&nmAPProps{bus: b, path: p}, p, dbusx.PropertiesIface); err != nil {
 		b.t.Fatalf("export NM AP props %s: %v", p, err)
 	}
 	return p
 }
 
-func (b *fakeNMBus) addConn(settings, secrets map[string]map[string]dbus.Variant) dbus.ObjectPath {
+func (b *NMBus) addConn(settings, secrets map[string]map[string]dbus.Variant) dbus.ObjectPath {
 	b.nextConnID++
 	p := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/Settings/%d", b.nextConnID))
 	if settings == nil {
@@ -291,49 +283,52 @@ func (b *fakeNMBus) addConn(settings, secrets map[string]map[string]dbus.Variant
 	if secrets == nil {
 		secrets = make(map[string]map[string]dbus.Variant)
 	}
-	c := &fakeNMConn{
+	c := &nmConn{
 		path:     p,
 		settings: cloneNMSettings(settings),
 		secrets:  cloneNMSettings(secrets),
 	}
 	extractNMSecrets(c.settings, c.secrets)
 	b.connections[p] = c
-	if err := b.conn.Export(&fakeNMConnObj{bus: b, path: p}, p, fakeNMConnectionIface); err != nil {
+	if err := b.conn.Export(&nmConnObj{bus: b, path: p}, p, nmConnectionIface); err != nil {
 		b.t.Fatalf("export NM Connection %s: %v", p, err)
 	}
 	return p
 }
 
-func (b *fakeNMBus) addActiveConn(connPath, specObj dbus.ObjectPath) dbus.ObjectPath {
+func (b *NMBus) addActiveConn(connPath, specObj dbus.ObjectPath) dbus.ObjectPath {
 	b.nextACID++
 	p := dbus.ObjectPath(fmt.Sprintf("/org/freedesktop/NetworkManager/ActiveConnection/%d", b.nextACID))
-	ac := &fakeNMActiveConn{
+	ac := &nmActiveConn{
 		path:       p,
 		connection: connPath,
 		specObj:    specObj,
-		state:      fakeNMActiveStateActivated,
+		state:      nmActiveStateActivated,
 	}
 	b.activeConns[p] = ac
-	if err := b.conn.Export(&fakeNMActiveConnObj{}, p, fakeNMActiveConnIface); err != nil {
+	if err := b.conn.Export(&nmActiveConnObj{}, p, nmActiveConnIface); err != nil {
 		b.t.Fatalf("export NM ActiveConnection %s: %v", p, err)
 	}
-	if err := b.conn.Export(&fakeNMActiveConnProps{bus: b, path: p}, p, fakeNMPropsIface); err != nil {
+	if err := b.conn.Export(&nmActiveConnProps{bus: b, path: p}, p, dbusx.PropertiesIface); err != nil {
 		b.t.Fatalf("export NM ActiveConnection props %s: %v", p, err)
 	}
 	return p
 }
 
-func (b *fakeNMBus) EnvOption() envOption {
-	return withEnv("DBUS_SYSTEM_BUS_ADDRESS", b.addr)
+// Addr returns the D-Bus address hosting this mock service.
+func (b *NMBus) Addr() string {
+	return b.addr
 }
 
-func (b *fakeNMBus) AgentRegistered() bool {
+// AgentRegistered reports whether a secret agent is currently registered.
+func (b *NMBus) AgentRegistered() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.agentSender != ""
 }
 
-func (b *fakeNMBus) Known(ssid string) (autoConnect bool, ok bool) {
+// Known reports whether a saved connection for ssid exists and its autoconnect flag.
+func (b *NMBus) Known(ssid string) (autoConnect, ok bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, c := range b.connections {
@@ -342,8 +337,8 @@ func (b *fakeNMBus) Known(ssid string) (autoConnect bool, ok bool) {
 		}
 		if nmConnSSID(c.settings) == ssid {
 			ac := true
-			if connSec, exists := c.settings["connection"]; exists {
-				if v, ok := connSec["autoconnect"]; ok {
+			if connSec, exists := c.settings[nmSecConnection]; exists {
+				if v, ok := connSec[nmPropAutoConnect]; ok {
 					if bv, ok := v.Value().(bool); ok {
 						ac = bv
 					}
@@ -355,14 +350,15 @@ func (b *fakeNMBus) Known(ssid string) (autoConnect bool, ok bool) {
 	return false, false
 }
 
-func (b *fakeNMBus) ConnectedName() string {
+// ConnectedName returns the SSID of the currently active connection, or "".
+func (b *NMBus) ConnectedName() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.activeConnPath == "" || b.activeConnPath == "/" {
 		return ""
 	}
 	ac, ok := b.activeConns[b.activeConnPath]
-	if !ok || ac.state != fakeNMActiveStateActivated {
+	if !ok || ac.state != nmActiveStateActivated {
 		return ""
 	}
 	if c, ok := b.connections[ac.connection]; ok && !c.deleted {
@@ -374,25 +370,28 @@ func (b *fakeNMBus) ConnectedName() string {
 	return ""
 }
 
-func (b *fakeNMBus) Mode() string {
+// Mode returns the current device mode ("station" or "ap").
+func (b *NMBus) Mode() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.mode == fakeNMModeAP {
-		return "ap"
+	if b.mode == nmModeAP {
+		return modeAP
 	}
-	return "station"
+	return modeStation
 }
 
-func (b *fakeNMBus) Powered() bool {
+// Powered reports whether wireless is enabled.
+func (b *NMBus) Powered() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.wirelessEnabled
 }
 
-func (b *fakeNMBus) APStarted() (bool, string) {
+// APStarted reports whether the device is in AP mode and its SSID.
+func (b *NMBus) APStarted() (bool, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.mode != fakeNMModeAP {
+	if b.mode != nmModeAP {
 		return false, ""
 	}
 	if ap, ok := b.aps[b.activeAPPath]; ok {
@@ -401,19 +400,22 @@ func (b *fakeNMBus) APStarted() (bool, string) {
 	return true, ""
 }
 
-func (b *fakeNMBus) ScanCount() int {
+// ScanCount returns the number of RequestScan calls received.
+func (b *NMBus) ScanCount() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.scanCount
 }
 
-func (b *fakeNMBus) LastHidden() string {
+// LastHidden returns the most recent hidden SSID added via AddAndActivateConnection.
+func (b *NMBus) LastHidden() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.lastHidden
 }
 
-func (b *fakeNMBus) EnterpriseProfile(ssid string) (method string, identity string, ok bool) {
+// EnterpriseProfile returns the 802.1X EAP method and identity stored for ssid.
+func (b *NMBus) EnterpriseProfile(ssid string) (method, identity string, ok bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, c := range b.connections {
@@ -423,7 +425,7 @@ func (b *fakeNMBus) EnterpriseProfile(ssid string) (method string, identity stri
 		if nmConnSSID(c.settings) != ssid {
 			continue
 		}
-		eapSec, exists := c.settings["802-1x"]
+		eapSec, exists := c.settings[nmSecEAP]
 		if !exists {
 			continue
 		}
@@ -447,7 +449,29 @@ func (b *fakeNMBus) EnterpriseProfile(ssid string) (method string, identity stri
 	return "", "", false
 }
 
-func (b *fakeNMBus) findAPByPathOrSSIDLocked(specObj dbus.ObjectPath, ssid string) *fakeNMAP {
+// EmitWirelessPropertiesChanged emits PropertiesChanged for Device.Wireless
+// on the mock device object path.
+func (b *NMBus) EmitWirelessPropertiesChanged(changed map[string]dbus.Variant) error {
+	return b.conn.Emit(
+		nmDevicePath,
+		dbusx.PropertiesIface+"."+dbusx.PropertiesChangedMember,
+		nmWirelessIface,
+		changed,
+		[]string{},
+	)
+}
+
+// EmitAccessPointAdded emits AccessPointAdded for Device.Wireless on the mock
+// device object path.
+func (b *NMBus) EmitAccessPointAdded(apPath dbus.ObjectPath) error {
+	return b.conn.Emit(
+		nmDevicePath,
+		nmWirelessIface+".AccessPointAdded",
+		apPath,
+	)
+}
+
+func (b *NMBus) findAPByPathOrSSIDLocked(specObj dbus.ObjectPath, ssid string) *nmAP {
 	if specObj != "" && specObj != "/" {
 		if ap, ok := b.aps[specObj]; ok {
 			return ap
@@ -461,22 +485,22 @@ func (b *fakeNMBus) findAPByPathOrSSIDLocked(specObj dbus.ObjectPath, ssid strin
 	return nil
 }
 
-func (b *fakeNMBus) deactivateCurrentLocked() {
+func (b *NMBus) deactivateCurrentLocked() {
 	if b.activeConnPath != "" && b.activeConnPath != "/" {
 		if ac, ok := b.activeConns[b.activeConnPath]; ok {
-			ac.state = fakeNMActiveStateDeactivated
+			ac.state = nmActiveStateDeactivated
 		}
 	}
 	b.activeConnPath = "/"
 	b.activeAPPath = "/"
-	b.mode = fakeNMModeInfra
+	b.mode = nmModeInfra
 }
 
-func (b *fakeNMBus) maybeRequestSecret(
+func (b *NMBus) maybeRequestSecret(
 	connPath dbus.ObjectPath,
 	settings map[string]map[string]dbus.Variant,
 	secrets map[string]map[string]dbus.Variant,
-	ap *fakeNMAP,
+	ap *nmAP,
 ) *dbus.Error {
 	if ap == nil || ap.requirePass == "" {
 		return nil
@@ -507,11 +531,11 @@ func (b *fakeNMBus) maybeRequestSecret(
 	var got map[string]map[string]dbus.Variant
 	err := b.conn.Object(string(agentSender), agentPath).CallWithContext(
 		ctx,
-		fakeNMSecretAgentIface+".GetSecrets",
+		nmSecretAgentIface+".GetSecrets",
 		0,
 		cloneNMSettings(settings),
 		connPath,
-		"802-11-wireless-security",
+		nmSecSecurity,
 		[]string{},
 		uint32(0x5),
 	).Store(&got)
@@ -525,10 +549,10 @@ func (b *fakeNMBus) maybeRequestSecret(
 
 	b.mu.Lock()
 	if c, ok := b.connections[connPath]; ok {
-		if c.secrets["802-11-wireless-security"] == nil {
-			c.secrets["802-11-wireless-security"] = make(map[string]dbus.Variant)
+		if c.secrets[nmSecSecurity] == nil {
+			c.secrets[nmSecSecurity] = make(map[string]dbus.Variant)
 		}
-		c.secrets["802-11-wireless-security"]["psk"] = dbus.MakeVariant(psk)
+		c.secrets[nmSecSecurity][nmPropPSK] = dbus.MakeVariant(psk)
 	}
 	b.mu.Unlock()
 	return nil
@@ -536,19 +560,19 @@ func (b *fakeNMBus) maybeRequestSecret(
 
 // --- Root object ---
 
-type fakeNMRootObj struct{ bus *fakeNMBus }
+type nmRootObj struct{ bus *NMBus }
 
-func (r *fakeNMRootObj) GetDevices() ([]dbus.ObjectPath, *dbus.Error) {
-	return []dbus.ObjectPath{fakeNMDevicePath}, nil
+func (r *nmRootObj) GetDevices() ([]dbus.ObjectPath, *dbus.Error) {
+	return []dbus.ObjectPath{nmDevicePath}, nil
 }
 
-func (r *fakeNMRootObj) ActivateConnection(connPath, _ dbus.ObjectPath, specObj dbus.ObjectPath) (dbus.ObjectPath, *dbus.Error) {
+func (r *nmRootObj) ActivateConnection(connPath, _ dbus.ObjectPath, specObj dbus.ObjectPath) (dbus.ObjectPath, *dbus.Error) {
 	b := r.bus
 	b.mu.Lock()
 	c, ok := b.connections[connPath]
 	if !ok || c.deleted {
 		b.mu.Unlock()
-		return "/", dbus.NewError("org.freedesktop.NetworkManager.Settings.ConnectionNotFound", []any{"connection not found"})
+		return "/", dbus.NewError(errNMConnNotFound, []any{msgConnNotFound})
 	}
 	ssid := nmConnSSID(c.settings)
 	ap := b.findAPByPathOrSSIDLocked(specObj, ssid)
@@ -570,15 +594,15 @@ func (r *fakeNMRootObj) ActivateConnection(connPath, _ dbus.ObjectPath, specObj 
 	acPath := b.addActiveConn(connPath, apPath)
 	b.activeConnPath = acPath
 	b.activeAPPath = apPath
-	if nmConnMode(c.settings) == "ap" {
-		b.mode = fakeNMModeAP
+	if nmConnMode(c.settings) == modeAP {
+		b.mode = nmModeAP
 	} else {
-		b.mode = fakeNMModeInfra
+		b.mode = nmModeInfra
 	}
 	return acPath, nil
 }
 
-func (r *fakeNMRootObj) AddAndActivateConnection(
+func (r *nmRootObj) AddAndActivateConnection(
 	settings map[string]map[string]dbus.Variant,
 	_ dbus.ObjectPath,
 	specObj dbus.ObjectPath,
@@ -594,19 +618,18 @@ func (r *fakeNMRootObj) AddAndActivateConnection(
 	if hidden {
 		b.lastHidden = ssid
 	}
-	var ap *fakeNMAP
-	if mode == "ap" {
-		b.mode = fakeNMModeAP
-		apPath := b.addAP(&fakeNMAP{
+	if mode == modeAP {
+		b.mode = nmModeAP
+		apPath := b.addAP(&nmAP{
 			ssid:      []byte(ssid),
-			hwAddress: "AA:BB:CC:DD:EE:11",
+			hwAddress: defaultDeviceMAC,
 			strength:  100,
 			frequency: 2437,
 			flags:     0x1,
 			rsnFlags:  0x100,
 		})
 		b.deactivateCurrentLocked()
-		b.mode = fakeNMModeAP
+		b.mode = nmModeAP
 		acPath := b.addActiveConn(connPath, apPath)
 		b.activeConnPath = acPath
 		b.activeAPPath = apPath
@@ -614,7 +637,7 @@ func (r *fakeNMRootObj) AddAndActivateConnection(
 		return connPath, acPath, nil
 	}
 
-	ap = b.findAPByPathOrSSIDLocked(specObj, ssid)
+	ap := b.findAPByPathOrSSIDLocked(specObj, ssid)
 	settingsCopy := cloneNMSettings(c.settings)
 	secretsCopy := cloneNMSettings(c.secrets)
 	b.mu.Unlock()
@@ -633,16 +656,16 @@ func (r *fakeNMRootObj) AddAndActivateConnection(
 	acPath := b.addActiveConn(connPath, apPath)
 	b.activeConnPath = acPath
 	b.activeAPPath = apPath
-	b.mode = fakeNMModeInfra
+	b.mode = nmModeInfra
 	return connPath, acPath, nil
 }
 
-func (r *fakeNMRootObj) DeactivateConnection(activePath dbus.ObjectPath) *dbus.Error {
+func (r *nmRootObj) DeactivateConnection(activePath dbus.ObjectPath) *dbus.Error {
 	b := r.bus
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if ac, ok := b.activeConns[activePath]; ok {
-		ac.state = fakeNMActiveStateDeactivated
+		ac.state = nmActiveStateDeactivated
 	}
 	if b.activeConnPath == activePath || activePath == "/" {
 		b.deactivateCurrentLocked()
@@ -650,60 +673,60 @@ func (r *fakeNMRootObj) DeactivateConnection(activePath dbus.ObjectPath) *dbus.E
 	return nil
 }
 
-type fakeNMRootProps struct{ bus *fakeNMBus }
+type nmRootProps struct{ bus *NMBus }
 
-func (p *fakeNMRootProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
-	if iface != fakeNMRootIface {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmRootProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
+	if iface != nmRootIface {
+		return dbus.Variant{}, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
 	switch prop {
-	case "WirelessEnabled":
+	case nmPropWirelessEnabled:
 		return dbus.MakeVariant(p.bus.wirelessEnabled), nil
-	case "WirelessHardwareEnabled":
+	case nmPropWirelessHWEnabled:
 		return dbus.MakeVariant(p.bus.wirelessHWEnabled), nil
 	default:
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", []any{prop})
+		return dbus.Variant{}, dbus.NewError(errUnknownProperty, []any{prop})
 	}
 }
 
-func (p *fakeNMRootProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
-	if iface != fakeNMRootIface {
-		return nil, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmRootProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	if iface != nmRootIface {
+		return nil, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
 	return map[string]dbus.Variant{
-		"WirelessEnabled":         dbus.MakeVariant(p.bus.wirelessEnabled),
-		"WirelessHardwareEnabled": dbus.MakeVariant(p.bus.wirelessHWEnabled),
+		nmPropWirelessEnabled:   dbus.MakeVariant(p.bus.wirelessEnabled),
+		nmPropWirelessHWEnabled: dbus.MakeVariant(p.bus.wirelessHWEnabled),
 	}, nil
 }
 
-func (p *fakeNMRootProps) Set(iface, prop string, val dbus.Variant) *dbus.Error {
-	if iface != fakeNMRootIface {
-		return dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmRootProps) Set(iface, prop string, val dbus.Variant) *dbus.Error {
+	if iface != nmRootIface {
+		return dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
 	switch prop {
-	case "WirelessEnabled":
+	case nmPropWirelessEnabled:
 		b, ok := val.Value().(bool)
 		if !ok {
-			return dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"expected bool"})
+			return dbus.NewError(errInvalidArgs, []any{msgExpectedBool})
 		}
 		p.bus.wirelessEnabled = b
 		return nil
 	default:
-		return dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", []any{prop})
+		return dbus.NewError(errUnknownProperty, []any{prop})
 	}
 }
 
 // --- Settings ---
 
-type fakeNMSettingsObj struct{ bus *fakeNMBus }
+type nmSettingsObj struct{ bus *NMBus }
 
-func (s *fakeNMSettingsObj) ListConnections() ([]dbus.ObjectPath, *dbus.Error) {
+func (s *nmSettingsObj) ListConnections() ([]dbus.ObjectPath, *dbus.Error) {
 	s.bus.mu.Lock()
 	defer s.bus.mu.Unlock()
 	out := make([]dbus.ObjectPath, 0, len(s.bus.connections))
@@ -715,46 +738,46 @@ func (s *fakeNMSettingsObj) ListConnections() ([]dbus.ObjectPath, *dbus.Error) {
 	return out, nil
 }
 
-func (s *fakeNMSettingsObj) AddConnection(settings map[string]map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
+func (s *nmSettingsObj) AddConnection(settings map[string]map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
 	s.bus.mu.Lock()
 	defer s.bus.mu.Unlock()
 	p := s.bus.addConn(settings, nil)
 	return p, nil
 }
 
-type fakeNMConnObj struct {
-	bus  *fakeNMBus
+type nmConnObj struct {
+	bus  *NMBus
 	path dbus.ObjectPath
 }
 
-func (c *fakeNMConnObj) GetSettings() (map[string]map[string]dbus.Variant, *dbus.Error) {
+func (c *nmConnObj) GetSettings() (map[string]map[string]dbus.Variant, *dbus.Error) {
 	c.bus.mu.Lock()
 	defer c.bus.mu.Unlock()
 	conn, ok := c.bus.connections[c.path]
 	if !ok || conn.deleted {
-		return nil, dbus.NewError("org.freedesktop.NetworkManager.Settings.ConnectionNotFound", []any{"connection not found"})
+		return nil, dbus.NewError(errNMConnNotFound, []any{msgConnNotFound})
 	}
 	return cloneNMSettings(conn.settings), nil
 }
 
-func (c *fakeNMConnObj) Update(settings map[string]map[string]dbus.Variant) *dbus.Error {
+func (c *nmConnObj) Update(settings map[string]map[string]dbus.Variant) *dbus.Error {
 	c.bus.mu.Lock()
 	defer c.bus.mu.Unlock()
 	conn, ok := c.bus.connections[c.path]
 	if !ok || conn.deleted {
-		return dbus.NewError("org.freedesktop.NetworkManager.Settings.ConnectionNotFound", []any{"connection not found"})
+		return dbus.NewError(errNMConnNotFound, []any{msgConnNotFound})
 	}
 	conn.settings = cloneNMSettings(settings)
 	extractNMSecrets(conn.settings, conn.secrets)
 	return nil
 }
 
-func (c *fakeNMConnObj) Delete() *dbus.Error {
+func (c *nmConnObj) Delete() *dbus.Error {
 	c.bus.mu.Lock()
 	defer c.bus.mu.Unlock()
 	conn, ok := c.bus.connections[c.path]
 	if !ok || conn.deleted {
-		return dbus.NewError("org.freedesktop.NetworkManager.Settings.ConnectionNotFound", []any{"connection not found"})
+		return dbus.NewError(errNMConnNotFound, []any{msgConnNotFound})
 	}
 	conn.deleted = true
 	if c.bus.activeConnPath != "" && c.bus.activeConnPath != "/" {
@@ -765,12 +788,12 @@ func (c *fakeNMConnObj) Delete() *dbus.Error {
 	return nil
 }
 
-func (c *fakeNMConnObj) GetSecrets(settingName string) (map[string]map[string]dbus.Variant, *dbus.Error) {
+func (c *nmConnObj) GetSecrets(settingName string) (map[string]map[string]dbus.Variant, *dbus.Error) {
 	c.bus.mu.Lock()
 	defer c.bus.mu.Unlock()
 	conn, ok := c.bus.connections[c.path]
 	if !ok || conn.deleted {
-		return nil, dbus.NewError("org.freedesktop.NetworkManager.Settings.ConnectionNotFound", []any{"connection not found"})
+		return nil, dbus.NewError(errNMConnNotFound, []any{msgConnNotFound})
 	}
 	if settingName != "" {
 		if sec, exists := conn.secrets[settingName]; exists {
@@ -785,17 +808,17 @@ func (c *fakeNMConnObj) GetSecrets(settingName string) (map[string]map[string]db
 
 // --- AgentManager ---
 
-type fakeNMAgentMgrObj struct{ bus *fakeNMBus }
+type nmAgentMgrObj struct{ bus *NMBus }
 
-func (m *fakeNMAgentMgrObj) Register(sender dbus.Sender, _ string) *dbus.Error {
+func (m *nmAgentMgrObj) Register(sender dbus.Sender, _ string) *dbus.Error {
 	m.bus.mu.Lock()
 	defer m.bus.mu.Unlock()
 	m.bus.agentSender = sender
-	m.bus.agentPath = fakeNMSecretAgentPath
+	m.bus.agentPath = nmSecretAgentPath
 	return nil
 }
 
-func (m *fakeNMAgentMgrObj) Unregister() *dbus.Error {
+func (m *nmAgentMgrObj) Unregister() *dbus.Error {
 	m.bus.mu.Lock()
 	defer m.bus.mu.Unlock()
 	m.bus.agentSender = ""
@@ -805,24 +828,24 @@ func (m *fakeNMAgentMgrObj) Unregister() *dbus.Error {
 
 // --- Device ---
 
-type fakeNMDeviceObj struct{ bus *fakeNMBus }
+type nmDeviceObj struct{ bus *NMBus }
 
-func (d *fakeNMDeviceObj) Disconnect() *dbus.Error {
+func (d *nmDeviceObj) Disconnect() *dbus.Error {
 	d.bus.mu.Lock()
 	defer d.bus.mu.Unlock()
 	d.bus.deactivateCurrentLocked()
 	return nil
 }
 
-type fakeNMWirelessObj struct{ bus *fakeNMBus }
+type nmWirelessObj struct{ bus *NMBus }
 
-func (w *fakeNMWirelessObj) GetAllAccessPoints() ([]dbus.ObjectPath, *dbus.Error) {
+func (w *nmWirelessObj) GetAllAccessPoints() ([]dbus.ObjectPath, *dbus.Error) {
 	w.bus.mu.Lock()
 	defer w.bus.mu.Unlock()
 	return w.bus.apPathsLocked(), nil
 }
 
-func (w *fakeNMWirelessObj) RequestScan(_ map[string]dbus.Variant) *dbus.Error {
+func (w *nmWirelessObj) RequestScan(_ map[string]dbus.Variant) *dbus.Error {
 	w.bus.mu.Lock()
 	defer w.bus.mu.Unlock()
 	w.bus.scanCount++
@@ -830,7 +853,7 @@ func (w *fakeNMWirelessObj) RequestScan(_ map[string]dbus.Variant) *dbus.Error {
 	return nil
 }
 
-func (b *fakeNMBus) apPathsLocked() []dbus.ObjectPath {
+func (b *NMBus) apPathsLocked() []dbus.ObjectPath {
 	out := make([]dbus.ObjectPath, 0, len(b.aps))
 	for p := range b.aps {
 		out = append(out, p)
@@ -838,11 +861,11 @@ func (b *fakeNMBus) apPathsLocked() []dbus.ObjectPath {
 	return out
 }
 
-func (b *fakeNMBus) devicePropsLocked() map[string]dbus.Variant {
-	state := fakeNMDeviceStateDisconnected
+func (b *NMBus) devicePropsLocked() map[string]dbus.Variant {
+	state := nmDeviceStateDisconnected
 	if b.activeConnPath != "" && b.activeConnPath != "/" {
-		if ac, ok := b.activeConns[b.activeConnPath]; ok && ac.state == fakeNMActiveStateActivated {
-			state = fakeNMDeviceStateActivated
+		if ac, ok := b.activeConns[b.activeConnPath]; ok && ac.state == nmActiveStateActivated {
+			state = nmDeviceStateActivated
 		}
 	}
 	acPath := b.activeConnPath
@@ -850,95 +873,95 @@ func (b *fakeNMBus) devicePropsLocked() map[string]dbus.Variant {
 		acPath = "/"
 	}
 	return map[string]dbus.Variant{
-		"Interface":        dbus.MakeVariant("wlan0"),
-		"DeviceType":       dbus.MakeVariant(fakeNMDeviceTypeWiFi),
+		"Interface":        dbus.MakeVariant(defaultDeviceName),
+		"DeviceType":       dbus.MakeVariant(nmDeviceTypeWiFi),
 		"Managed":          dbus.MakeVariant(true),
 		"Driver":           dbus.MakeVariant("iwlwifi-e2e"),
-		"State":            dbus.MakeVariant(state),
+		propState:          dbus.MakeVariant(state),
 		"ActiveConnection": dbus.MakeVariant(acPath),
-		"HwAddress":        dbus.MakeVariant("AA:BB:CC:DD:EE:11"),
-		"PermHwAddress":    dbus.MakeVariant("AA:BB:CC:DD:EE:11"),
+		propHwAddress:      dbus.MakeVariant(defaultDeviceMAC),
+		"PermHwAddress":    dbus.MakeVariant(defaultDeviceMAC),
 	}
 }
 
-func (b *fakeNMBus) wirelessPropsLocked() map[string]dbus.Variant {
+func (b *NMBus) wirelessPropsLocked() map[string]dbus.Variant {
 	activeAP := b.activeAPPath
 	if activeAP == "" {
 		activeAP = "/"
 	}
 	return map[string]dbus.Variant{
-		"HwAddress":            dbus.MakeVariant("AA:BB:CC:DD:EE:11"),
-		"PermHwAddress":        dbus.MakeVariant("AA:BB:CC:DD:EE:11"),
-		"Mode":                 dbus.MakeVariant(b.mode),
-		"WirelessCapabilities": dbus.MakeVariant(fakeNMWirelessCapAP),
+		propHwAddress:          dbus.MakeVariant(defaultDeviceMAC),
+		"PermHwAddress":        dbus.MakeVariant(defaultDeviceMAC),
+		propMode:               dbus.MakeVariant(b.mode),
+		"WirelessCapabilities": dbus.MakeVariant(nmWirelessCapAP),
 		"ActiveAccessPoint":    dbus.MakeVariant(activeAP),
 		"AccessPoints":         dbus.MakeVariant(b.apPathsLocked()),
 		"LastScan":             dbus.MakeVariant(b.lastScan),
 	}
 }
 
-type fakeNMDeviceProps struct{ bus *fakeNMBus }
+type nmDeviceProps struct{ bus *NMBus }
 
-func (p *fakeNMDeviceProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
+func (p *nmDeviceProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
 	var props map[string]dbus.Variant
 	switch iface {
-	case fakeNMDeviceIface:
+	case nmDeviceIface:
 		props = p.bus.devicePropsLocked()
-	case fakeNMWirelessIface:
+	case nmWirelessIface:
 		props = p.bus.wirelessPropsLocked()
 	default:
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+		return dbus.Variant{}, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	v, ok := props[prop]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", []any{prop})
+		return dbus.Variant{}, dbus.NewError(errUnknownProperty, []any{prop})
 	}
 	return v, nil
 }
 
-func (p *fakeNMDeviceProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+func (p *nmDeviceProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
 	switch iface {
-	case fakeNMDeviceIface:
+	case nmDeviceIface:
 		return p.bus.devicePropsLocked(), nil
-	case fakeNMWirelessIface:
+	case nmWirelessIface:
 		return p.bus.wirelessPropsLocked(), nil
 	default:
-		return nil, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+		return nil, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 }
 
 // --- AccessPoint ---
 
-type fakeNMAPObj struct{}
+type nmAPObj struct{}
 
-type fakeNMAPProps struct {
-	bus  *fakeNMBus
+type nmAPProps struct {
+	bus  *NMBus
 	path dbus.ObjectPath
 }
 
-func (p *fakeNMAPProps) propsLocked() (map[string]dbus.Variant, *dbus.Error) {
+func (p *nmAPProps) propsLocked() (map[string]dbus.Variant, *dbus.Error) {
 	ap, ok := p.bus.aps[p.path]
 	if !ok {
 		return nil, dbus.NewError("org.freedesktop.NetworkManager.UnknownAccessPoint", []any{"access point not found"})
 	}
 	return map[string]dbus.Variant{
-		"Ssid":      dbus.MakeVariant(append([]byte(nil), ap.ssid...)),
-		"HwAddress": dbus.MakeVariant(ap.hwAddress),
-		"Strength":  dbus.MakeVariant(ap.strength),
-		"Frequency": dbus.MakeVariant(ap.frequency),
-		"Flags":     dbus.MakeVariant(ap.flags),
-		"WpaFlags":  dbus.MakeVariant(ap.wpaFlags),
-		"RsnFlags":  dbus.MakeVariant(ap.rsnFlags),
+		"Ssid":        dbus.MakeVariant(append([]byte(nil), ap.ssid...)),
+		propHwAddress: dbus.MakeVariant(ap.hwAddress),
+		"Strength":    dbus.MakeVariant(ap.strength),
+		propFrequency: dbus.MakeVariant(ap.frequency),
+		"Flags":       dbus.MakeVariant(ap.flags),
+		"WpaFlags":    dbus.MakeVariant(ap.wpaFlags),
+		"RsnFlags":    dbus.MakeVariant(ap.rsnFlags),
 	}, nil
 }
 
-func (p *fakeNMAPProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
-	if iface != fakeNMAPIface {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmAPProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
+	if iface != nmAPIface {
+		return dbus.Variant{}, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
@@ -948,14 +971,14 @@ func (p *fakeNMAPProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
 	}
 	v, ok := props[prop]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", []any{prop})
+		return dbus.Variant{}, dbus.NewError(errUnknownProperty, []any{prop})
 	}
 	return v, nil
 }
 
-func (p *fakeNMAPProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
-	if iface != fakeNMAPIface {
-		return nil, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmAPProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	if iface != nmAPIface {
+		return nil, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
@@ -964,14 +987,14 @@ func (p *fakeNMAPProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Err
 
 // --- ActiveConnection ---
 
-type fakeNMActiveConnObj struct{}
+type nmActiveConnObj struct{}
 
-type fakeNMActiveConnProps struct {
-	bus  *fakeNMBus
+type nmActiveConnProps struct {
+	bus  *NMBus
 	path dbus.ObjectPath
 }
 
-func (p *fakeNMActiveConnProps) propsLocked() (map[string]dbus.Variant, *dbus.Error) {
+func (p *nmActiveConnProps) propsLocked() (map[string]dbus.Variant, *dbus.Error) {
 	ac, ok := p.bus.activeConns[p.path]
 	if !ok {
 		return nil, dbus.NewError("org.freedesktop.NetworkManager.UnknownConnection", []any{"active connection not found"})
@@ -979,13 +1002,13 @@ func (p *fakeNMActiveConnProps) propsLocked() (map[string]dbus.Variant, *dbus.Er
 	return map[string]dbus.Variant{
 		"Connection":     dbus.MakeVariant(ac.connection),
 		"SpecificObject": dbus.MakeVariant(ac.specObj),
-		"State":          dbus.MakeVariant(ac.state),
+		propState:        dbus.MakeVariant(ac.state),
 	}, nil
 }
 
-func (p *fakeNMActiveConnProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
-	if iface != fakeNMActiveConnIface {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmActiveConnProps) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
+	if iface != nmActiveConnIface {
+		return dbus.Variant{}, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
@@ -995,14 +1018,14 @@ func (p *fakeNMActiveConnProps) Get(iface, prop string) (dbus.Variant, *dbus.Err
 	}
 	v, ok := props[prop]
 	if !ok {
-		return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", []any{prop})
+		return dbus.Variant{}, dbus.NewError(errUnknownProperty, []any{prop})
 	}
 	return v, nil
 }
 
-func (p *fakeNMActiveConnProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
-	if iface != fakeNMActiveConnIface {
-		return nil, dbus.NewError("org.freedesktop.DBus.Error.UnknownInterface", []any{iface})
+func (p *nmActiveConnProps) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	if iface != nmActiveConnIface {
+		return nil, dbus.NewError(errUnknownInterface, []any{iface})
 	}
 	p.bus.mu.Lock()
 	defer p.bus.mu.Unlock()
@@ -1026,31 +1049,31 @@ func cloneNMSettings(in map[string]map[string]dbus.Variant) map[string]map[strin
 }
 
 func extractNMSecrets(settings, secrets map[string]map[string]dbus.Variant) {
-	if sec, ok := settings["802-11-wireless-security"]; ok {
-		if v, has := sec["psk"]; has {
+	if sec, ok := settings[nmSecSecurity]; ok {
+		if v, has := sec[nmPropPSK]; has {
 			if psk, isStr := v.Value().(string); isStr && psk != "" {
-				if secrets["802-11-wireless-security"] == nil {
-					secrets["802-11-wireless-security"] = make(map[string]dbus.Variant)
+				if secrets[nmSecSecurity] == nil {
+					secrets[nmSecSecurity] = make(map[string]dbus.Variant)
 				}
-				secrets["802-11-wireless-security"]["psk"] = dbus.MakeVariant(psk)
+				secrets[nmSecSecurity][nmPropPSK] = dbus.MakeVariant(psk)
 			}
 		}
 	}
-	if sec, ok := settings["802-1x"]; ok {
+	if sec, ok := settings[nmSecEAP]; ok {
 		if v, has := sec["password"]; has {
 			if pw, isStr := v.Value().(string); isStr && pw != "" {
-				if secrets["802-1x"] == nil {
-					secrets["802-1x"] = make(map[string]dbus.Variant)
+				if secrets[nmSecEAP] == nil {
+					secrets[nmSecEAP] = make(map[string]dbus.Variant)
 				}
-				secrets["802-1x"]["password"] = dbus.MakeVariant(pw)
+				secrets[nmSecEAP]["password"] = dbus.MakeVariant(pw)
 			}
 		}
 	}
 }
 
 func nmConnSSID(settings map[string]map[string]dbus.Variant) string {
-	if w, ok := settings["802-11-wireless"]; ok {
-		if v, has := w["ssid"]; has {
+	if w, ok := settings[nmSecWireless]; ok {
+		if v, has := w[nmPropSSID]; has {
 			switch tv := v.Value().(type) {
 			case []byte:
 				return string(tv)
@@ -1059,7 +1082,7 @@ func nmConnSSID(settings map[string]map[string]dbus.Variant) string {
 			}
 		}
 	}
-	if c, ok := settings["connection"]; ok {
+	if c, ok := settings[nmSecConnection]; ok {
 		if v, has := c["id"]; has {
 			if s, isStr := v.Value().(string); isStr {
 				return s
@@ -1070,18 +1093,18 @@ func nmConnSSID(settings map[string]map[string]dbus.Variant) string {
 }
 
 func nmConnMode(settings map[string]map[string]dbus.Variant) string {
-	if w, ok := settings["802-11-wireless"]; ok {
-		if v, has := w["mode"]; has {
+	if w, ok := settings[nmSecWireless]; ok {
+		if v, has := w[nmPropMode]; has {
 			if s, isStr := v.Value().(string); isStr {
 				return s
 			}
 		}
 	}
-	return "infrastructure"
+	return nmModeStrInfra
 }
 
 func nmConnHidden(settings map[string]map[string]dbus.Variant) bool {
-	if w, ok := settings["802-11-wireless"]; ok {
+	if w, ok := settings[nmSecWireless]; ok {
 		if v, has := w["hidden"]; has {
 			if b, isBool := v.Value().(bool); isBool {
 				return b
@@ -1092,8 +1115,8 @@ func nmConnHidden(settings map[string]map[string]dbus.Variant) bool {
 }
 
 func nmPSKValue(m map[string]map[string]dbus.Variant) string {
-	if sec, ok := m["802-11-wireless-security"]; ok {
-		if v, has := sec["psk"]; has {
+	if sec, ok := m[nmSecSecurity]; ok {
+		if v, has := sec[nmPropPSK]; has {
 			if s, isStr := v.Value().(string); isStr {
 				return s
 			}

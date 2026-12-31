@@ -5,35 +5,29 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
-)
-
-const (
-	dbusObjectManagerIface     = "org.freedesktop.DBus.ObjectManager"
-	dbusInterfacesAddedMember  = "InterfacesAdded"
-	dbusInterfacesRemovedMember = "InterfacesRemoved"
 )
 
 var iwdWatchMatchOptions = [][]dbus.MatchOption{
 	{
 		dbus.WithMatchSender(iwdBusName),
-		dbus.WithMatchInterface(dbusPropertiesIface),
-		dbus.WithMatchMember(dbusPropertiesChangedMember),
+		dbus.WithMatchInterface(dbusx.PropertiesIface),
+		dbus.WithMatchMember(dbusx.PropertiesChangedMember),
 		dbus.WithMatchArg(0, iwdStationIface),
 	},
 	{
 		dbus.WithMatchSender(iwdBusName),
-		dbus.WithMatchInterface(dbusObjectManagerIface),
-		dbus.WithMatchMember(dbusInterfacesAddedMember),
+		dbus.WithMatchInterface(dbusx.ObjectManagerIface),
+		dbus.WithMatchMember(dbusx.InterfacesAddedMember),
 	},
 	{
 		dbus.WithMatchSender(iwdBusName),
-		dbus.WithMatchInterface(dbusObjectManagerIface),
-		dbus.WithMatchMember(dbusInterfacesRemovedMember),
+		dbus.WithMatchInterface(dbusx.ObjectManagerIface),
+		dbus.WithMatchMember(dbusx.InterfacesRemovedMember),
 	},
 }
 
@@ -43,59 +37,21 @@ func (b *iwdBackend) Watch(ctx context.Context) (<-chan domain.WifiEvent, func()
 		return nil, nil, err
 	}
 
-	var added [][]dbus.MatchOption
-	cleanupMatches := func() {
-		for _, opts := range added {
-			_ = conn.RemoveMatchSignal(opts...)
-		}
-	}
-
-	for _, opts := range iwdWatchMatchOptions {
-		if err := conn.AddMatchSignalContext(ctx, opts...); err != nil {
-			cleanupMatches()
-			return nil, nil, fmt.Errorf("subscribe iwd signals: %w", formatIWDError(err))
-		}
-		added = append(added, opts)
-	}
-
-	sigCh := make(chan *dbus.Signal, 64)
-	conn.Signal(sigCh)
-
 	eventCh := make(chan domain.WifiEvent, 32)
-	stopCh := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		defer close(eventCh)
-		for {
-			select {
-			case <-stopCh:
-				return
-			case <-ctx.Done():
-				return
-			case sig, ok := <-sigCh:
-				if !ok {
-					return
-				}
-				ev, ok := mapIWDSignalToWifiEvent(sig)
-				if !ok {
-					continue
-				}
-				select {
-				case eventCh <- ev:
-				default:
-				}
-			}
+	stop, err := dbusx.WatchSignals(ctx, conn, iwdWatchMatchOptions, func(sig *dbus.Signal) {
+		ev, ok := mapIWDSignalToWifiEvent(sig)
+		if !ok {
+			return
 		}
+		select {
+		case eventCh <- ev:
+		default:
+		}
+	}, func() {
+		close(eventCh)
 	})
-
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			close(stopCh)
-			conn.RemoveSignal(sigCh)
-			cleanupMatches()
-			wg.Wait()
-		})
+	if err != nil {
+		return nil, nil, fmt.Errorf("subscribe iwd signals: %w", formatIWDError(err))
 	}
 
 	b.mu.Lock()
@@ -123,11 +79,11 @@ func mapIWDSignalToWifiEvent(sig *dbus.Signal) (domain.WifiEvent, bool) {
 	}
 
 	switch sig.Name {
-	case dbusObjectManagerIface + "." + dbusInterfacesAddedMember,
-		dbusObjectManagerIface + "." + dbusInterfacesRemovedMember:
+	case dbusx.ObjectManagerIface + "." + dbusx.InterfacesAddedMember,
+		dbusx.ObjectManagerIface + "." + dbusx.InterfacesRemovedMember:
 		return domain.WifiEvent{Kind: domain.WifiEventStateChanged}, true
 
-	case dbusPropertiesIface + "." + dbusPropertiesChangedMember:
+	case dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember:
 		devPath := string(sig.Path)
 		if !strings.HasPrefix(devPath, string(iwdBasePath)+"/") {
 			return domain.WifiEvent{}, false

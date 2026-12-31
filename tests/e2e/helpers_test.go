@@ -94,6 +94,10 @@ type cmdResult struct {
 
 type envOption func([]string) []string
 
+func dbusEnv(addr string) envOption {
+	return withEnv("DBUS_SYSTEM_BUS_ADDRESS", addr)
+}
+
 func withEnv(k, v string) envOption {
 	return func(env []string) []string {
 		prefix := k + "="

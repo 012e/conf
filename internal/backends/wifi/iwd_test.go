@@ -11,10 +11,12 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 )
 
 func TestIwdFactoryMetadata(t *testing.T) {
+	t.Parallel()
 	f := IwdFactory()
 	if f.Name != "iwd" {
 		t.Fatalf("Name = %q, want %q", f.Name, "iwd")
@@ -28,6 +30,7 @@ func TestIwdFactoryMetadata(t *testing.T) {
 }
 
 func TestParseManagedObjects(t *testing.T) {
+	t.Parallel()
 	scanningFalse := false
 	objs := map[dbus.ObjectPath]map[string]map[string]dbus.Variant{
 		"/net/connman/iwd/0": {
@@ -130,6 +133,7 @@ func TestParseManagedObjects(t *testing.T) {
 }
 
 func TestValidateIWDObjectPath(t *testing.T) {
+	t.Parallel()
 	valid := []string{
 		"/net/connman/iwd/0",
 		"/net/connman/iwd/0/1/486f6d65_psk",
@@ -157,6 +161,7 @@ func TestValidateIWDObjectPath(t *testing.T) {
 }
 
 func TestFormatIWDError(t *testing.T) {
+	t.Parallel()
 	if formatIWDError(nil) != nil {
 		t.Fatal("expected nil for nil error")
 	}
@@ -188,6 +193,7 @@ func TestFormatIWDError(t *testing.T) {
 }
 
 func TestIWDNetworkFilename(t *testing.T) {
+	t.Parallel()
 	if _, err := iwdNetworkFilename(""); err == nil {
 		t.Fatal("expected error for empty SSID")
 	}
@@ -200,6 +206,7 @@ func TestIWDNetworkFilename(t *testing.T) {
 }
 
 func TestReadNetworkPassphrase(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	b := &iwdBackend{storageDir: dir}
 
@@ -240,6 +247,7 @@ func TestReadNetworkPassphrase(t *testing.T) {
 }
 
 func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ca := filepath.Join(dir, "ca.pem")
 	cert := filepath.Join(dir, "client.pem")
@@ -251,6 +259,7 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 	}
 
 	t.Run("TLS", func(t *testing.T) {
+		t.Parallel()
 		out, err := FormatEnterpriseProfile(domain.WifiEnterpriseProfile{
 			SSID:          "CorpTLS",
 			Method:        domain.WifiEAPTLS,
@@ -281,6 +290,7 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 	})
 
 	t.Run("TTLS", func(t *testing.T) {
+		t.Parallel()
 		out, err := FormatEnterpriseProfile(domain.WifiEnterpriseProfile{
 			SSID:             "CorpTTLS",
 			Method:           domain.WifiEAPTTLS,
@@ -310,6 +320,7 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 	})
 
 	t.Run("PEAP", func(t *testing.T) {
+		t.Parallel()
 		out, err := FormatEnterpriseProfile(domain.WifiEnterpriseProfile{
 			SSID:           "CorpPEAP",
 			Method:         domain.WifiEAPPEAP,
@@ -335,6 +346,7 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 	})
 
 	t.Run("PWD and SaveEnterpriseProfile", func(t *testing.T) {
+		t.Parallel()
 		b := &iwdBackend{storageDir: dir}
 		err := b.SaveEnterpriseProfile(context.Background(), domain.WifiEnterpriseProfile{
 			SSID:     "Corp/PWD",
@@ -367,6 +379,7 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 	})
 
 	t.Run("Eduroam", func(t *testing.T) {
+		t.Parallel()
 		out, err := FormatEnterpriseProfile(domain.WifiEnterpriseProfile{
 			SSID:           "eduroam",
 			Method:         domain.WifiEAPEduroam,
@@ -392,6 +405,7 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 	})
 
 	t.Run("validation errors", func(t *testing.T) {
+		t.Parallel()
 		badCases := []domain.WifiEnterpriseProfile{
 			{SSID: "x", Method: domain.WifiEAPTLS, CACert: "relative.pem", Identity: "a", ClientCert: cert, ClientKey: key},
 			{SSID: "x", Method: domain.WifiEAPTLS, CACert: filepath.Join(dir, "missing.pem"), Identity: "a", ClientCert: cert, ClientKey: key},
@@ -409,15 +423,22 @@ func TestFormatAndSaveEnterpriseProfile(t *testing.T) {
 }
 
 func TestIWDAgent(t *testing.T) {
-	a := newIWDAgent(func(p dbus.ObjectPath) string {
-		if p == "/net/connman/iwd/0/1/home" {
-			return "Home"
-		}
-		return "Other"
-	})
-	defer a.close()
+	t.Parallel()
+	newTestAgent := func(t *testing.T) *iwdAgent {
+		t.Helper()
+		a := newIWDAgent(func(p dbus.ObjectPath) string {
+			if p == "/net/connman/iwd/0/1/home" {
+				return "Home"
+			}
+			return "Other"
+		})
+		t.Cleanup(a.close)
+		return a
+	}
 
 	t.Run("RequestPassphrase submit", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		var wg sync.WaitGroup
 		wg.Go(func() {
 			req := <-a.reqCh
@@ -434,6 +455,8 @@ func TestIWDAgent(t *testing.T) {
 	})
 
 	t.Run("RequestPrivateKeyPassphrase submit", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		go func() {
 			req := <-a.reqCh
 			if req.Kind != domain.WifiAuthPrivateKeyPassphrase {
@@ -448,6 +471,8 @@ func TestIWDAgent(t *testing.T) {
 	})
 
 	t.Run("RequestUserNameAndPassword submit", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		go func() {
 			req := <-a.reqCh
 			if req.Kind != domain.WifiAuthUserNameAndPassword {
@@ -462,6 +487,8 @@ func TestIWDAgent(t *testing.T) {
 	})
 
 	t.Run("RequestUserPassword submit", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		go func() {
 			req := <-a.reqCh
 			if req.Kind != domain.WifiAuthUserPassword || req.Username != "bob" {
@@ -476,6 +503,8 @@ func TestIWDAgent(t *testing.T) {
 	})
 
 	t.Run("Cancel aborts pending prompt", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		done := make(chan *dbus.Error, 1)
 		go func() {
 			_, derr := a.RequestPassphrase("/net/connman/iwd/0/1/home")
@@ -496,6 +525,8 @@ func TestIWDAgent(t *testing.T) {
 	})
 
 	t.Run("Release aborts pending prompt", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		done := make(chan *dbus.Error, 1)
 		go func() {
 			_, derr := a.RequestUserPassword("/net/connman/iwd/0/1/home", "u")
@@ -516,6 +547,8 @@ func TestIWDAgent(t *testing.T) {
 	})
 
 	t.Run("Close rejects new prompts", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAgent(t)
 		a.close()
 		_, derr := a.RequestPassphrase("/net/connman/iwd/0/1/home")
 		if derr == nil || derr.Name != iwdErrCanceled {
@@ -525,6 +558,7 @@ func TestIWDAgent(t *testing.T) {
 }
 
 func TestIWDBackendCloseIdempotent(t *testing.T) {
+	t.Parallel()
 	b := &iwdBackend{}
 	stops := 0
 	watchStops := 0
@@ -549,6 +583,7 @@ func TestIWDBackendCloseIdempotent(t *testing.T) {
 }
 
 func TestMapIWDSignalToWifiEvent(t *testing.T) {
+	t.Parallel()
 	devPath := dbus.ObjectPath("/net/connman/iwd/0/1")
 
 	cases := []struct {
@@ -566,7 +601,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "InterfacesAdded -> state changed",
 			sig: &dbus.Signal{
 				Path: iwdRootPath,
-				Name: dbusObjectManagerIface + "." + dbusInterfacesAddedMember,
+				Name: dbusx.ObjectManagerIface + "." + dbusx.InterfacesAddedMember,
 			},
 			wantOK: true,
 			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged},
@@ -575,7 +610,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "InterfacesRemoved -> state changed",
 			sig: &dbus.Signal{
 				Path: iwdRootPath,
-				Name: dbusObjectManagerIface + "." + dbusInterfacesRemovedMember,
+				Name: dbusx.ObjectManagerIface + "." + dbusx.InterfacesRemovedMember,
 			},
 			wantOK: true,
 			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged},
@@ -584,7 +619,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "Scanning true -> scan started",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					iwdStationIface,
 					map[string]dbus.Variant{"Scanning": dbus.MakeVariant(true)},
@@ -598,7 +633,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "Scanning false -> scan finished",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					iwdStationIface,
 					map[string]dbus.Variant{"Scanning": dbus.MakeVariant(false)},
@@ -612,7 +647,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "State changed -> state changed",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					iwdStationIface,
 					map[string]dbus.Variant{"State": dbus.MakeVariant("connected")},
@@ -626,7 +661,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "ConnectedNetwork changed -> state changed",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					iwdStationIface,
 					map[string]dbus.Variant{"ConnectedNetwork": dbus.MakeVariant(dbus.ObjectPath("/net/connman/iwd/0/1/home"))},
@@ -640,7 +675,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "other path ignored for PropertiesChanged",
 			sig: &dbus.Signal{
 				Path: iwdRootPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					iwdStationIface,
 					map[string]dbus.Variant{"Scanning": dbus.MakeVariant(true)},
@@ -653,7 +688,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 			name: "other interface ignored",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					iwdDeviceIface,
 					map[string]dbus.Variant{"Powered": dbus.MakeVariant(true)},
@@ -666,6 +701,7 @@ func TestMapIWDSignalToWifiEvent(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ev, ok := mapIWDSignalToWifiEvent(tc.sig)
 			if ok != tc.wantOK {
 				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)

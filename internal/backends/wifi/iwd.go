@@ -12,6 +12,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 	"conf/internal/registry"
 )
@@ -23,10 +24,6 @@ const (
 	iwdBasePath          = dbus.ObjectPath("/net/connman/iwd")
 	EnvIWDStorageDir     = "CONF_IWD_STORAGE_DIR"
 	defaultIWDStorageDir = "/var/lib/iwd"
-
-	dbusObjectManagerGetManagedObjects = "org.freedesktop.DBus.ObjectManager.GetManagedObjects"
-	dbusPropertiesGet                  = "org.freedesktop.DBus.Properties.Get"
-	dbusPropertiesSet                  = "org.freedesktop.DBus.Properties.Set"
 
 	iwdAdapterIface      = "net.connman.iwd.Adapter"
 	iwdDeviceIface       = "net.connman.iwd.Device"
@@ -45,11 +42,21 @@ const (
 
 // IwdFactory returns the registry factory for the native iwd D-Bus backend.
 func IwdFactory() registry.Factory[domain.Wifi] {
+	return iwdFactoryWithDial(dbusx.ConnectSystemBus, resolveIWDStorageDir)
+}
+
+func iwdFactoryWithDial(dial dbusx.DialFunc, storageDirFn func() string) registry.Factory[domain.Wifi] {
+	if dial == nil {
+		dial = dbusx.ConnectSystemBus
+	}
+	if storageDirFn == nil {
+		storageDirFn = resolveIWDStorageDir
+	}
 	return registry.Factory[domain.Wifi]{
 		Name:     iwdBackendName,
 		Priority: 110,
 		Probe: func() registry.ProbeResult {
-			conn, err := dbus.ConnectSystemBus()
+			conn, err := dial()
 			if err != nil {
 				return registry.Fail("iwd D-Bus unavailable: " + formatIWDError(err).Error())
 			}
@@ -60,7 +67,7 @@ func IwdFactory() registry.Factory[domain.Wifi] {
 
 			var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
 			if err := conn.Object(iwdBusName, iwdRootPath).CallWithContext(
-				ctx, dbusObjectManagerGetManagedObjects, 0,
+				ctx, dbusx.ObjectManagerGetManagedObjects, 0,
 			).Store(&objs); err != nil {
 				return registry.Fail("iwd D-Bus unavailable: " + formatIWDError(err).Error())
 			}
@@ -72,13 +79,13 @@ func IwdFactory() registry.Factory[domain.Wifi] {
 			return registry.OK(fmt.Sprintf("iwd D-Bus (%d device(s))", len(snap.devices)))
 		},
 		New: func() (domain.Wifi, error) {
-			conn, err := dbus.ConnectSystemBus()
+			conn, err := dial()
 			if err != nil {
 				return nil, fmt.Errorf("connect system dbus: %w", err)
 			}
 			return &iwdBackend{
 				conn:       conn,
-				storageDir: resolveIWDStorageDir(),
+				storageDir: storageDirFn(),
 			}, nil
 		},
 	}
@@ -205,7 +212,7 @@ func (b *iwdBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, erro
 
 	var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
 	if err := conn.Object(iwdBusName, iwdRootPath).CallWithContext(
-		ctx, dbusObjectManagerGetManagedObjects, 0,
+		ctx, dbusx.ObjectManagerGetManagedObjects, 0,
 	).Store(&objs); err != nil {
 		return nil, formatIWDError(err)
 	}
@@ -290,11 +297,11 @@ func (b *iwdBackend) populateStation(
 			ctx, iwdStationDiagIface+".GetDiagnostics", 0,
 		).Store(&diag); err == nil {
 			st.Diagnostic = &domain.WifiStationDiagnostic{
-				ConnectedBSS: variantString(diag, "ConnectedBss"),
-				FrequencyMHz: variantUint32(diag, "Frequency"),
-				Channel:      variantUint16(diag, "Channel"),
-				Security:     variantString(diag, "Security"),
-				RSSI:         variantInt16(diag, "RSSI"),
+				ConnectedBSS: dbusx.VariantString(diag, "ConnectedBss"),
+				FrequencyMHz: dbusx.VariantUint32(diag, "Frequency"),
+				Channel:      dbusx.VariantUint16(diag, "Channel"),
+				Security:     dbusx.VariantString(diag, "Security"),
+				RSSI:         dbusx.VariantInt16(diag, "RSSI"),
 			}
 		}
 	}
@@ -315,7 +322,7 @@ func (b *iwdBackend) populateAP(
 		ctx, iwdAPDiagIface+".GetDiagnostics", 0,
 	).Store(&clients); err == nil {
 		for _, c := range clients {
-			if addr := strings.TrimSpace(variantString(c, "Address")); addr != "" {
+			if addr := strings.TrimSpace(dbusx.VariantString(c, "Address")); addr != "" {
 				ap.ConnectedDevices = append(ap.ConnectedDevices, addr)
 			}
 		}
@@ -328,7 +335,7 @@ func (b *iwdBackend) setProperty(ctx context.Context, objPath dbus.ObjectPath, i
 		return err
 	}
 	return formatIWDError(conn.Object(iwdBusName, objPath).CallWithContext(
-		ctx, dbusPropertiesSet, 0, iface, prop, dbus.MakeVariant(val),
+		ctx, dbusx.PropertiesSet, 0, iface, prop, dbus.MakeVariant(val),
 	).Err)
 }
 
@@ -479,14 +486,14 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		if !ok {
 			continue
 		}
-		modes := variantStringSlice(props, "SupportedModes")
+		modes := dbusx.VariantStringSlice(props, "SupportedModes")
 		adapters[objPath] = domain.WifiAdapter{
 			Path:           string(objPath),
-			Name:           variantString(props, "Name"),
-			Model:          variantString(props, "Model"),
-			Vendor:         variantString(props, "Vendor"),
+			Name:           dbusx.VariantString(props, "Name"),
+			Model:          dbusx.VariantString(props, "Model"),
+			Vendor:         dbusx.VariantString(props, "Vendor"),
 			SupportedModes: modes,
-			Powered:        variantBool(props, "Powered"),
+			Powered:        dbusx.VariantBool(props, "Powered"),
 		}
 	}
 
@@ -497,11 +504,11 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		}
 		snap.knownNetworks[objPath] = domain.WifiKnownNetwork{
 			Path:              string(objPath),
-			Name:              variantString(props, "Name"),
-			Type:              domain.WifiNetworkType(strings.ToLower(strings.TrimSpace(variantString(props, "Type")))),
-			Hidden:            variantBool(props, "Hidden"),
-			AutoConnect:       variantBool(props, "AutoConnect"),
-			LastConnectedTime: variantString(props, "LastConnectedTime"),
+			Name:              dbusx.VariantString(props, "Name"),
+			Type:              domain.WifiNetworkType(strings.ToLower(strings.TrimSpace(dbusx.VariantString(props, "Type")))),
+			Hidden:            dbusx.VariantBool(props, "Hidden"),
+			AutoConnect:       dbusx.VariantBool(props, "AutoConnect"),
+			LastConnectedTime: dbusx.VariantString(props, "LastConnectedTime"),
 		}
 	}
 
@@ -512,11 +519,11 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		}
 		netObj := domain.WifiNetwork{
 			Path:      string(objPath),
-			Name:      variantString(props, "Name"),
-			Type:      domain.WifiNetworkType(strings.ToLower(strings.TrimSpace(variantString(props, "Type")))),
-			Connected: variantBool(props, "Connected"),
+			Name:      dbusx.VariantString(props, "Name"),
+			Type:      domain.WifiNetworkType(strings.ToLower(strings.TrimSpace(dbusx.VariantString(props, "Type")))),
+			Connected: dbusx.VariantBool(props, "Connected"),
 		}
-		if knPath := dbus.ObjectPath(variantString(props, "KnownNetwork")); knPath != "" {
+		if knPath := dbus.ObjectPath(dbusx.VariantString(props, "KnownNetwork")); knPath != "" {
 			if kn, ok := snap.knownNetworks[knPath]; ok {
 				knCopy := kn
 				netObj.Known = &knCopy
@@ -530,7 +537,7 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		if !ok {
 			continue
 		}
-		adapterPath := dbus.ObjectPath(variantString(props, "Adapter"))
+		adapterPath := dbus.ObjectPath(dbusx.VariantString(props, "Adapter"))
 		adapter := adapters[adapterPath]
 		if adapter.SupportedModes == nil {
 			adapter.SupportedModes = []string{}
@@ -542,10 +549,10 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		pd := parsedDevice{
 			device: domain.WifiDevice{
 				Path:    string(objPath),
-				Name:    variantString(props, "Name"),
-				Address: variantString(props, "Address"),
-				Mode:    domain.WifiMode(strings.ToLower(strings.TrimSpace(variantString(props, "Mode")))),
-				Powered: variantBool(props, "Powered"),
+				Name:    dbusx.VariantString(props, "Name"),
+				Address: dbusx.VariantString(props, "Address"),
+				Mode:    domain.WifiMode(strings.ToLower(strings.TrimSpace(dbusx.VariantString(props, "Mode")))),
+				Powered: dbusx.VariantBool(props, "Powered"),
 				Adapter: adapter,
 			},
 		}
@@ -553,9 +560,9 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		if stProps, ok := ifaces[iwdStationIface]; ok {
 			pd.hasStation = true
 			st := &domain.WifiStation{
-				State:                    strings.ToLower(strings.TrimSpace(variantString(stProps, "State"))),
-				Scanning:                 variantBool(stProps, "Scanning"),
-				ConnectedNetworkPath:     variantString(stProps, "ConnectedNetwork"),
+				State:                    strings.ToLower(strings.TrimSpace(dbusx.VariantString(stProps, "State"))),
+				Scanning:                 dbusx.VariantBool(stProps, "Scanning"),
+				ConnectedNetworkPath:     dbusx.VariantString(stProps, "ConnectedNetwork"),
 				KnownNetworks:            []domain.WifiNetwork{},
 				UnavailableKnownNetworks: []domain.WifiKnownNetwork{},
 				NewNetworks:              []domain.WifiNetwork{},
@@ -575,12 +582,12 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		if apProps, ok := ifaces[iwdAPIface]; ok {
 			pd.hasAP = true
 			ap := &domain.WifiAccessPoint{
-				Started:          variantBool(apProps, "Started"),
-				Name:             variantString(apProps, "Name"),
-				FrequencyMHz:     variantUint32(apProps, "Frequency"),
-				Scanning:         variantBoolPtr(apProps, "Scanning"),
-				GroupCipher:      variantString(apProps, "GroupCipher"),
-				PairwiseCiphers:  variantStringSlice(apProps, "PairwiseCiphers"),
+				Started:          dbusx.VariantBool(apProps, "Started"),
+				Name:             dbusx.VariantString(apProps, "Name"),
+				FrequencyMHz:     dbusx.VariantUint32(apProps, "Frequency"),
+				Scanning:         dbusx.VariantBoolPtr(apProps, "Scanning"),
+				GroupCipher:      dbusx.VariantString(apProps, "GroupCipher"),
+				PairwiseCiphers:  dbusx.VariantStringSlice(apProps, "PairwiseCiphers"),
 				ConnectedDevices: []string{},
 			}
 			pd.device.AP = ap
@@ -653,116 +660,4 @@ func formatIWDError(err error) error {
 		return errors.New("insufficient permissions for iwd (join the network/wheel/netdev group or run with sudo)")
 	}
 	return err
-}
-
-func variantString(props map[string]dbus.Variant, key string) string {
-	v, ok := props[key]
-	if !ok {
-		return ""
-	}
-	switch val := v.Value().(type) {
-	case string:
-		return val
-	case dbus.ObjectPath:
-		return string(val)
-	default:
-		return ""
-	}
-}
-
-func variantBool(props map[string]dbus.Variant, key string) bool {
-	v, ok := props[key]
-	if !ok {
-		return false
-	}
-	b, _ := v.Value().(bool)
-	return b
-}
-
-func variantBoolPtr(props map[string]dbus.Variant, key string) *bool {
-	v, ok := props[key]
-	if !ok {
-		return nil
-	}
-	b, ok := v.Value().(bool)
-	if !ok {
-		return nil
-	}
-	return &b
-}
-
-func variantUint32(props map[string]dbus.Variant, key string) uint32 {
-	v, ok := props[key]
-	if !ok {
-		return 0
-	}
-	switch val := v.Value().(type) {
-	case uint32:
-		return val
-	case uint16:
-		return uint32(val)
-	case int32:
-		if val >= 0 {
-			return uint32(val)
-		}
-	case uint64:
-		return uint32(val)
-	}
-	return 0
-}
-
-func variantUint16(props map[string]dbus.Variant, key string) uint16 {
-	v, ok := props[key]
-	if !ok {
-		return 0
-	}
-	switch val := v.Value().(type) {
-	case uint16:
-		return val
-	case uint32:
-		return uint16(val)
-	case byte:
-		return uint16(val)
-	}
-	return 0
-}
-
-func variantInt16(props map[string]dbus.Variant, key string) int16 {
-	v, ok := props[key]
-	if !ok {
-		return 0
-	}
-	switch val := v.Value().(type) {
-	case int16:
-		return val
-	case int32:
-		return int16(val)
-	}
-	return 0
-}
-
-func variantStringSlice(props map[string]dbus.Variant, key string) []string {
-	v, ok := props[key]
-	if !ok {
-		return []string{}
-	}
-	switch val := v.Value().(type) {
-	case []string:
-		if val == nil {
-			return []string{}
-		}
-		out := make([]string, len(val))
-		copy(out, val)
-		return out
-	case []any:
-		out := make([]string, 0, len(val))
-		for _, item := range val {
-			if s, ok := item.(string); ok {
-				out = append(out, s)
-			}
-		}
-		return out
-	default:
-		return []string{}
-	}
 }

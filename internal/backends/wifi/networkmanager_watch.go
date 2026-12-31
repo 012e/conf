@@ -5,25 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 )
 
 const (
-	dbusPropertiesIface         = "org.freedesktop.DBus.Properties"
-	dbusPropertiesChangedMember = "PropertiesChanged"
-	nmAccessPointAddedMember    = "AccessPointAdded"
-	nmAccessPointRemovedMember  = "AccessPointRemoved"
+	nmAccessPointAddedMember   = "AccessPointAdded"
+	nmAccessPointRemovedMember = "AccessPointRemoved"
 )
 
 var nmWatchMatchOptions = [][]dbus.MatchOption{
 	{
 		dbus.WithMatchSender(nmBusName),
-		dbus.WithMatchInterface(dbusPropertiesIface),
-		dbus.WithMatchMember(dbusPropertiesChangedMember),
+		dbus.WithMatchInterface(dbusx.PropertiesIface),
+		dbus.WithMatchMember(dbusx.PropertiesChangedMember),
 		dbus.WithMatchArg(0, nmDeviceWirelessIface),
 	},
 	{
@@ -44,62 +42,24 @@ func (b *nmBackend) Watch(ctx context.Context) (<-chan domain.WifiEvent, func(),
 		return nil, nil, err
 	}
 
-	var added [][]dbus.MatchOption
-	cleanupMatches := func() {
-		for _, opts := range added {
-			_ = conn.RemoveMatchSignal(opts...)
-		}
-	}
-
-	for _, opts := range nmWatchMatchOptions {
-		if err := conn.AddMatchSignalContext(ctx, opts...); err != nil {
-			cleanupMatches()
-			return nil, nil, fmt.Errorf("subscribe NetworkManager signals: %w", formatNMError(err))
-		}
-		added = append(added, opts)
-	}
-
-	sigCh := make(chan *dbus.Signal, 64)
-	conn.Signal(sigCh)
-
 	eventCh := make(chan domain.WifiEvent, 32)
-	stopCh := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		defer close(eventCh)
-		for {
-			select {
-			case <-stopCh:
-				return
-			case <-ctx.Done():
-				return
-			case sig, ok := <-sigCh:
-				if !ok {
-					return
-				}
-				ev, ok := mapNMSignalToWifiEvent(sig)
-				if !ok {
-					continue
-				}
-				if ev.Kind == domain.WifiEventScanFinished && ev.DevicePath != "" {
-					b.markScanFinished(ev.DevicePath)
-				}
-				select {
-				case eventCh <- ev:
-				default:
-				}
-			}
+	stop, err := dbusx.WatchSignals(ctx, conn, nmWatchMatchOptions, func(sig *dbus.Signal) {
+		ev, ok := mapNMSignalToWifiEvent(sig)
+		if !ok {
+			return
 		}
+		if ev.Kind == domain.WifiEventScanFinished && ev.DevicePath != "" {
+			b.markScanFinished(ev.DevicePath)
+		}
+		select {
+		case eventCh <- ev:
+		default:
+		}
+	}, func() {
+		close(eventCh)
 	})
-
-	var once sync.Once
-	stop := func() {
-		once.Do(func() {
-			close(stopCh)
-			conn.RemoveSignal(sigCh)
-			cleanupMatches()
-			wg.Wait()
-		})
+	if err != nil {
+		return nil, nil, fmt.Errorf("subscribe NetworkManager signals: %w", formatNMError(err))
 	}
 
 	b.mu.Lock()
@@ -144,7 +104,7 @@ func mapNMSignalToWifiEvent(sig *dbus.Signal) (domain.WifiEvent, bool) {
 			DevicePath: devPath,
 		}, true
 
-	case dbusPropertiesIface + "." + dbusPropertiesChangedMember:
+	case dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember:
 		if len(sig.Body) < 2 {
 			return domain.WifiEvent{}, false
 		}

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"conf/internal/dbusmock"
 )
 
 func waitForWifiCondition(t *testing.T, desc string, timeout time.Duration, pred func() bool) {
@@ -46,11 +48,11 @@ func TestTUIWifiIWDFullLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fakeIWD := startFakeIWD(t)
+	fakeIWD := dbusmock.StartIWD(t)
 	envOpts := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", t.TempDir()),
 		withEnv("CONF_IWD_STORAGE_DIR", storageDir),
-		fakeIWD.EnvOption(),
+		dbusEnv(fakeIWD.Addr()),
 	)
 
 	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
@@ -219,11 +221,11 @@ func TestTUIWifiIWDFullLifecycle(t *testing.T) {
 func TestTUIWifiIWDErrorAndEdgeCases(t *testing.T) {
 	_, base := isolatedConfigOpts(t)
 	storageDir := t.TempDir()
-	fakeIWD := startFakeIWD(t)
+	fakeIWD := dbusmock.StartIWD(t)
 	envOpts := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", t.TempDir()),
 		withEnv("CONF_IWD_STORAGE_DIR", storageDir),
-		fakeIWD.EnvOption(),
+		dbusEnv(fakeIWD.Addr()),
 	)
 
 	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
@@ -323,13 +325,13 @@ func TestTUIWifiIWDErrorAndEdgeCases(t *testing.T) {
 
 func TestTUIWifiIWDPoweredOffShortcut(t *testing.T) {
 	_, base := isolatedConfigOpts(t)
-	fakeIWD := startFakeIWD(t)
+	fakeIWD := dbusmock.StartIWD(t)
 	fakeIWD.SetPowered(false)
 
 	envOpts := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", t.TempDir()),
 		withEnv("CONF_IWD_STORAGE_DIR", t.TempDir()),
-		fakeIWD.EnvOption(),
+		dbusEnv(fakeIWD.Addr()),
 	)
 
 	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))

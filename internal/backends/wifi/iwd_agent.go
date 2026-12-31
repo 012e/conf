@@ -12,6 +12,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 )
 
@@ -35,7 +36,7 @@ func (b *iwdBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthRequ
 		defer cancel()
 		var v dbus.Variant
 		if err := conn.Object(iwdBusName, netPath).CallWithContext(
-			lookupCtx, dbusPropertiesGet, 0, iwdNetworkIface, "Name",
+			lookupCtx, dbusx.PropertiesGet, 0, iwdNetworkIface, "Name",
 		).Store(&v); err == nil {
 			if s, ok := v.Value().(string); ok && s != "" {
 				return s
@@ -44,21 +45,16 @@ func (b *iwdBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthRequ
 		return path.Base(string(netPath))
 	})
 
-	if err := conn.Export(agent, agentPath, iwdAgentIface); err != nil {
+	exportCleanup, err := dbusx.ExportWithIntrospect(conn, agent, agentPath, iwdAgentIface, agentIntrospectNode())
+	if err != nil {
 		agent.close()
 		return nil, nil, fmt.Errorf("export iwd agent: %w", err)
-	}
-	if err := conn.Export(introspect.NewIntrospectable(agentIntrospectNode()), agentPath, "org.freedesktop.DBus.Introspectable"); err != nil {
-		_ = conn.Export(nil, agentPath, iwdAgentIface)
-		agent.close()
-		return nil, nil, fmt.Errorf("export iwd agent introspect: %w", err)
 	}
 
 	if err := conn.Object(iwdBusName, iwdBasePath).CallWithContext(
 		ctx, iwdAgentManagerIface+".RegisterAgent", 0, agentPath,
 	).Err; err != nil {
-		_ = conn.Export(nil, agentPath, iwdAgentIface)
-		_ = conn.Export(nil, agentPath, "org.freedesktop.DBus.Introspectable")
+		exportCleanup()
 		agent.close()
 		return nil, nil, fmt.Errorf("register iwd agent: %w", formatIWDError(err))
 	}
@@ -72,8 +68,7 @@ func (b *iwdBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthRequ
 			_ = conn.Object(iwdBusName, iwdBasePath).CallWithContext(
 				unregCtx, iwdAgentManagerIface+".UnregisterAgent", 0, agentPath,
 			).Err
-			_ = conn.Export(nil, agentPath, iwdAgentIface)
-			_ = conn.Export(nil, agentPath, "org.freedesktop.DBus.Introspectable")
+			exportCleanup()
 		})
 	}
 

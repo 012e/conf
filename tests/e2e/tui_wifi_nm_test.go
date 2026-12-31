@@ -6,15 +6,16 @@ import (
 	"strings"
 	"testing"
 
+	"conf/internal/dbusmock"
 	"conf/internal/registry"
 )
 
 func TestTUIWifiNetworkManagerFullLifecycle(t *testing.T) {
 	_, base := isolatedConfigOpts(t)
-	fakeNM := startFakeNM(t)
+	fakeNM := dbusmock.StartNM(t)
 	envOpts := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", t.TempDir()),
-		fakeNM.EnvOption(),
+		dbusEnv(fakeNM.Addr()),
 	)
 
 	sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
@@ -187,10 +188,10 @@ func TestTUIWifiNetworkManagerFullLifecycle(t *testing.T) {
 func TestTUIWifiNetworkManagerErrorAndEdgeCases(t *testing.T) {
 	t.Run("modals_and_errors", func(t *testing.T) {
 		_, base := isolatedConfigOpts(t)
-		fakeNM := startFakeNM(t)
+		fakeNM := dbusmock.StartNM(t)
 		envOpts := append(append([]envOption(nil), base...),
 			withEnv("XDG_DATA_HOME", t.TempDir()),
-			fakeNM.EnvOption(),
+			dbusEnv(fakeNM.Addr()),
 		)
 
 		sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
@@ -296,10 +297,10 @@ func TestTUIWifiNetworkManagerErrorAndEdgeCases(t *testing.T) {
 
 	t.Run("direct_switch", func(t *testing.T) {
 		_, base := isolatedConfigOpts(t)
-		fakeNM := startFakeNM(t)
+		fakeNM := dbusmock.StartNM(t)
 		envOpts := append(append([]envOption(nil), base...),
 			withEnv("XDG_DATA_HOME", t.TempDir()),
-			fakeNM.EnvOption(),
+			dbusEnv(fakeNM.Addr()),
 		)
 
 		sess := startTUI(t, []string{"tui", "wifi"}, withTUIEnv(envOpts...))
@@ -360,8 +361,8 @@ func TestWifiDoctorNetworkManagerAndCoexistence(t *testing.T) {
 	}
 
 	t.Run("nm alone", func(t *testing.T) {
-		fakeNM := startFakeNM(t)
-		env := append(append([]envOption(nil), base...), fakeNM.EnvOption())
+		fakeNM := dbusmock.StartNM(t)
+		env := append(append([]envOption(nil), base...), dbusEnv(fakeNM.Addr()))
 		res := mustRunConf(t, []string{"doctor", "--json"}, env...)
 		dr := findWifi(t, res.Stdout)
 		if dr.Selected != "networkmanager" {
@@ -382,10 +383,10 @@ func TestWifiDoctorNetworkManagerAndCoexistence(t *testing.T) {
 	})
 
 	t.Run("nm and iwd coexistence", func(t *testing.T) {
-		addr := startPrivateDBus(t)
-		_ = startFakeNMOnAddr(t, addr)
-		_ = startFakeIWDOnAddr(t, addr)
-		env := append(append([]envOption(nil), base...), withEnv("DBUS_SYSTEM_BUS_ADDRESS", addr))
+		addr := dbusmock.StartPrivateBus(t)
+		_ = dbusmock.StartNMOnAddr(t, addr)
+		_ = dbusmock.StartIWDOnAddr(t, addr)
+		env := append(append([]envOption(nil), base...), dbusEnv(addr))
 
 		res := mustRunConf(t, []string{"doctor", "--json"}, env...)
 		dr := findWifi(t, res.Stdout)
