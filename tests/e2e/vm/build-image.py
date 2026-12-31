@@ -7,15 +7,26 @@ import argparse
 import os
 import shlex
 import shutil
-import signal
-import socket
 import subprocess
 import sys
 import tempfile
 import time
-from collections import deque
 from pathlib import Path
-from typing import NoReturn
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _common import (  # noqa: E402
+    build_qemu_cmd,
+    check_host_requirements,
+    common_ssh_opts,
+    die,
+    get_vm_cpus,
+    install_signal_handlers,
+    pick_free_port,
+    stop_process,
+    tester_user_cloud_config,
+    wait_for_ssh,
+)
 
 DEFAULT_BASE_URL = (
     "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"
@@ -137,82 +148,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def die(message: str, code: int = 1) -> NoReturn:
-    print(f"error: {message}", file=sys.stderr, flush=True)
-    raise SystemExit(code)
-
-
-def check_host_requirements() -> None:
-    for cmd in REQUIRED_CMDS:
-        if shutil.which(cmd) is None:
-            die(f"required host command '{cmd}' not found in PATH")
-    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
-        die("/dev/kvm is not readable/writable (KVM acceleration required)")
-
-
-def pick_free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-def get_vm_cpus() -> int:
-    raw = os.environ.get("CONF_E2E_VM_CPUS")
-    if raw:
-        try:
-            cpus = int(raw)
-        except ValueError:
-            die(f"CONF_E2E_VM_CPUS must be an integer (got '{raw}')", code=2)
-    else:
-        cpus = os.cpu_count() or 1
-    if cpus < 1:
-        die(f"CONF_E2E_VM_CPUS must be >= 1 (got '{cpus}')", code=2)
-    return min(cpus, 4)
-
-
-def ssh_opts(key_path: Path, port: int) -> list[str]:
-    return [
-        "-o",
-        "StrictHostKeyChecking=no",
-        "-o",
-        "UserKnownHostsFile=/dev/null",
-        "-o",
-        "ConnectTimeout=3",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "LogLevel=ERROR",
-        "-i",
-        str(key_path),
-        "-p",
-        str(port),
-    ]
-
-
-def tail_file(path: Path, lines: int = 100) -> None:
-    try:
-        with path.open("r", encoding="utf-8", errors="replace") as fh:
-            for line in deque(fh, maxlen=lines):
-                sys.stderr.write(line)
-        sys.stderr.flush()
-    except OSError:
-        pass
-
-
-def stop_process(proc: subprocess.Popen[bytes] | None) -> None:
-    if proc is None or proc.poll() is not None:
-        return
-    proc.terminate()
-    try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            pass
-
-
 def format_size(size_bytes: int) -> str:
     value = float(size_bytes)
     for unit in ("B", "K", "M", "G", "T"):
@@ -222,21 +157,13 @@ def format_size(size_bytes: int) -> str:
     return f"{size_bytes}B"
 
 
-def install_signal_handlers() -> None:
-    def _handle(signum: int, _frame: object) -> None:
-        raise SystemExit(128 + signum)
-
-    signal.signal(signal.SIGTERM, _handle)
-    signal.signal(signal.SIGINT, _handle)
-
-
 def main(argv: list[str] | None = None) -> int:
     install_signal_handlers()
     args = parse_args(argv)
     de: str = args.de
     out_img: Path = args.output_qcow2
 
-    check_host_requirements()
+    check_host_requirements(REQUIRED_CMDS)
 
     ssh_port = pick_free_port()
     base_url = os.environ.get("CONF_E2E_DEBIAN_IMAGE_URL") or DEFAULT_BASE_URL
@@ -276,20 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         pubkey = (work_dir / "id_ed25519.pub").read_text(encoding="utf-8").strip()
 
         user_data = work_dir / "user-data"
-        user_data.write_text(
-            "#cloud-config\n"
-            "users:\n"
-            "  - name: tester\n"
-            '    uid: "1000"\n'
-            "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
-            "    groups: sudo,video,audio,render,input,netdev,bluetooth\n"
-            "    shell: /bin/bash\n"
-            "    lock_passwd: false\n"
-            "    plain_text_passwd: tester\n"
-            "    ssh_authorized_keys:\n"
-            f"      - {pubkey}\n",
-            encoding="utf-8",
-        )
+        user_data.write_text(tester_user_cloud_config(pubkey), encoding="utf-8")
 
         meta_data = work_dir / "meta-data"
         meta_data.write_text(
@@ -313,59 +227,23 @@ def main(argv: list[str] | None = None) -> int:
         )
         qemu_log_fh = qemu_log.open("wb")
         qemu_proc = subprocess.Popen(
-            [
-                "qemu-system-x86_64",
-                "-enable-kvm",
-                "-cpu",
-                "host",
-                "-smp",
-                str(vm_cpus),
-                "-m",
-                vm_mem,
-                "-vga",
-                "none",
-                "-device",
-                "virtio-vga,max_outputs=2,xres=1920,yres=1080",
-                "-drive",
-                f"file={build_img},format=qcow2,if=virtio,discard=unmap",
-                "-drive",
-                f"file={seed_iso},format=raw,if=virtio",
-                "-netdev",
-                f"user,id=net0,hostfwd=tcp:127.0.0.1:{ssh_port}-:22",
-                "-device",
-                "virtio-net-pci,netdev=net0",
-                "-display",
-                "none",
-                "-serial",
-                f"file:{serial_log}",
-            ],
+            build_qemu_cmd(
+                disk_img=build_img,
+                seed_iso=seed_iso,
+                ssh_port=ssh_port,
+                vm_cpus=vm_cpus,
+                vm_mem=vm_mem,
+                serial_log=serial_log,
+                discard_unmap=True,
+            ),
             stdin=subprocess.DEVNULL,
             stdout=qemu_log_fh,
             stderr=subprocess.STDOUT,
         )
 
-        opts = ssh_opts(key_path, ssh_port)
+        opts = [*common_ssh_opts(key_path), "-p", str(ssh_port)]
         t_boot = time.monotonic()
-        ready = False
-        for _ in range(90):
-            if qemu_proc.poll() is not None:
-                print("error: QEMU exited prematurely while booting", file=sys.stderr, flush=True)
-                tail_file(qemu_log)
-                tail_file(serial_log)
-                return 1
-            res = subprocess.run(
-                ["ssh", *opts, "tester@127.0.0.1", "true"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            if res.returncode == 0:
-                ready = True
-                break
-            time.sleep(1)
-
-        if not ready:
-            print("error: provisioning VM did not become SSH-ready", file=sys.stderr, flush=True)
-            tail_file(serial_log)
+        if not wait_for_ssh(qemu_proc, opts, qemu_log, serial_log):
             return 1
 
         print(f"Provisioning VM SSH ready in {int(time.monotonic() - t_boot)}s", flush=True)

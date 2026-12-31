@@ -328,3 +328,36 @@ dependenciesRules:
       standard:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
+
+  # Shared test harness for integration and E2E suites.
+  - package: '^conf/tests/testkit$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/backends/backlight$'
+        - '^conf/internal/backends/battery$'
+        - '^conf/internal/registry$'
+      external:
+        - '^github\.com/charmbracelet/x/ansi(/.+)?$'
+        - '^github\.com/creack/pty$'
+        - '^github\.com/hinshun/vt10x$'
+
+  - package: '^conf/tests/testkit$'
+    shouldNotDependsOn:
+      standard:
+        - '^golang\.org/x/.+$'
+
+  # Hermetic binary/PTY/dbusmock integration tests.
+  - package: '^conf/tests/integration$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/app$'
+        - '^conf/internal/audit$'
+        - '^conf/internal/config$'
+        - '^conf/internal/dbusmock$'
+        - '^conf/internal/domain$'
+        - '^conf/tests/testkit$'
+
+  - package: '^conf/tests/integration$'
+    shouldNotDependsOn:
+      standard:
+        - '^golang\.org/x/.+$'

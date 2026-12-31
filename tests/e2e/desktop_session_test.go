@@ -13,6 +13,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"conf/internal/registry"
+	"conf/tests/testkit"
 )
 
 func dbusNameHasOwner(t *testing.T, systemBus bool, name string) bool {
@@ -56,7 +57,7 @@ func dbusUnixSocketPath(addr string) (string, bool) {
 
 func seat0LogindSessionID(t *testing.T) string {
 	t.Helper()
-	out := mustRunTool(t, "loginctl", "list-sessions", "--no-legend")
+	out := testkit.MustRunTool(t, "loginctl", "list-sessions", "--no-legend")
 	for line := range strings.SplitSeq(out, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) >= 4 && fields[3] == "seat0" {
@@ -92,7 +93,7 @@ func TestDesktopSystemdUserSession(t *testing.T) {
 	if isVME2E() {
 		requireTool(t, "loginctl")
 		sid := seat0LogindSessionID(t)
-		props := mustRunTool(t, "loginctl", "show-session", sid, "-p", "Type", "-p", "Seat", "-p", "Active", "-p", "State")
+		props := testkit.MustRunTool(t, "loginctl", "show-session", sid, "-p", "Type", "-p", "Seat", "-p", "Active", "-p", "State")
 		kv := make(map[string]string)
 		for line := range strings.SplitSeq(props, "\n") {
 			if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
@@ -150,7 +151,7 @@ func TestDesktopCompositorActive(t *testing.T) {
 		}
 		if isVME2E() {
 			requireTool(t, "kscreen-doctor")
-			out := mustRunTool(t, "kscreen-doctor", "-o")
+			out := testkit.MustRunTool(t, "kscreen-doctor", "-o")
 			if !strings.Contains(out, "connected") {
 				t.Fatalf("expected at least one connected output from kscreen-doctor -o:\n%s", out)
 			}
@@ -184,7 +185,7 @@ func TestDesktopCompositorActive(t *testing.T) {
 			t.Fatal("DISPLAY is not set under X11 session")
 		}
 		requireTool(t, "xset")
-		xsetQ := mustRunTool(t, "xset", "q")
+		xsetQ := testkit.MustRunTool(t, "xset", "q")
 		if isVME2E() && (!strings.Contains(xsetQ, "DPMS (") || strings.Contains(xsetQ, "Server does not have the DPMS Extension")) {
 			t.Fatalf("expected real Xorg DPMS extension in X11 desktop VM:\n%s", xsetQ)
 		}
@@ -209,19 +210,22 @@ func TestDesktopSystemServicesAndAudio(t *testing.T) {
 	}
 
 	for _, unit := range []string{"pipewire.service", "pipewire-pulse.service", "wireplumber.service"} {
-		state := strings.TrimSpace(mustRunTool(t, "systemctl", "--user", "is-active", unit))
+		state := strings.TrimSpace(testkit.MustRunTool(t, "systemctl", "--user", "is-active", unit))
 		if state != "active" {
 			t.Fatalf("systemd user unit %s = %q, want active", unit, state)
 		}
 	}
 
-	// Real power-profiles-daemon without shims.
-	_, env := isolatedConfigOpts(t)
-	profs := mustJSON[[]string](t, mustRunConf(t, []string{"--json", "power", "profile", "list"}, env...).Stdout)
+	// Real power-profiles-daemon without shims; keep real DBUS_SYSTEM_BUS_ADDRESS.
+	env := []testkit.EnvOption{
+		testkit.WithEnv("XDG_CONFIG_HOME", t.TempDir()),
+		testkit.WithEnv("XDG_STATE_HOME", t.TempDir()),
+	}
+	profs := testkit.MustJSON[[]string](t, testkit.MustRunConf(t, []string{"--json", "power", "profile", "list"}, env...).Stdout)
 	if len(profs) == 0 {
 		t.Fatalf("expected at least one power profile from live power-profiles-daemon, got empty")
 	}
-	gotProf := mustJSON[map[string]string](t, mustRunConf(t, []string{"--json", "power", "profile", "get"}, env...).Stdout)
+	gotProf := testkit.MustJSON[map[string]string](t, testkit.MustRunConf(t, []string{"--json", "power", "profile", "get"}, env...).Stdout)
 	if strings.TrimSpace(gotProf["profile"]) == "" {
 		t.Fatalf("expected non-empty active power profile, got %v", gotProf)
 	}
@@ -236,14 +240,14 @@ func TestDesktopDoctorExpectations(t *testing.T) {
 
 	// Preserve real desktop session env vars (XDG_CURRENT_DESKTOP, WAYLAND_DISPLAY, DISPLAY, etc.)
 	// while isolating conf's config/state dirs so doctor reflects authentic desktop auto-detection.
-	env := []envOption{
-		withEnv("XDG_CONFIG_HOME", t.TempDir()),
-		withEnv("XDG_STATE_HOME", t.TempDir()),
+	env := []testkit.EnvOption{
+		testkit.WithEnv("XDG_CONFIG_HOME", t.TempDir()),
+		testkit.WithEnv("XDG_STATE_HOME", t.TempDir()),
 	}
 
-	report := mustJSON[struct {
+	report := testkit.MustJSON[struct {
 		Domains []registry.DomainReport `json:"domains"`
-	}](t, mustRunConf(t, []string{"--json", "doctor"}, env...).Stdout)
+	}](t, testkit.MustRunConf(t, []string{"--json", "doctor"}, env...).Stdout)
 
 	selected := make(map[string]string, len(report.Domains))
 	for _, dr := range report.Domains {

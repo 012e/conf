@@ -17,6 +17,10 @@ run *args:
 test *args='./...':
     go test -race -count=1 {{args}}
 
+# Run hermetic binary/PTY/dbusmock integration tests with race detector
+integration *args='./tests/integration/...':
+    go test -race -count=1 {{args}}
+
 # Run architecture checks
 arch:
     go tool arch-go

@@ -3,10 +3,11 @@
 package e2e
 
 import (
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
+
+	"conf/tests/testkit"
 )
 
 func TestNotifyPauseAndClose(t *testing.T) {
@@ -14,44 +15,40 @@ func TestNotifyPauseAndClose(t *testing.T) {
 	requireDunstSession(t)
 	requireEnv(t, "DBUS_SESSION_BUS_ADDRESS")
 	requireTool(t, "dunstctl")
-	_, env := isolatedConfigOpts(t)
+	_, env := testkit.IsolatedConfigOpts(t)
 
 	// Confirm dunst is reachable.
-	if err := exec.CommandContext(t.Context(), "dunstctl", "is-paused").Run(); err != nil {
-		if os.Getenv("CONF_E2E_STRICT") == "1" {
-			t.Fatalf("dunst daemon not reachable: %v", err)
-		}
-		t.Skipf("dunst daemon not reachable: %v", err)
-	}
+	err := exec.CommandContext(t.Context(), "dunstctl", "is-paused").Run()
+	requireOrSkip(t, err == nil, "dunst daemon not reachable: %v", err)
 
-	orig := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "notify", "get"}, env...).Stdout)
+	orig := testkit.MustJSON[map[string]bool](t, testkit.MustRunConf(t, []string{"--json", "notify", "get"}, env...).Stdout)
 	t.Cleanup(func() {
 		mode := "resume"
 		if orig["paused"] {
 			mode = "pause"
 		}
-		_ = runConf(t, []string{"notify", mode}, env...)
+		_ = testkit.RunConf(t, []string{"notify", mode}, env...)
 	})
 
-	on := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "notify", "pause"}, env...).Stdout)
+	on := testkit.MustJSON[map[string]bool](t, testkit.MustRunConf(t, []string{"--json", "notify", "pause"}, env...).Stdout)
 	if !on["paused"] {
 		t.Fatalf("expected paused=true after 'pause', got %v", on)
 	}
-	onText := mustRunConf(t, []string{"notify", "get"}, env...)
+	onText := testkit.MustRunConf(t, []string{"notify", "get"}, env...)
 	if !strings.Contains(onText.Stdout, "paused") {
 		t.Errorf("expected 'paused' in text output, got %q", onText.Stdout)
 	}
 
-	tog := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "notify", "toggle"}, env...).Stdout)
+	tog := testkit.MustJSON[map[string]bool](t, testkit.MustRunConf(t, []string{"--json", "notify", "toggle"}, env...).Stdout)
 	if tog["paused"] {
 		t.Fatalf("expected paused=false after 'toggle', got %v", tog)
 	}
 
-	off := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "notify", "resume"}, env...).Stdout)
+	off := testkit.MustJSON[map[string]bool](t, testkit.MustRunConf(t, []string{"--json", "notify", "resume"}, env...).Stdout)
 	if off["paused"] {
 		t.Fatalf("expected paused=false after 'resume', got %v", off)
 	}
-	offText := mustRunConf(t, []string{"notify", "get"}, env...)
+	offText := testkit.MustRunConf(t, []string{"notify", "get"}, env...)
 	if !strings.Contains(offText.Stdout, "active") {
 		t.Errorf("expected 'active' in text output, got %q", offText.Stdout)
 	}
@@ -61,11 +58,11 @@ func TestNotifyPauseAndClose(t *testing.T) {
 		_ = exec.CommandContext(t.Context(), "notify-send", "conf-e2e", "hello from e2e test").Run()
 	}
 
-	clearRes := mustJSON[map[string]bool](t, mustRunConf(t, []string{"--json", "notify", "clear"}, env...).Stdout)
+	clearRes := testkit.MustJSON[map[string]bool](t, testkit.MustRunConf(t, []string{"--json", "notify", "clear"}, env...).Stdout)
 	if !clearRes["cleared"] {
 		t.Fatalf("expected cleared=true, got %v", clearRes)
 	}
-	clearText := mustRunConf(t, []string{"notify", "clear"}, env...)
+	clearText := testkit.MustRunConf(t, []string{"notify", "clear"}, env...)
 	if !strings.Contains(clearText.Stdout, "cleared all notifications") {
 		t.Errorf("unexpected clear text output: %q", clearText.Stdout)
 	}

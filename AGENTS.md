@@ -12,7 +12,9 @@
 - `internal/cli/<group>/` — Cobra command groups sharing helpers in `internal/cli/` (`Env`, `NewBoolSwitchCmd`, `AddBackendFlag`, `AllowNegativeArgs`, `EmitJSON`, `NonNilSlice`).
 - `internal/tui/` — interactive Bubble Tea shell (`tab.go`, `shell.go`, `layoutcanvas/`, `tabs/<name>/`).
 - `internal/config/`, `internal/term/`, `internal/execx/` — Viper config (`CONF_*` env overrides), TTY-aware Lipgloss palettes, command runner.
-- `tests/e2e/` — `//go:build e2e` tests (run under Docker via `Dockerfile.e2e` / `tests/e2e/run.sh`).
+- `tests/testkit/` — shared test helpers for binary execution, env isolation, JSON assertions, doctor lookups, polling, and PTY/vt10x TUI tests.
+- `tests/integration/` — hermetic binary/PTY/dbusmock integration tests (`just integration`).
+- `tests/e2e/` — `//go:build e2e` tests (run under Docker via `Dockerfile.e2e` / `tests/e2e/run.py`, or KVM desktop VMs via `tests/e2e/run-desktop.py`).
 
 ## Conventions
 
