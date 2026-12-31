@@ -1,0 +1,110 @@
+# root sections
+Desktop Settings: audio display session power bluetooth notify default-apps default-dirs personalization tui
+Configuration & Diagnostics: doctor config audit
+Additional Commands: version help completion
+
+# command tree
+audio: volume mute speaker mic
+audio volume: get set up down
+audio volume get
+audio volume set
+audio volume up
+audio volume down
+audio mute: get on off toggle
+audio mute get
+audio mute on
+audio mute off
+audio mute toggle
+audio speaker: list get set
+audio speaker list
+audio speaker get
+audio speaker set
+audio mic: list get set
+audio mic list
+audio mic get
+audio mic set
+display: monitor arrange profile brightness
+display monitor: list
+display monitor list
+display arrange
+display profile: list get apply auto save remove
+display profile list
+display profile get
+display profile apply
+display profile auto
+display profile save
+display profile remove
+display brightness: get set up down
+display brightness get
+display brightness set
+display brightness up
+display brightness down
+session: idle screensaver
+session idle: get on off toggle set
+session idle get
+session idle on
+session idle off
+session idle toggle
+session idle set
+session screensaver: get on off toggle set
+session screensaver get
+session screensaver on
+session screensaver off
+session screensaver toggle
+session screensaver set
+power: profile battery
+power profile: list get set
+power profile list
+power profile get
+power profile set
+power battery: get list
+power battery get
+power battery list
+bluetooth: get on off toggle
+bluetooth get
+bluetooth on
+bluetooth off
+bluetooth toggle
+notify: get pause resume toggle clear
+notify get
+notify pause
+notify resume
+notify toggle
+notify clear
+default-apps: role mime
+default-apps role: list get set unset
+default-apps role list
+default-apps role get
+default-apps role set
+default-apps role unset
+default-apps mime: list get set unset
+default-apps mime list
+default-apps mime get
+default-apps mime set
+default-apps mime unset
+default-dirs: list get set unset
+default-dirs list
+default-dirs get
+default-dirs set
+default-dirs unset
+personalization: background cursor
+personalization background: get set
+personalization background get
+personalization background set
+personalization cursor: list get set
+personalization cursor list
+personalization cursor get
+personalization cursor set
+tui
+doctor
+config: show path init
+config show
+config path
+config init
+audit: list path clear
+audit list
+audit path
+audit clear
+version
+help
+completion

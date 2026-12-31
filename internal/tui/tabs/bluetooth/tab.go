@@ -1537,10 +1537,6 @@ func (t *Tab) removeDeviceCmd(opID uint64, adapter, address, alias string) tea.C
 	}
 }
 
-func (t *Tab) pairDeviceCmd(adapter string, d domain.BluetoothDevice) tea.Cmd {
-	return t.pairDeviceCmdWithOp(0, adapter, d)
-}
-
 func (t *Tab) pairDeviceCmdWithOp(opID uint64, adapter string, d domain.BluetoothDevice) tea.Cmd {
 	mgr := t.manager
 	alias := displayAlias(d)

@@ -30,7 +30,7 @@ func TestTUIDisplayTabLifecycle(t *testing.T) {
 		withEnv("CONF_DEFAULTS_BACKLIGHT", "intel_backlight"),
 	)
 
-	s := startTUI(t, []string{"tui", "--tab", "display"}, withTUIEnv(env...))
+	s := startTUI(t, []string{"tui", "display"}, withTUIEnv(env...))
 	s.WaitForAll(defaultTUITimeout, "50%", "Monitors & Layout")
 
 	// Brightness adjustments via keyboard (focused section starts on Brightness).

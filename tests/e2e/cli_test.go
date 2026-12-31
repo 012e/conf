@@ -177,8 +177,8 @@ func TestDoctorAndOverrides(t *testing.T) {
 		ConfigPath string                  `json:"config_path"`
 		Domains    []registry.DomainReport `json:"domains"`
 	}](t, res.Stdout)
-	if len(report.Domains) != 12 {
-		t.Fatalf("expected 12 domains in doctor report, got %d", len(report.Domains))
+	if len(report.Domains) != 13 {
+		t.Fatalf("expected 13 domains in doctor report, got %d", len(report.Domains))
 	}
 
 	// Text table output works and respects --color=never / --color=always

@@ -1,7 +1,8 @@
-package display
+package display_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"conf/internal/term"
 	"conf/internal/tui"
 	"conf/internal/tui/layoutcanvas"
+	"conf/internal/tui/tabs/display"
 )
 
 type fakeDisplay struct {
@@ -221,6 +223,14 @@ func defaultFakeBacklight() *fakeBacklight {
 	}
 }
 
+type testTab struct {
+	tui.Tab
+	focus   tui.FocusableTab
+	modal   tui.ModalTab
+	refresh tui.RefreshableTab
+	origin  tui.MouseOriginAware
+}
+
 // collectMsgs executes cmd (including tea.BatchMsg) recursively and returns all produced messages.
 func collectMsgs(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
@@ -240,19 +250,21 @@ func collectMsgs(cmd tea.Cmd) []tea.Msg {
 	return []tea.Msg{msg}
 }
 
-func pumpCmd(tab *Tab, cmd tea.Cmd) []tea.Msg {
+func pumpCmd(t *testing.T, tab tui.Tab, cmd tea.Cmd) []tea.Msg {
+	t.Helper()
 	var seen []tea.Msg
 	for _, msg := range collectMsgs(cmd) {
 		seen = append(seen, msg)
 		_, next := tab.Update(msg)
 		if next != nil {
-			seen = append(seen, pumpCmd(tab, next)...)
+			seen = append(seen, pumpCmd(t, tab, next)...)
 		}
 	}
 	return seen
 }
 
-func newLoadedTab(fd *fakeDisplay, fb *fakeBacklight) *Tab {
+func newTestTab(t *testing.T, fd *fakeDisplay, fb *fakeBacklight, p term.Palette) testTab {
+	t.Helper()
 	env := &cli.Env{}
 	if fd != nil {
 		env.Display = makeDisplayReg(fd, false)
@@ -260,9 +272,37 @@ func newLoadedTab(fd *fakeDisplay, fb *fakeBacklight) *Tab {
 	if fb != nil {
 		env.Backlight = makeBacklightReg(fb, false)
 	}
-	tab := New(env, term.Plain()).(*Tab)
-	tab.SetFocused(true)
-	pumpCmd(tab, tab.Init())
+	raw := display.New(env, p)
+	focus, ok := raw.(tui.FocusableTab)
+	if !ok {
+		t.Fatalf("display tab does not implement tui.FocusableTab")
+	}
+	modal, ok := raw.(tui.ModalTab)
+	if !ok {
+		t.Fatalf("display tab does not implement tui.ModalTab")
+	}
+	refresh, ok := raw.(tui.RefreshableTab)
+	if !ok {
+		t.Fatalf("display tab does not implement tui.RefreshableTab")
+	}
+	origin, ok := raw.(tui.MouseOriginAware)
+	if !ok {
+		t.Fatalf("display tab does not implement tui.MouseOriginAware")
+	}
+	return testTab{
+		Tab:     raw,
+		focus:   focus,
+		modal:   modal,
+		refresh: refresh,
+		origin:  origin,
+	}
+}
+
+func newLoadedTab(t *testing.T, fd *fakeDisplay, fb *fakeBacklight) testTab {
+	t.Helper()
+	tab := newTestTab(t, fd, fb, term.Plain())
+	tab.focus.SetFocused(true)
+	pumpCmd(t, tab, tab.Init())
 	return tab
 }
 
@@ -278,7 +318,7 @@ func TestAsyncLoadSuccessAndView(t *testing.T) {
 	t.Parallel()
 	fd := defaultFakeDisplay()
 	fb := defaultFakeBacklight()
-	tab := newLoadedTab(fd, fb)
+	tab := newLoadedTab(t, fd, fb)
 
 	if tab.ID() != "display" || tab.Title() != "Display" {
 		t.Fatalf("unexpected identity: id=%q title=%q", tab.ID(), tab.Title())
@@ -301,7 +341,7 @@ func TestPartialFailures(t *testing.T) {
 	t.Parallel()
 	t.Run("display ok backlight missing", func(t *testing.T) {
 		t.Parallel()
-		tab := newLoadedTab(defaultFakeDisplay(), nil)
+		tab := newLoadedTab(t, defaultFakeDisplay(), nil)
 		view := tab.View(80, 40)
 		if !strings.Contains(view, "unavailable") {
 			t.Errorf("expected backlight unavailable message:\n%s", view)
@@ -315,7 +355,7 @@ func TestPartialFailures(t *testing.T) {
 		t.Parallel()
 		fb := defaultFakeBacklight()
 		fb.getErr = errors.New("permission denied")
-		tab := newLoadedTab(defaultFakeDisplay(), fb)
+		tab := newLoadedTab(t, defaultFakeDisplay(), fb)
 		view := tab.View(80, 40)
 		if !strings.Contains(view, "permission denied") {
 			t.Errorf("expected backlight error:\n%s", view)
@@ -327,7 +367,7 @@ func TestPartialFailures(t *testing.T) {
 
 	t.Run("display missing backlight ok", func(t *testing.T) {
 		t.Parallel()
-		tab := newLoadedTab(nil, defaultFakeBacklight())
+		tab := newLoadedTab(t, nil, defaultFakeBacklight())
 		view := tab.View(80, 40)
 		if !strings.Contains(view, "50%") {
 			t.Errorf("brightness should still render:\n%s", view)
@@ -341,7 +381,7 @@ func TestPartialFailures(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
 		fd.statusErr = errors.New("xrandr failed")
-		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		view := tab.View(80, 40)
 		if !strings.Contains(view, "50%") {
 			t.Errorf("brightness should still render:\n%s", view)
@@ -355,7 +395,7 @@ func TestPartialFailures(t *testing.T) {
 func TestBrightnessAdjustments(t *testing.T) {
 	t.Parallel()
 	fb := defaultFakeBacklight()
-	tab := newLoadedTab(defaultFakeDisplay(), fb)
+	tab := newLoadedTab(t, defaultFakeDisplay(), fb)
 
 	cases := []struct {
 		key     tea.KeyMsg
@@ -374,7 +414,7 @@ func TestBrightnessAdjustments(t *testing.T) {
 
 	for _, tc := range cases {
 		_, cmd := tab.Update(tc.key)
-		msgs := pumpCmd(tab, cmd)
+		msgs := pumpCmd(t, tab, cmd)
 
 		var gotMutated, gotStatus bool
 		for _, m := range msgs {
@@ -384,7 +424,7 @@ func TestBrightnessAdjustments(t *testing.T) {
 					gotMutated = true
 				}
 			case tui.NotificationMsg:
-				if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, "brightness:") {
+				if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, fmt.Sprintf("%d%%", tc.wantPct)) {
 					gotStatus = true
 				}
 			}
@@ -393,10 +433,13 @@ func TestBrightnessAdjustments(t *testing.T) {
 			t.Errorf("key %q: expected MutatedMsg for backlight brightness", tc.key.String())
 		}
 		if !gotStatus {
-			t.Errorf("key %q: expected NotificationMsg for brightness", tc.key.String())
+			t.Errorf("key %q: expected success NotificationMsg with %d%%", tc.key.String(), tc.wantPct)
 		}
-		if tab.brightness.Percent != tc.wantPct {
-			t.Errorf("key %q: got percent %d, want %d", tc.key.String(), tab.brightness.Percent, tc.wantPct)
+		if fb.state.Percent != tc.wantPct {
+			t.Errorf("key %q: got backlight percent %d, want %d", tc.key.String(), fb.state.Percent, tc.wantPct)
+		}
+		if want := fmt.Sprintf("%d%%", tc.wantPct); !strings.Contains(tab.View(80, 40), want) {
+			t.Errorf("key %q: view missing %q:\n%s", tc.key.String(), want, tab.View(80, 40))
 		}
 	}
 
@@ -416,13 +459,13 @@ func TestProfileOperations(t *testing.T) {
 	t.Run("apply profile", func(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
-		tab := newLoadedTab(fd, defaultFakeBacklight())
-		// Move to Profiles section (0 -> 2 via shift+tab).
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
+		// Move to Profiles section (Brightness -> Profiles via shift+tab).
 		tab.Update(keyType(tea.KeyShiftTab))
 		// Select second profile ("mobile").
 		tab.Update(keyRune('j'))
 		_, cmd := tab.Update(keyType(tea.KeyEnter))
-		msgs := pumpCmd(tab, cmd)
+		msgs := pumpCmd(t, tab, cmd)
 
 		if len(fd.appliedProfiles) != 1 || fd.appliedProfiles[0] != "mobile" {
 			t.Fatalf("expected apply mobile, got %v", fd.appliedProfiles)
@@ -442,10 +485,10 @@ func TestProfileOperations(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
 		fd.autoRes = domain.DisplayApplyResult{Profile: "desk", Changed: true}
-		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
 		_, cmd := tab.Update(keyRune('u'))
-		msgs := pumpCmd(tab, cmd)
+		msgs := pumpCmd(t, tab, cmd)
 
 		if fd.autoCalls != 1 {
 			t.Fatalf("expected 1 auto call, got %d", fd.autoCalls)
@@ -464,19 +507,19 @@ func TestProfileOperations(t *testing.T) {
 	t.Run("save new profile", func(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
-		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
 		tab.Update(keyRune('s'))
-		if !tab.CapturesKeys() {
+		if !tab.modal.CapturesKeys() {
 			t.Fatalf("expected CapturesKeys in save input mode")
 		}
 		for _, r := range "home" {
 			tab.Update(keyRune(r))
 		}
 		_, cmd := tab.Update(keyType(tea.KeyEnter))
-		msgs := pumpCmd(tab, cmd)
+		msgs := pumpCmd(t, tab, cmd)
 
-		if tab.CapturesKeys() {
+		if tab.modal.CapturesKeys() {
 			t.Fatalf("expected CapturesKeys false after submit")
 		}
 		if len(fd.saved) != 1 || fd.saved[0].name != "home" || fd.saved[0].force {
@@ -496,11 +539,11 @@ func TestProfileOperations(t *testing.T) {
 	t.Run("save empty profile shows error", func(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
-		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
 		tab.Update(keyRune('s'))
 		_, cmd := tab.Update(keyType(tea.KeyEnter))
-		msgs := pumpCmd(tab, cmd)
+		msgs := pumpCmd(t, tab, cmd)
 		if len(fd.saved) != 0 {
 			t.Fatalf("should not save empty name")
 		}
@@ -518,7 +561,7 @@ func TestProfileOperations(t *testing.T) {
 	t.Run("save overwrite confirm accept and cancel", func(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
-		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
 
 		// Cancel overwrite.
@@ -527,11 +570,12 @@ func TestProfileOperations(t *testing.T) {
 			tab.Update(keyRune(r))
 		}
 		tab.Update(keyType(tea.KeyEnter))
-		if !tab.CapturesKeys() || !strings.Contains(tab.View(80, 40), `Overwrite "desk"? [y/n]`) {
-			t.Fatalf("expected overwrite prompt, got:\n%s", tab.View(80, 40))
+		view := tab.View(80, 40)
+		if !tab.modal.CapturesKeys() || !strings.Contains(strings.ToLower(view), "overwrite") || !strings.Contains(view, "desk") {
+			t.Fatalf("expected overwrite prompt for desk, got:\n%s", view)
 		}
 		tab.Update(keyRune('n'))
-		if tab.CapturesKeys() || len(fd.saved) != 0 {
+		if tab.modal.CapturesKeys() || len(fd.saved) != 0 {
 			t.Fatalf("cancel overwrite should exit modal without saving")
 		}
 
@@ -542,7 +586,7 @@ func TestProfileOperations(t *testing.T) {
 		}
 		tab.Update(keyType(tea.KeyEnter))
 		_, cmd := tab.Update(keyRune('y'))
-		pumpCmd(tab, cmd)
+		pumpCmd(t, tab, cmd)
 		if len(fd.saved) != 1 || fd.saved[0].name != "desk" || !fd.saved[0].force {
 			t.Fatalf("expected force save for desk, got %+v", fd.saved)
 		}
@@ -551,23 +595,24 @@ func TestProfileOperations(t *testing.T) {
 	t.Run("delete confirm accept and cancel", func(t *testing.T) {
 		t.Parallel()
 		fd := defaultFakeDisplay()
-		tab := newLoadedTab(fd, defaultFakeBacklight())
+		tab := newLoadedTab(t, fd, defaultFakeBacklight())
 		tab.Update(keyType(tea.KeyShiftTab))
 
 		// Cancel delete.
 		tab.Update(keyRune('d'))
-		if !tab.CapturesKeys() || !strings.Contains(tab.View(80, 40), `Remove profile "desk"? [y/n]`) {
-			t.Fatalf("expected delete confirm prompt, got:\n%s", tab.View(80, 40))
+		view := tab.View(80, 40)
+		if !tab.modal.CapturesKeys() || !strings.Contains(strings.ToLower(view), "remove") || !strings.Contains(view, "desk") {
+			t.Fatalf("expected delete confirm prompt for desk, got:\n%s", view)
 		}
 		tab.Update(keyRune('n'))
-		if tab.CapturesKeys() || len(fd.removed) != 0 {
+		if tab.modal.CapturesKeys() || len(fd.removed) != 0 {
 			t.Fatalf("cancel delete should exit modal without removing")
 		}
 
 		// Accept delete.
 		tab.Update(keyRune('x'))
 		_, cmd := tab.Update(keyRune('y'))
-		msgs := pumpCmd(tab, cmd)
+		msgs := pumpCmd(t, tab, cmd)
 		if len(fd.removed) != 1 || fd.removed[0] != "desk" {
 			t.Fatalf("expected remove desk, got %v", fd.removed)
 		}
@@ -586,43 +631,49 @@ func TestProfileOperations(t *testing.T) {
 func TestEmbeddedArrangeMode(t *testing.T) {
 	t.Parallel()
 	fd := defaultFakeDisplay()
-	tab := newLoadedTab(fd, defaultFakeBacklight())
+	tab := newLoadedTab(t, fd, defaultFakeBacklight())
 
 	// Move to Monitors & Layout section.
 	tab.Update(keyType(tea.KeyTab))
-	tab.SetContentOrigin(20, 4)
+	tab.origin.SetContentOrigin(20, 4)
+	monitorsHelp := tab.ShortHelp()
 
 	// Enter arrange mode.
 	tab.Update(keyType(tea.KeyEnter))
-	if !tab.CapturesKeys() {
+	if !tab.modal.CapturesKeys() {
 		t.Fatalf("expected CapturesKeys() == true in arrange mode")
 	}
-	if got := tab.ShortHelp(); got != tab.arrangeModel.HelpLine() {
-		t.Fatalf("ShortHelp = %q, want %q", got, tab.arrangeModel.HelpLine())
+	arrangeHelp := tab.ShortHelp()
+	if arrangeHelp == "" || arrangeHelp == monitorsHelp || !strings.Contains(arrangeHelp, "rotate") || !strings.Contains(arrangeHelp, "apply") {
+		t.Fatalf("unexpected arrange ShortHelp: %q", arrangeHelp)
+	}
+	if view := tab.View(80, 40); !strings.Contains(view, "eDP-1") {
+		t.Fatalf("expected arrange view to render eDP-1:\n%s", view)
 	}
 
-	// Forwarding 'r' rotates selected screen inside layoutcanvas.
+	// Forwarding 'r' rotates selected screen inside layoutcanvas; enter applies it.
 	tab.Update(keyRune('r'))
-	if got := tab.arrangeModel.Screens()[0].Rotate; got != "right" {
-		t.Fatalf("expected rotated screen, got %q", got)
+	tab.Update(keyType(tea.KeyEnter))
+	if len(fd.appliedLayouts) != 1 || fd.appliedLayouts[0][0].Rotate != "right" {
+		t.Fatalf("expected applied layout with rotated eDP-1, got %+v", fd.appliedLayouts)
 	}
 
 	// ExitMsg returns to normal mode.
 	tab.Update(layoutcanvas.ExitMsg{})
-	if tab.CapturesKeys() {
+	if tab.modal.CapturesKeys() {
 		t.Fatalf("expected CapturesKeys() == false after ExitMsg")
 	}
 
 	// Re-enter and simulate AppliedMsg.
 	tab.Update(keyRune('a'))
-	if !tab.CapturesKeys() {
+	if !tab.modal.CapturesKeys() {
 		t.Fatalf("expected CapturesKeys() == true after 'a'")
 	}
 	updated := layoutcanvas.CloneScreens(fd.screens)
 	updated[1].X = 2000
 	_, cmd := tab.Update(layoutcanvas.AppliedMsg{Screens: updated})
-	msgs := pumpCmd(tab, cmd)
-	if tab.CapturesKeys() {
+	msgs := pumpCmd(t, tab, cmd)
+	if tab.modal.CapturesKeys() {
 		t.Fatalf("expected CapturesKeys() == false after AppliedMsg")
 	}
 	var mutated, status bool
@@ -633,7 +684,7 @@ func TestEmbeddedArrangeMode(t *testing.T) {
 				mutated = true
 			}
 		case tui.NotificationMsg:
-			if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, "applied display layout") {
+			if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(strings.ToLower(mm.Notification.Text), "layout") {
 				status = true
 			}
 		}
@@ -646,16 +697,13 @@ func TestEmbeddedArrangeMode(t *testing.T) {
 func TestFocusSelectionDimming(t *testing.T) {
 	t.Parallel()
 	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
-	env := &cli.Env{
-		Display:   makeDisplayReg(defaultFakeDisplay(), false),
-		Backlight: makeBacklightReg(defaultFakeBacklight(), false),
-	}
-	tab := New(env, colorPal).(*Tab)
-	pumpCmd(tab, tab.Init())
+	tab := newTestTab(t, defaultFakeDisplay(), defaultFakeBacklight(), colorPal)
+	pumpCmd(t, tab, tab.Init())
 
-	// 1. focused=true on sectionProfiles: Profiles header and selected profile are AccentBold.
-	tab.SetFocused(true)
-	tab.section = sectionProfiles
+	// 1. focused=true on Profiles (Brightness -> Profiles via shift+tab):
+	// Profiles header and selected profile are AccentBold.
+	tab.focus.SetFocused(true)
+	tab.Update(keyType(tea.KeyShiftTab))
 	view := tab.View(80, 24)
 	if !strings.Contains(view, colorPal.AccentBold("▸ Profiles")) {
 		t.Fatalf("profiles focused: expected AccentBold Profiles header:\n%s", view)
@@ -664,9 +712,9 @@ func TestFocusSelectionDimming(t *testing.T) {
 		t.Fatalf("profiles focused: expected AccentBold selected profile:\n%s", view)
 	}
 
-	// 2. focused=true on sectionBrightness: Brightness header is AccentBold;
-	// selected profile uses Dim("▸ desk") (no Header or AccentBold).
-	tab.section = sectionBrightness
+	// 2. focused=true on Brightness (Profiles -> Brightness via tab):
+	// Brightness header is AccentBold; selected profile uses Dim("▸ desk") (no Header or AccentBold).
+	tab.Update(keyType(tea.KeyTab))
 	view = tab.View(80, 24)
 	if !strings.Contains(view, colorPal.AccentBold("▸ Brightness")) {
 		t.Fatalf("brightness focused: expected AccentBold Brightness header:\n%s", view)
@@ -678,9 +726,10 @@ func TestFocusSelectionDimming(t *testing.T) {
 		t.Fatalf("brightness focused: unexpected bright highlight on profile desk:\n%s", view)
 	}
 
-	// 3. focused=false (sidebar active): active section header and selected profile are Dim.
-	tab.SetFocused(false)
-	tab.section = sectionProfiles
+	// 3. focused=false (sidebar active) on Profiles (Brightness -> Profiles via shift+tab):
+	// active section header and selected profile are Dim.
+	tab.focus.SetFocused(false)
+	tab.Update(keyType(tea.KeyShiftTab))
 	view = tab.View(80, 24)
 	if !strings.Contains(view, colorPal.Dim("▸ Profiles")) {
 		t.Fatalf("unfocused: expected Dim Profiles header:\n%s", view)

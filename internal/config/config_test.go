@@ -459,3 +459,17 @@ max_entries = 0
 		}
 	})
 }
+
+func TestWifiConfig(t *testing.T) {
+	if !slices.Contains(config.KnownDomains(), "wifi") {
+		t.Fatalf("expected KnownDomains() to include wifi, got %v", config.KnownDomains())
+	}
+	t.Setenv("CONF_BACKENDS_WIFI", "iwd")
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if got := cfg.BackendOverride("wifi"); got != "iwd" {
+		t.Fatalf("expected wifi=iwd from env, got %q", got)
+	}
+}

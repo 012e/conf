@@ -1,0 +1,28 @@
+=== disabled ===
+screen-sleep: off
+screensaver: off
+
+=== single_stage_off ===
+screen-sleep: on (off 10m)
+screensaver: off
+
+=== multi_stage_with_screensaver_timeout ===
+screen-sleep: on (standby 5m, suspend 10m, off 15m)
+screensaver: on (after 10m)
+
+=== standby_and_off_with_screensaver_no_timeout ===
+screen-sleep: on (standby 5m, off 15m)
+screensaver: on
+
+=== no_timeouts_enabled ===
+screen-sleep: on (no timeouts)
+screensaver: off
+
+=== screensaver_only_off ===
+screensaver: off
+
+=== screensaver_only_on ===
+screensaver: on
+
+=== screensaver_only_on_timeout ===
+screensaver: on (after 1m30s)

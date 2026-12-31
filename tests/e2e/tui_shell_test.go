@@ -34,12 +34,12 @@ func TestTUICLIRejections(t *testing.T) {
 		t.Errorf("tui --json stderr = %q, want substring %q", jsonRes.Stderr, "--json")
 	}
 
-	badTab := runConf(t, []string{"tui", "--tab", "nonexistent"}, env...)
+	badTab := runConf(t, []string{"tui", "nonexistent"}, env...)
 	if badTab.Code != 2 {
-		t.Errorf("tui --tab nonexistent exit code = %d, want 2\nstdout: %s\nstderr: %s", badTab.Code, badTab.Stdout, badTab.Stderr)
+		t.Errorf("tui nonexistent exit code = %d, want 2\nstdout: %s\nstderr: %s", badTab.Code, badTab.Stdout, badTab.Stderr)
 	}
-	if !strings.Contains(badTab.Stderr, "display") || !strings.Contains(badTab.Stderr, "bluetooth") {
-		t.Errorf("tui --tab nonexistent stderr = %q, want substrings %q and %q", badTab.Stderr, "display", "bluetooth")
+	if !strings.Contains(badTab.Stderr, "display") || !strings.Contains(badTab.Stderr, "bluetooth") || !strings.Contains(badTab.Stderr, "wifi") {
+		t.Errorf("tui nonexistent stderr = %q, want substrings %q, %q, and %q", badTab.Stderr, "display", "bluetooth", "wifi")
 	}
 }
 
@@ -53,7 +53,7 @@ func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
 	)
 
 	s := startTUI(t, []string{"tui"}, withTUIEnv(env...))
-	s.WaitForAll(defaultTUITimeout, "Display", "Bluetooth", "j/k move", "Brightness")
+	s.WaitForAll(defaultTUITimeout, "Display", "Bluetooth", "Wi-Fi", "j/k move", "Brightness")
 
 	// j/k tab switching.
 	s.SendText("j")
@@ -61,9 +61,11 @@ func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
 	s.SendText("k")
 	s.WaitFor("Brightness", defaultTUITimeout)
 
-	// 1/2 numeric tab jumping.
+	// 1/2/3 numeric tab jumping.
+	s.SendText("3")
+	waitForCursorLine(s, "Wi-Fi", defaultTUITimeout)
 	s.SendText("2")
-	s.WaitForAbsent("Brightness", defaultTUITimeout)
+	waitForCursorLine(s, "Bluetooth", defaultTUITimeout)
 	s.SendText("1")
 	s.WaitFor("Brightness", defaultTUITimeout)
 
@@ -93,8 +95,8 @@ func TestTUIShellNavigationResizeAndMouse(t *testing.T) {
 	s.SendText("q")
 	s.MustExitZero(defaultTUITimeout)
 
-	// Direct --tab launch starts focused in content; Ctrl+C exits cleanly.
-	s2 := startTUI(t, []string{"tui", "--tab", "display"}, withTUISize(100, 30), withTUIEnv(env...))
+	// Direct tab launch starts focused in content; Ctrl+C exits cleanly.
+	s2 := startTUI(t, []string{"tui", "display"}, withTUISize(100, 30), withTUIEnv(env...))
 	s2.WaitFor("esc sidebar", defaultTUITimeout)
 	s2.PressCtrlC()
 	s2.MustExitZero(defaultTUITimeout)
@@ -115,7 +117,7 @@ func TestTUIAuditRecordsMutation(t *testing.T) {
 		withEnv("CONF_DEFAULTS_BACKLIGHT", "intel_backlight"),
 	)
 
-	s := startTUI(t, []string{"tui", "--tab", "display"}, withTUIEnv(env...))
+	s := startTUI(t, []string{"tui", "display"}, withTUIEnv(env...))
 	s.WaitFor("50%", defaultTUITimeout)
 	s.SendText("l")
 	s.WaitFor("brightness: 55%", defaultTUITimeout)

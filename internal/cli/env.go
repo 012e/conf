@@ -41,6 +41,7 @@ type Env struct {
 	Power       *registry.Registry[domain.Power]
 	Battery     *registry.Registry[domain.Battery]
 	Bluetooth   *registry.Registry[domain.Bluetooth]
+	Wifi        *registry.Registry[domain.Wifi]
 	Notify      *registry.Registry[domain.Notify]
 	DefaultApps *registry.Registry[domain.DefaultApps]
 	DefaultDirs *registry.Registry[domain.DefaultDirs]
@@ -130,6 +131,9 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.Bluetooth != nil {
 		regs = append(regs, e.Bluetooth)
+	}
+	if e.Wifi != nil {
+		regs = append(regs, e.Wifi)
 	}
 	if e.Notify != nil {
 		regs = append(regs, e.Notify)
