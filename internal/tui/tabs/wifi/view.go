@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
 
 	"conf/internal/domain"
 	"conf/internal/tui"
@@ -14,7 +13,7 @@ import (
 var spinnerFrames = []string{"|", "/", "-", "\\"}
 
 func (t *Tab) isASCII() bool {
-	return t.palette.Profile == termenv.Ascii
+	return t.palette.IsPlain()
 }
 
 // View implements tui.Tab.
@@ -827,7 +826,7 @@ func (t *Tab) renderModal(width, height int) string {
 		lines = append(lines, tui.PadRight(tui.Truncate(l, innerW), innerW))
 	}
 
-	box := p.Renderer.NewStyle().
+	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		Padding(0, 1).
 		Render(strings.Join(lines, "\n"))

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"conf/internal/domain"
 	"conf/internal/tui"
@@ -134,7 +134,7 @@ func TestAdvancedAdapterSectionAndMultiAdapterDevices(t *testing.T) {
 			_, cmd := tab.Update(keyRune(r))
 			pumpCmd(tab, cmd)
 		}
-		tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+		tab.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 		if calls := mgr.getCalls(); len(calls) != 0 {
 			t.Fatalf("expected no calls while Advanced collapsed, got %v", calls)
 		}
@@ -234,11 +234,11 @@ func TestAdvancedAdapterSectionAndMultiAdapterDevices(t *testing.T) {
 		}
 
 		// Reverse cycling: Paired -> Adapters -> Advanced
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyShiftTab())
 		if !strings.Contains(tab.ShortHelp(), "o power") {
 			t.Fatalf("expected Adapters on shift+tab from Paired, got %q", tab.ShortHelp())
 		}
-		tab.Update(keyType(tea.KeyShiftTab))
+		tab.Update(keyShiftTab())
 		if !strings.Contains(tab.ShortHelp(), "enter collapse") {
 			t.Fatalf("expected Advanced on shift+tab from Adapters, got %q", tab.ShortHelp())
 		}
@@ -334,17 +334,16 @@ func TestAdvancedAdapterSectionAndMultiAdapterDevices(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected hci1 in view:\n%s", view)
 		}
-		tab.Update(tea.MouseMsg{
+		tab.Update(tea.MouseClickMsg{
 			X:      col + 4,
 			Y:      row + 2,
-			Button: tea.MouseButtonLeft,
-			Action: tea.MouseActionPress,
+			Button: tea.MouseLeft,
 		})
 		if !strings.Contains(tab.ShortHelp(), "o power") {
 			t.Fatalf("expected Adapters focused after clicking hci1, got %q", tab.ShortHelp())
 		}
 		// Wheel wraps from hci1 to hci0 -> toggling power targets hci0.
-		tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+		tab.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 		_, cmd := tab.Update(keyRune('o'))
 		pumpCmd(tab, cmd)
 		if !slices.Contains(mgr.getCalls(), "adapter-power:hci0:on") {
@@ -357,11 +356,10 @@ func TestAdvancedAdapterSectionAndMultiAdapterDevices(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected Adapters header in view:\n%s", view)
 		}
-		tab.Update(tea.MouseMsg{
+		tab.Update(tea.MouseClickMsg{
 			X:      col + 4,
 			Y:      row + 2,
-			Button: tea.MouseButtonLeft,
-			Action: tea.MouseActionPress,
+			Button: tea.MouseLeft,
 		})
 		if !strings.Contains(tab.ShortHelp(), "o power") {
 			t.Fatalf("expected Adapters focused after clicking header, got %q", tab.ShortHelp())
@@ -372,20 +370,18 @@ func TestAdvancedAdapterSectionAndMultiAdapterDevices(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected Advanced [-] header in view:\n%s", view)
 		}
-		tab.Update(tea.MouseMsg{
+		tab.Update(tea.MouseClickMsg{
 			X:      col + 4,
 			Y:      row + 2,
-			Button: tea.MouseButtonLeft,
-			Action: tea.MouseActionPress,
+			Button: tea.MouseLeft,
 		})
 		if !strings.Contains(tab.View(100, 30), "Advanced [+]") {
 			t.Fatalf("expected Advanced collapsed after clicking header:\n%s", tab.View(100, 30))
 		}
-		tab.Update(tea.MouseMsg{
+		tab.Update(tea.MouseClickMsg{
 			X:      col + 4,
 			Y:      row + 2,
-			Button: tea.MouseButtonLeft,
-			Action: tea.MouseActionPress,
+			Button: tea.MouseLeft,
 		})
 		if !strings.Contains(tab.View(100, 30), "Advanced [-]") {
 			t.Fatalf("expected Advanced re-expanded after second click:\n%s", tab.View(100, 30))

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/domain"
 )
@@ -224,20 +224,20 @@ func (f *enterpriseForm) toProfile() domain.WifiEnterpriseProfile {
 
 // handleKey processes a key event and returns submit=true when the user confirms a valid form,
 // or cancel=true when the user presses Esc.
-func (f *enterpriseForm) handleKey(msg tea.KeyMsg) (submit, cancel bool) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (f *enterpriseForm) handleKey(msg tea.KeyPressMsg) (submit, cancel bool) {
+	switch msg.String() {
+	case keyEsc:
 		return false, true
-	case tea.KeyTab, tea.KeyDown:
+	case keyTab, keyDown:
 		f.moveFocus(1)
 		return false, false
-	case tea.KeyShiftTab, tea.KeyUp:
+	case keyShiftTab, "up":
 		f.moveFocus(-1)
 		return false, false
-	case tea.KeyCtrlT, tea.KeyCtrlS:
+	case keyCtrlT, keyCtrlS:
 		f.showSecrets = !f.showSecrets
 		return false, false
-	case tea.KeyEnter:
+	case keyEnter:
 		if f.focus == len(f.fields) {
 			if f.validate() {
 				return true, false
@@ -285,23 +285,25 @@ func (f *enterpriseForm) handleKey(msg tea.KeyMsg) (submit, cancel bool) {
 		return false, false
 	}
 
-	switch msg.Type {
-	case tea.KeyBackspace:
+	switch msg.String() {
+	case keyBackspace:
 		runes := []rune(fld.value)
 		if len(runes) > 0 {
 			fld.value = string(runes[:len(runes)-1])
 			fld.err = ""
 		}
-	case tea.KeySpace:
+	case keySpace:
 		fld.value += " "
 		fld.err = ""
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
-			if unicode.IsPrint(r) {
-				fld.value += string(r)
+	default:
+		if msg.Text != "" {
+			for _, r := range msg.Text {
+				if unicode.IsPrint(r) {
+					fld.value += string(r)
+				}
 			}
+			fld.err = ""
 		}
-		fld.err = ""
 	}
 	return false, false
 }

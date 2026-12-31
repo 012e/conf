@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/domain"
 	"conf/internal/term"
@@ -23,9 +23,9 @@ func TestEnterpriseSubmitAndAutoConnect(t *testing.T) {
 	tab.(tui.FocusableTab).SetFocused(true)
 	loadTab(t, tab)
 
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Known -> New
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Known -> New
 	_, _ = tab.Update(keyRune("j"))                 // Guest -> Corp (8021x)
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !tab.(tui.ModalTab).CapturesKeys() || !strings.Contains(tab.View(100, 30), "Configure Corp") {
 		t.Fatalf("expected enterprise modal, got view:\n%s", tab.View(100, 30))
 	}
@@ -34,12 +34,12 @@ func TestEnterpriseSubmitAndAutoConnect(t *testing.T) {
 	for range 3 {
 		_, _ = tab.Update(keyRune("l"))
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // identity
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // identity
 	typeText(t, tab, "dave")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // password
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // password
 	typeText(t, tab, "pw123")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Apply button
-	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Apply button
+	_, cmd := tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	for _, m := range execCmdMsgs(cmd) {
 		_, c2 := tab.Update(m)
 		_ = execCmdMsgs(c2)
@@ -64,20 +64,20 @@ func TestEnterpriseSavedDoesNotSwitchToKnownBeforeConnect(t *testing.T) {
 	tab := newTestTab(t, newTestEnv(mgr), term.Plain(), t.TempDir(), func(string) (os.FileInfo, error) { return nil, nil })
 	loadTab(t, tab)
 
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Known -> New (Corp)
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Known -> New (Corp)
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !tab.(tui.ModalTab).CapturesKeys() {
 		t.Fatal("expected enterprise modal to open")
 	}
 	for range 3 {
 		_, _ = tab.Update(keyRune("l")) // PWD
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // identity
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // identity
 	typeText(t, tab, "dave")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // password
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // password
 	typeText(t, tab, "pw123")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Apply
-	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab}) // Apply
+	_, cmd := tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	for _, m := range execCmdMsgs(cmd) {
 		_, _ = tab.Update(m)
 	}
@@ -123,11 +123,11 @@ func TestAuthModalsSubmitAndCancel(t *testing.T) {
 	if !strings.Contains(tab.View(80, 24), "***") {
 		t.Errorf("expected masked passphrase")
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if !strings.Contains(tab.View(80, 24), "abc") {
 		t.Errorf("expected revealed passphrase after Tab")
 	}
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	resp1 := <-reply1
 	if !resp1.Submitted || resp1.Passphrase != "abc" {
 		t.Fatalf("unexpected passphrase reply: %+v", resp1)
@@ -140,7 +140,7 @@ func TestAuthModalsSubmitAndCancel(t *testing.T) {
 		NetworkName: "Corp",
 		Reply:       reply2,
 	})
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if resp2 := <-reply2; !resp2.Canceled {
 		t.Fatalf("expected canceled private key reply, got %+v", resp2)
 	}
@@ -154,7 +154,7 @@ func TestAuthModalsSubmitAndCancel(t *testing.T) {
 		Reply:       reply3,
 	})
 	typeText(t, tab, "pw")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if resp3 := <-reply3; !resp3.Submitted || resp3.Password != "pw" {
 		t.Fatalf("unexpected user password reply: %+v", resp3)
 	}
@@ -167,9 +167,9 @@ func TestAuthModalsSubmitAndCancel(t *testing.T) {
 		Reply:       reply4,
 	})
 	typeText(t, tab, "bob")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	typeText(t, tab, "secret")
-	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if resp4 := <-reply4; !resp4.Submitted || resp4.Username != "bob" || resp4.Password != "secret" {
 		t.Fatalf("unexpected user+pass reply: %+v", resp4)
 	}
@@ -181,7 +181,7 @@ func TestAuthModalsSubmitAndCancel(t *testing.T) {
 		NetworkName: "Guest",
 		Reply:       reply5,
 	})
-	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	_, cmd := tab.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("expected quit cmd on Ctrl+C")
 	}

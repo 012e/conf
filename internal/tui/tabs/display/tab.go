@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -86,7 +86,7 @@ type Tab struct {
 
 // New constructs a Display tab wired to env and palette.
 func New(env *cli.Env, p term.Palette) tui.Tab {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = term.Plain()
 	}
 	return &Tab{
@@ -274,13 +274,13 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 		return t, cmd
 	}
 
-	if key, ok := msg.(tea.KeyMsg); ok {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
 		return t.handleKey(key)
 	}
 	return t, nil
 }
 
-func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch t.mode {
 	case modeSaveInput:
 		return t.handleSaveInputKey(msg)
@@ -310,7 +310,7 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleBrightnessKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleBrightnessKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	var delta int
 	switch msg.String() {
 	case "h", "left", "-":
@@ -330,9 +330,12 @@ func (t *Tab) handleBrightnessKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, t.adjustBrightnessCmd(delta)
 }
 
-const keyEnter = "enter"
+const (
+	keyEnter = "enter"
+	keyEsc   = "esc"
+)
 
-func (t *Tab) handleMonitorsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleMonitorsKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case keyEnter, "a":
 		if t.arranger == nil || len(t.screens) == 0 {
@@ -355,7 +358,7 @@ func (t *Tab) handleMonitorsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleProfilesKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleProfilesKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "j", "down":
 		if len(t.profiles) > 0 && t.profileIdx < len(t.profiles)-1 {
@@ -392,19 +395,19 @@ func (t *Tab) handleProfilesKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleSaveInputKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (t *Tab) handleSaveInputKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
+	case keyEsc:
 		t.mode = modeNormal
 		t.saveInput = ""
 		return t, nil
-	case tea.KeyBackspace:
+	case "backspace":
 		runes := []rune(t.saveInput)
 		if len(runes) > 0 {
 			t.saveInput = string(runes[:len(runes)-1])
 		}
 		return t, nil
-	case tea.KeyEnter:
+	case keyEnter:
 		name := strings.TrimSpace(t.saveInput)
 		t.saveInput = ""
 		if name == "" {
@@ -418,28 +421,27 @@ func (t *Tab) handleSaveInputKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		}
 		t.mode = modeNormal
 		return t, t.saveProfileCmd(name, false)
-	case tea.KeySpace:
+	case "space":
 		t.saveInput += " "
 		return t, nil
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
+	default:
+		for _, r := range msg.Text {
 			if unicode.IsPrint(r) {
 				t.saveInput += string(r)
 			}
 		}
 		return t, nil
 	}
-	return t, nil
 }
 
-func (t *Tab) handleSaveOverwriteKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleSaveOverwriteKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "y", "Y", keyEnter:
 		name := t.pendingProfile
 		t.pendingProfile = ""
 		t.mode = modeNormal
 		return t, t.saveProfileCmd(name, true)
-	case "n", "N", "esc":
+	case "n", "N", keyEsc:
 		t.pendingProfile = ""
 		t.mode = modeNormal
 		return t, nil
@@ -447,14 +449,14 @@ func (t *Tab) handleSaveOverwriteKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleDeleteConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleDeleteConfirmKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "y", "Y", keyEnter:
 		name := t.pendingProfile
 		t.pendingProfile = ""
 		t.mode = modeNormal
 		return t, t.removeProfileCmd(name)
-	case "n", "N", "esc":
+	case "n", "N", keyEsc:
 		t.pendingProfile = ""
 		t.mode = modeNormal
 		return t, nil

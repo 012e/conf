@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"conf/internal/domain"
 	"conf/internal/term"
@@ -59,13 +59,13 @@ func TestStandaloneConfirmAndRevert(t *testing.T) {
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
 	// Rotate eDP-1, apply, then revert via 'n'.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 	m = updated.(Model)
 	if m.screens[0].Rotate != "right" {
 		t.Fatalf("expected eDP-1 rotate right, got %q", m.screens[0].Rotate)
 	}
 
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)
 	if !m.InConfirm() {
 		t.Fatalf("expected InConfirm() after enter")
@@ -74,7 +74,7 @@ func TestStandaloneConfirmAndRevert(t *testing.T) {
 		t.Fatalf("expected 1 apply call, got %d", len(arr.applied))
 	}
 
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
 	m = updated.(Model)
 	if m.InConfirm() {
 		t.Fatalf("expected exit confirm after revert")
@@ -87,9 +87,9 @@ func TestStandaloneConfirmAndRevert(t *testing.T) {
 	}
 
 	// Apply again and confirm with 'y'.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	m = updated.(Model)
 	if !m.Applied() || cmd == nil {
 		t.Fatalf("expected applied=true and quit cmd on 'y'")
@@ -103,7 +103,7 @@ func TestStandaloneExitQuits(t *testing.T) {
 	t.Parallel()
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	if cmd == nil {
 		t.Fatalf("expected quit cmd on 'q'")
 	}
@@ -121,7 +121,7 @@ func TestStandaloneMouseSelectDragAndOffTray(t *testing.T) {
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
 	// Render once to ensure layout stays consistent with hit zones.
-	_ = m.View()
+	_ = m.Render()
 
 	var dpBox boxRect
 	for _, b := range m.proj.boxes {
@@ -132,20 +132,20 @@ func TestStandaloneMouseSelectDragAndOffTray(t *testing.T) {
 	startX := dpBox.x + dpBox.w/2 + 1
 	startY := dpBox.y + dpBox.h/2 + 2
 
-	updated, _ := m.Update(tea.MouseMsg{X: startX, Y: startY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	updated, _ := m.Update(tea.MouseClickMsg{X: startX, Y: startY, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.selected != 1 || !m.IsDragging() {
 		t.Fatalf("expected DP-1 selected and dragging, got sel=%d dragging=%v", m.selected, m.IsDragging())
 	}
 
 	// Drag down a few rows.
-	updated, _ = m.Update(tea.MouseMsg{X: startX, Y: startY + 2, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	updated, _ = m.Update(tea.MouseMotionMsg{X: startX, Y: startY + 2, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.screens[1].Y == 0 {
 		t.Fatalf("expected DP-1 Y to change on drag, still 0")
 	}
 
-	updated, _ = m.Update(tea.MouseMsg{X: startX, Y: startY + 2, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+	updated, _ = m.Update(tea.MouseReleaseMsg{X: startX, Y: startY + 2, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.IsDragging() {
 		t.Fatalf("expected dragging=false after release")
@@ -156,7 +156,7 @@ func TestStandaloneMouseSelectDragAndOffTray(t *testing.T) {
 		t.Fatalf("expected 1 off tray hit, got %+v", m.offTrayHits)
 	}
 	hit := m.offTrayHits[0]
-	updated, _ = m.Update(tea.MouseMsg{X: hit.start, Y: m.offTrayRow, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	updated, _ = m.Update(tea.MouseClickMsg{X: hit.start, Y: m.offTrayRow, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.selected != 2 {
 		t.Fatalf("expected HDMI-1 (idx 2) selected from off tray, got %d", m.selected)
@@ -169,7 +169,7 @@ func TestNudgeMovesPastEdge(t *testing.T) {
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
 	// Select DP-1 (flush against eDP-1's right edge at X=1920).
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	m = updated.(Model)
 	if m.selected != 1 {
 		t.Fatalf("expected DP-1 (idx 1) selected, got %d", m.selected)
@@ -177,7 +177,7 @@ func TestNudgeMovesPastEdge(t *testing.T) {
 
 	// Nudge left by moveStep (80px): must move to X=1840 and flag overlap,
 	// rather than snapping back to 1920.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 	m = updated.(Model)
 	if m.screens[1].X != 1840 {
 		t.Fatalf("expected DP-1 X=1840 after left nudge, got %d", m.screens[1].X)
@@ -187,7 +187,7 @@ func TestNudgeMovesPastEdge(t *testing.T) {
 	}
 
 	// Nudge right by moveStep (80px): returns to X=1920 with no overlap.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	m = updated.(Model)
 	if m.screens[1].X != 1920 {
 		t.Fatalf("expected DP-1 X=1920 after right nudge, got %d", m.screens[1].X)
@@ -202,7 +202,7 @@ func TestConfirmTimeoutReverts(t *testing.T) {
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, term.Plain(), Options{ShowHeader: true, ShowHelp: true})
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)
 	for range ConfirmSeconds {
 		updated, _ = m.Update(tickMsg{})
@@ -223,10 +223,10 @@ func TestEmbeddedAppliedAndExitMsgs(t *testing.T) {
 	}
 
 	// Exit in edit mode emits ExitMsg, never QuitMsg.
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyEsc},
-		{Type: tea.KeyRunes, Runes: []rune{'q'}},
-		{Type: tea.KeyCtrlC},
+	for _, key := range []tea.KeyPressMsg{
+		{Code: tea.KeyEsc},
+		{Code: 'q', Text: "q"},
+		{Code: 'c', Mod: tea.ModCtrl},
 	} {
 		_, cmd := m.Update(key)
 		if cmd == nil {
@@ -238,15 +238,15 @@ func TestEmbeddedAppliedAndExitMsgs(t *testing.T) {
 	}
 
 	// Rotate, apply, confirm emits AppliedMsg and resets modeEdit.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 	m = updated.(Model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(Model)
 	if !m.InConfirm() {
 		t.Fatalf("expected InConfirm() after enter")
 	}
 
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	m = updated.(Model)
 	if m.InConfirm() || !m.Applied() || m.status != "applied display layout" || m.isErr {
 		t.Fatalf("unexpected state after embedded confirm: inConfirm=%v applied=%v status=%q isErr=%v",
@@ -267,8 +267,8 @@ func TestEmbeddedAppliedAndExitMsgs(t *testing.T) {
 		t.Fatalf("expected original updated after embedded apply, got %q", m.original[0].Rotate)
 	}
 
-	// Verify View omits header and help when ShowHeader/ShowHelp are false.
-	view := m.View()
+	// Verify Render omits header and help when ShowHeader/ShowHelp are false.
+	view := m.Render()
 	if strings.Contains(view, "display arrange") {
 		t.Fatalf("expected header omitted when ShowHeader=false:\n%s", view)
 	}
@@ -294,13 +294,13 @@ func TestEmbeddedSetOriginMouseOffset(t *testing.T) {
 	startX := 4 + 1 + dpBox.x + dpBox.w/2
 	startY := 3 + 1 + dpBox.y + dpBox.h/2
 
-	updated, _ := m.Update(tea.MouseMsg{X: startX, Y: startY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	updated, _ := m.Update(tea.MouseClickMsg{X: startX, Y: startY, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.selected != 1 || !m.IsDragging() {
 		t.Fatalf("expected DP-1 selected and dragging with origin offset, got sel=%d dragging=%v", m.selected, m.IsDragging())
 	}
 
-	updated, _ = m.Update(tea.MouseMsg{X: startX, Y: startY, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+	updated, _ = m.Update(tea.MouseReleaseMsg{X: startX, Y: startY, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.IsDragging() {
 		t.Fatalf("expected dragging=false after release")
@@ -313,7 +313,7 @@ func TestEmbeddedSetOriginMouseOffset(t *testing.T) {
 		t.Fatalf("expected 1 off tray hit, got %+v", m.offTrayHits)
 	}
 	hit := m.offTrayHits[0]
-	updated, _ = m.Update(tea.MouseMsg{X: 4 + hit.start, Y: offRow, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	updated, _ = m.Update(tea.MouseClickMsg{X: 4 + hit.start, Y: offRow, Button: tea.MouseLeft})
 	m = updated.(Model)
 	if m.selected != 2 {
 		t.Fatalf("expected HDMI-1 (idx 2) selected from offset off tray, got %d", m.selected)
@@ -322,11 +322,11 @@ func TestEmbeddedSetOriginMouseOffset(t *testing.T) {
 
 func TestViewColorsHelpLineKeys(t *testing.T) {
 	t.Parallel()
-	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	colorPal := term.NewPaletteWithProfile(io.Discard, colorprofile.TrueColor)
 	arr := &fakeArranger{screens: sampleScreens()}
 	m := New(arr, arr.screens, colorPal, Options{ShowHeader: true, ShowHelp: true})
 
-	view := m.View()
+	view := m.Render()
 	for _, key := range []string{"drag/hjkl", "tab", "r", "p", "space", "enter", "q"} {
 		if want := colorPal.Accent(key); !strings.Contains(view, want) {
 			t.Fatalf("expected Accent-styled key %q in view:\n%s", key, view)
@@ -336,5 +336,11 @@ func TestViewColorsHelpLineKeys(t *testing.T) {
 		if want := colorPal.Dim(desc); !strings.Contains(view, want) {
 			t.Fatalf("expected Dim-styled desc %q in view:\n%s", desc, view)
 		}
+	}
+
+	v := m.View()
+	if !v.AltScreen || v.MouseMode != tea.MouseModeCellMotion || v.Content != view {
+		t.Fatalf("unexpected View(): AltScreen=%v MouseMode=%v ContentMatch=%v",
+			v.AltScreen, v.MouseMode, v.Content == view)
 	}
 }

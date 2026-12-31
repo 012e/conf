@@ -5,7 +5,7 @@ import (
 
 	"conf/internal/term"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -57,7 +57,7 @@ func PadRight(s string, width int) string {
 
 // StyleFocus renders text in AccentBold when focused and Dim otherwise.
 func StyleFocus(text string, focused bool, p term.Palette) string {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = term.Plain()
 	}
 	if focused {
@@ -92,7 +92,7 @@ func RenderSelectable(label string, selected, focused bool, p term.Palette) stri
 
 // RenderSectionHeader renders a section header with an active marker styled by focus.
 func RenderSectionHeader(title string, active, focused bool, p term.Palette) string {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = term.Plain()
 	}
 	if active {

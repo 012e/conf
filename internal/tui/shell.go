@@ -7,7 +7,7 @@ import (
 
 	"conf/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
@@ -107,10 +107,7 @@ func Run(cfg Config, output io.Writer) (bool, error) {
 		return false, err
 	}
 
-	opts := []tea.ProgramOption{
-		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
-	}
+	var opts []tea.ProgramOption
 	if output != nil {
 		opts = append(opts, tea.WithOutput(output))
 	}
@@ -197,7 +194,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setFocus(FocusSidebar)
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 
 	case tea.MouseMsg:
@@ -210,7 +207,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.activeIsModal() {
 		updated, cmd := m.tabs[m.active].Update(msg)
 		m.tabs[m.active] = updated
@@ -263,10 +260,10 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	sidebarW := m.sidebarWidth()
 	originX, _, contentH := m.contentRect()
 
-	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft {
 		// Click inside sidebar.
-		if msg.X >= 0 && msg.X < sidebarW && msg.Y >= 0 && msg.Y < contentH {
-			idx := msg.Y
+		if click.X >= 0 && click.X < sidebarW && click.Y >= 0 && click.Y < contentH {
+			idx := click.Y
 			if idx >= 0 && idx < len(m.tabs) {
 				if idx == m.active {
 					m.setFocus(FocusContent)
@@ -279,7 +276,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Click inside content pane.
-		if msg.X >= originX && msg.Y >= 0 && msg.Y < contentH {
+		if click.X >= originX && click.Y >= 0 && click.Y < contentH {
 			if !m.activeIsModal() {
 				m.setFocus(FocusContent)
 			}
@@ -400,7 +397,7 @@ func (m Model) contentRect() (originX, width, height int) {
 }
 
 // View implements tea.Model.
-func (m Model) View() string {
+func (m Model) View() tea.View {
 	sidebarW := m.sidebarWidth()
 	_, contentW, contentH := m.contentRect()
 
@@ -441,7 +438,10 @@ func (m Model) View() string {
 		lines = append(lines, m.styles.dimLine("modal active", m.width))
 	}
 
-	return strings.Join(lines, "\n")
+	v := tea.NewView(strings.Join(lines, "\n"))
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
 }
 
 func (m Model) helpText() string {

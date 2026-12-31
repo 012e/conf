@@ -4,8 +4,6 @@ import (
 	"strings"
 
 	"conf/internal/term"
-
-	"github.com/muesli/termenv"
 )
 
 type styles struct {
@@ -13,14 +11,14 @@ type styles struct {
 }
 
 func newStyles(p term.Palette) styles {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = term.Plain()
 	}
 	return styles{palette: p}
 }
 
 func (s styles) plain() bool {
-	return s.palette.Profile == termenv.Ascii || s.palette.Renderer == nil
+	return s.palette.IsPlain()
 }
 
 func (s styles) divider(width int) string {

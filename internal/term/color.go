@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // Canonical --color mode values.
@@ -17,14 +17,14 @@ const (
 	ColorNever  = "never"
 )
 
-// ProfileName returns a human-readable name for a termenv color profile.
-func ProfileName(p termenv.Profile) string {
+// ProfileName returns a human-readable name for a colorprofile color profile.
+func ProfileName(p colorprofile.Profile) string {
 	switch p {
-	case termenv.TrueColor:
+	case colorprofile.TrueColor:
 		return "truecolor"
-	case termenv.ANSI256:
+	case colorprofile.ANSI256:
 		return "ansi256"
-	case termenv.ANSI:
+	case colorprofile.ANSI:
 		return "ansi16"
 	default:
 		return "none"
@@ -43,28 +43,28 @@ func ValidateColorMode(mode string) error {
 	}
 }
 
-// DetectProfile determines the termenv color profile from writer TTY status,
+// DetectProfile determines the colorprofile color profile from writer TTY status,
 // mode ("auto"|"always"|"never", or aliases on/true/1 and off/false/0), and
 // environment variables (NO_COLOR, TERM, COLORTERM).
-func DetectProfile(w io.Writer, getenv func(string) string, mode string) termenv.Profile {
+func DetectProfile(w io.Writer, getenv func(string) string, mode string) colorprofile.Profile {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case ColorNever, "off", "false", "0":
-		return termenv.Ascii
+		return colorprofile.ASCII
 	case ColorAlways, "on", "true", "1":
 		return detectCapability(getenv)
 	default: // ColorAuto
 		if !isTTY(w, getenv) {
-			return termenv.Ascii
+			return colorprofile.ASCII
 		}
 		if getenv("NO_COLOR") != "" {
-			return termenv.Ascii
+			return colorprofile.ASCII
 		}
 		t := strings.ToLower(strings.TrimSpace(getenv("TERM")))
 		if t == "" || t == "dumb" {
-			return termenv.Ascii
+			return colorprofile.ASCII
 		}
 		return detectCapability(getenv)
 	}
@@ -86,14 +86,14 @@ func fileIsCharDevice(w io.Writer) bool {
 	return (fi.Mode() & os.ModeCharDevice) != 0
 }
 
-func detectCapability(getenv func(string) string) termenv.Profile {
+func detectCapability(getenv func(string) string) colorprofile.Profile {
 	ct := strings.ToLower(strings.TrimSpace(getenv("COLORTERM")))
 	t := strings.ToLower(strings.TrimSpace(getenv("TERM")))
 
 	if strings.Contains(ct, "truecolor") ||
 		strings.Contains(ct, "24bit") ||
 		strings.Contains(t, "-direct") {
-		return termenv.TrueColor
+		return colorprofile.TrueColor
 	}
 	if strings.Contains(t, "256color") ||
 		strings.Contains(t, "ghostty") ||
@@ -101,15 +101,15 @@ func detectCapability(getenv func(string) string) termenv.Profile {
 		strings.Contains(t, "wezterm") ||
 		strings.Contains(t, "alacritty") ||
 		strings.Contains(t, "foot") {
-		return termenv.ANSI256
+		return colorprofile.ANSI256
 	}
-	return termenv.ANSI
+	return colorprofile.ANSI
 }
 
-// Palette renders semantic styles using Lipgloss bound to a detected termenv profile.
+// Palette renders semantic styles using Lipgloss bound to a detected colorprofile profile.
 type Palette struct {
-	Profile  termenv.Profile
-	Renderer *lipgloss.Renderer
+	Profile     colorprofile.Profile
+	initialized bool
 
 	header     lipgloss.Style
 	accent     lipgloss.Style
@@ -130,48 +130,44 @@ func NewPalette(w io.Writer, mode string) Palette {
 
 // Plain returns a no-color Palette.
 func Plain() Palette {
-	return NewPaletteWithProfile(io.Discard, termenv.Ascii)
+	return NewPaletteWithProfile(io.Discard, colorprofile.ASCII)
 }
 
-// NewPaletteWithProfile creates a Lipgloss Palette pinned to the given termenv profile.
-func NewPaletteWithProfile(w io.Writer, profile termenv.Profile) Palette {
-	r := lipgloss.NewRenderer(w)
-	r.SetColorProfile(profile)
+// NewPaletteWithProfile creates a Lipgloss Palette pinned to the given colorprofile profile.
+func NewPaletteWithProfile(_ io.Writer, profile colorprofile.Profile) Palette {
+	complete := lipgloss.Complete(profile)
+	fg := func(ansi, ansi256, truecolor string) lipgloss.Style {
+		return lipgloss.NewStyle().Foreground(complete(
+			lipgloss.Color(ansi),
+			lipgloss.Color(ansi256),
+			lipgloss.Color(truecolor),
+		))
+	}
 
 	return Palette{
-		Profile:  profile,
-		Renderer: r,
-		header: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
-			TrueColor: "#7dcfff", ANSI256: "111", ANSI: "6",
-		}),
-		accent: r.NewStyle().Foreground(lipgloss.CompleteColor{
-			TrueColor: "#2ac3de", ANSI256: "80", ANSI: "6",
-		}),
-		accentBold: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
-			TrueColor: "#2ac3de", ANSI256: "80", ANSI: "6",
-		}),
-		ok: r.NewStyle().Foreground(lipgloss.CompleteColor{
-			TrueColor: "#9ece6a", ANSI256: "114", ANSI: "2",
-		}),
-		okBold: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
-			TrueColor: "#9ece6a", ANSI256: "114", ANSI: "2",
-		}),
-		warn: r.NewStyle().Foreground(lipgloss.CompleteColor{
-			TrueColor: "#e0af68", ANSI256: "215", ANSI: "3",
-		}),
-		err: r.NewStyle().Foreground(lipgloss.CompleteColor{
-			TrueColor: "#f7768e", ANSI256: "203", ANSI: "1",
-		}),
-		errBold: r.NewStyle().Bold(true).Foreground(lipgloss.CompleteColor{
-			TrueColor: "#f7768e", ANSI256: "203", ANSI: "1",
-		}),
-		key: r.NewStyle().Foreground(lipgloss.CompleteColor{
-			TrueColor: "#bb9af7", ANSI256: "147", ANSI: "4",
-		}),
-		dim: r.NewStyle().Foreground(lipgloss.CompleteColor{
-			TrueColor: "#737aa2", ANSI256: "244", ANSI: "8",
-		}),
+		Profile:     profile,
+		initialized: true,
+		header:      fg("6", "111", "#7dcfff").Bold(true),
+		accent:      fg("6", "80", "#2ac3de"),
+		accentBold:  fg("6", "80", "#2ac3de").Bold(true),
+		ok:          fg("2", "114", "#9ece6a"),
+		okBold:      fg("2", "114", "#9ece6a").Bold(true),
+		warn:        fg("3", "215", "#e0af68"),
+		err:         fg("1", "203", "#f7768e"),
+		errBold:     fg("1", "203", "#f7768e").Bold(true),
+		key:         fg("4", "147", "#bb9af7"),
+		dim:         fg("8", "244", "#737aa2"),
 	}
+}
+
+// IsZero reports whether the Palette is an uninitialized zero value.
+func (p Palette) IsZero() bool {
+	return !p.initialized
+}
+
+// IsPlain reports whether ANSI styling is disabled for this Palette.
+func (p Palette) IsPlain() bool {
+	return !p.initialized || p.Profile <= colorprofile.ASCII
 }
 
 func (p Palette) ProfileName() string {
@@ -179,7 +175,7 @@ func (p Palette) ProfileName() string {
 }
 
 func (p Palette) render(st lipgloss.Style, s string) string {
-	if p.Profile == termenv.Ascii || s == "" {
+	if p.IsPlain() || s == "" {
 		return s
 	}
 	return st.Render(s)

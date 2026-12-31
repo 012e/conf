@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/domain"
 	"conf/internal/term"
@@ -227,7 +227,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tickSecond()
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.mode == modeConfirm {
 			return m.handleConfirmKey(msg)
 		}
@@ -242,7 +242,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleConfirmKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "y", "Y", "enter":
 		if m.opts.Embedded {
@@ -276,7 +276,7 @@ func (m *Model) revertLayout(note string) {
 	m.isErr = false
 }
 
-func (m Model) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleEditKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "esc", "ctrl+c":
 		if m.opts.Embedded {
@@ -303,7 +303,7 @@ func (m Model) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.rotateSelected()
 	case "p":
 		m.setPrimarySelected()
-	case " ":
+	case "space":
 		m.toggleSelected()
 	case "enter":
 		if len(m.proj.overlap) > 0 {
@@ -329,15 +329,15 @@ func (m Model) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	headerOffset := m.headerOffset()
-	col := msg.X - m.originX - 1
-	row := msg.Y - m.originY - headerOffset - 1
 	offRow := m.originY + headerOffset + 2 + m.proj.height
 
-	switch msg.Action {
-	case tea.MouseActionPress:
-		if msg.Button != tea.MouseButtonLeft {
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft {
 			return m, nil
 		}
+		col := msg.X - m.originX - 1
+		row := msg.Y - m.originY - headerOffset - 1
 		// Click inside the "off" tray row selects a disabled screen.
 		if msg.Y == offRow {
 			relX := msg.X - m.originX
@@ -368,17 +368,19 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.status = ""
 		m.isErr = false
 
-	case tea.MouseActionMotion:
+	case tea.MouseMotionMsg:
 		if !m.dragging {
 			return m, nil
 		}
+		col := msg.X - m.originX - 1
+		row := msg.Y - m.originY - headerOffset - 1
 		dx, dy := m.dragProj.deltaPixels(col-m.dragStartC, row-m.dragStartR)
 		m.screens[m.dragIdx].X = m.dragOriginX + dx
 		m.screens[m.dragIdx].Y = m.dragOriginY + dy
 		SnapScreen(m.screens, m.dragIdx, DefaultSnap)
 		m.reproject()
 
-	case tea.MouseActionRelease:
+	case tea.MouseReleaseMsg:
 		if !m.dragging {
 			return m, nil
 		}
@@ -486,7 +488,15 @@ func (m *Model) toggleSelected() {
 }
 
 // View implements tea.Model.
-func (m Model) View() string {
+func (m Model) View() tea.View {
+	v := tea.NewView(m.Render())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
+}
+
+// Render returns the rendered layout canvas as a string.
+func (m Model) Render() string {
 	p := m.palette
 	cw := m.proj.width
 	canvas := renderCanvas(m.screens, m.proj, m.selected, p)

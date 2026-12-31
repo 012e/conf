@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -74,7 +74,7 @@ type advancedSection struct {
 	title         string
 	visible       func() bool
 	shortHelp     func() string
-	handleKey     func(tea.KeyMsg) (tui.Tab, tea.Cmd)
+	handleKey     func(tea.KeyPressMsg) (tui.Tab, tea.Cmd)
 	moveSelection func(delta int)
 	onClick       func(index int)
 	selectedIndex func() int
@@ -167,7 +167,7 @@ func New(env *cli.Env, p term.Palette) tui.Tab {
 }
 
 func newTabWithOptions(env *cli.Env, p term.Palette, opts tabOptions) *Tab {
-	if p.Renderer == nil {
+	if p.IsZero() {
 		p = term.Plain()
 	}
 	if opts.rfkillDir == "" {
@@ -401,14 +401,14 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 	case tea.MouseMsg:
 		return t.handleMouse(msg)
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return t.handleKey(msg)
 	}
 
 	return t, nil
 }
 
-func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch t.mode {
 	case modeSetAlias:
 		return t.handleSetAliasKey(msg)
@@ -469,13 +469,15 @@ const (
 	keyDown     = "down"
 	keyTab      = "tab"
 	keyShiftTab = "shift+tab"
+	keySpace    = "space"
+	keyEsc      = "esc"
 	stateOff    = "off"
 	labelYes    = "Yes"
 )
 
-func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleAdvancedKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case keyEnter, " ":
+	case keyEnter, keySpace:
 		if t.hasAdvancedSections() {
 			t.showAdvanced = !t.showAdvanced
 			t.ensureValidSection()
@@ -485,7 +487,7 @@ func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleAdaptersKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleAdaptersKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "j", keyDown:
 		if len(t.adapters) > 0 {
@@ -519,13 +521,13 @@ func (t *Tab) handleAdaptersKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handlePairedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handlePairedKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "j", keyDown:
 		t.pairedIdx = wrapIndex(t.pairedIdx+1, len(t.paired))
 	case "k", "up":
 		t.pairedIdx = wrapIndex(t.pairedIdx-1, len(t.paired))
-	case keyEnter, " ":
+	case keyEnter, keySpace:
 		adapter, d, ok := t.selectedPaired()
 		if !ok || t.manager == nil {
 			return t, nil
@@ -574,13 +576,13 @@ func (t *Tab) handlePairedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleDiscoveredKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleDiscoveredKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case "j", keyDown:
 		t.discoveredIdx = wrapIndex(t.discoveredIdx+1, len(t.discovered))
 	case "k", "up":
 		t.discoveredIdx = wrapIndex(t.discoveredIdx-1, len(t.discovered))
-	case keyEnter, " ":
+	case keyEnter, keySpace:
 		adapter, d, ok := t.selectedDiscovered()
 		if !ok || t.manager == nil {
 			return t, nil
@@ -595,8 +597,8 @@ func (t *Tab) handleDiscoveredKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleSetAliasKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
+func (t *Tab) handleSetAliasKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.Code {
 	case tea.KeyEsc:
 		t.mode = modeNormal
 		t.aliasInput = ""
@@ -620,25 +622,27 @@ func (t *Tab) handleSetAliasKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	case tea.KeySpace:
 		t.aliasInput += " "
 		return t, nil
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
-			if unicode.IsPrint(r) {
-				t.aliasInput += string(r)
+	default:
+		if msg.Text != "" {
+			for _, r := range msg.Text {
+				if unicode.IsPrint(r) {
+					t.aliasInput += string(r)
+				}
 			}
+			return t, nil
 		}
-		return t, nil
 	}
 	return t, nil
 }
 
-func (t *Tab) handleUnpairConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleUnpairConfirmKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case keyTab, keyShiftTab, "h", "l", keyLeft, keyRight:
 		t.unpairConfirm = !t.unpairConfirm
 		return t, nil
 	case "y", "Y":
 		return t.confirmUnpair()
-	case "n", "N", "esc":
+	case "n", "N", keyEsc:
 		t.mode = modeNormal
 		t.unpairConfirm = false
 		return t, nil
@@ -663,7 +667,7 @@ func (t *Tab) confirmUnpair() (tui.Tab, tea.Cmd) {
 	})
 }
 
-func (t *Tab) handleAuthConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+func (t *Tab) handleAuthConfirmKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
 	case keyTab, keyShiftTab, "h", "l", keyLeft, keyRight:
 		t.authConfirmYes = !t.authConfirmYes
@@ -676,7 +680,7 @@ func (t *Tab) handleAuthConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Accepted: false})
 		t.clearAuthModal()
 		return t, nil
-	case "esc":
+	case keyEsc:
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Canceled: true})
 		t.clearAuthModal()
 		return t, nil
@@ -688,16 +692,16 @@ func (t *Tab) handleAuthConfirmKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
-func (t *Tab) handleAuthEnterPinKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (t *Tab) handleAuthEnterPinKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
+	case keyEsc:
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Canceled: true})
 		t.clearAuthModal()
 		return t, nil
-	case tea.KeyTab, tea.KeyShiftTab:
+	case keyTab, keyShiftTab:
 		t.authFocusSubmit = !t.authFocusSubmit
 		return t, nil
-	case tea.KeyBackspace:
+	case "backspace":
 		if !t.authFocusSubmit {
 			runes := []rune(t.authInput)
 			if len(runes) > 0 {
@@ -706,7 +710,7 @@ func (t *Tab) handleAuthEnterPinKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			}
 		}
 		return t, nil
-	case tea.KeyEnter:
+	case keyEnter:
 		pin := strings.TrimSpace(t.authInput)
 		if pin == "" {
 			t.authErr = "PIN code cannot be empty"
@@ -719,15 +723,15 @@ func (t *Tab) handleAuthEnterPinKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Accepted: true, PinCode: pin})
 		t.clearAuthModal()
 		return t, nil
-	case tea.KeySpace:
+	case keySpace:
 		if !t.authFocusSubmit {
 			t.authInput += " "
 			t.authErr = ""
 		}
 		return t, nil
-	case tea.KeyRunes:
-		if !t.authFocusSubmit {
-			for _, r := range msg.Runes {
+	default:
+		if !t.authFocusSubmit && msg.Text != "" {
+			for _, r := range msg.Text {
 				if unicode.IsPrint(r) {
 					t.authInput += string(r)
 				}
@@ -736,19 +740,18 @@ func (t *Tab) handleAuthEnterPinKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		}
 		return t, nil
 	}
-	return t, nil
 }
 
-func (t *Tab) handleAuthEnterPasskeyKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (t *Tab) handleAuthEnterPasskeyKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
+	case keyEsc:
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Canceled: true})
 		t.clearAuthModal()
 		return t, nil
-	case tea.KeyTab, tea.KeyShiftTab:
+	case keyTab, keyShiftTab:
 		t.authFocusSubmit = !t.authFocusSubmit
 		return t, nil
-	case tea.KeyBackspace:
+	case "backspace":
 		if !t.authFocusSubmit {
 			runes := []rune(t.authInput)
 			if len(runes) > 0 {
@@ -757,7 +760,7 @@ func (t *Tab) handleAuthEnterPasskeyKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			}
 		}
 		return t, nil
-	case tea.KeyEnter:
+	case keyEnter:
 		raw := strings.TrimSpace(t.authInput)
 		if raw == "" {
 			t.authErr = "Passkey cannot be empty"
@@ -775,9 +778,9 @@ func (t *Tab) handleAuthEnterPasskeyKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Accepted: true, Passkey: uint32(v)})
 		t.clearAuthModal()
 		return t, nil
-	case tea.KeyRunes:
-		if !t.authFocusSubmit {
-			for _, r := range msg.Runes {
+	default:
+		if !t.authFocusSubmit && msg.Text != "" {
+			for _, r := range msg.Text {
 				if r >= '0' && r <= '9' && len(t.authInput) < 6 {
 					t.authInput += string(r)
 				}
@@ -786,21 +789,20 @@ func (t *Tab) handleAuthEnterPasskeyKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		}
 		return t, nil
 	}
-	return t, nil
 }
 
-func (t *Tab) handleAuthDisplayPinKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	switch msg.Type {
+func (t *Tab) handleAuthDisplayPinKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	switch msg.Code {
 	case tea.KeyEnter, tea.KeyEsc:
-		replyAuth(t.authReq, domain.BluetoothAuthResponse{Accepted: msg.Type == tea.KeyEnter, Canceled: msg.Type == tea.KeyEsc})
+		replyAuth(t.authReq, domain.BluetoothAuthResponse{Accepted: msg.Code == tea.KeyEnter, Canceled: msg.Code == tea.KeyEsc})
 		t.clearAuthModal()
 		return t, nil
 	}
 	return t, nil
 }
 
-func (t *Tab) handleAuthDisplayPasskeyKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-	if msg.Type == tea.KeyEsc {
+func (t *Tab) handleAuthDisplayPasskeyKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
+	if msg.Code == tea.KeyEsc {
 		replyAuth(t.authReq, domain.BluetoothAuthResponse{Canceled: true})
 		t.clearAuthModal()
 		return t, nil
@@ -822,21 +824,22 @@ func (t *Tab) handleMouse(msg tea.MouseMsg) (tui.Tab, tea.Cmd) {
 	if t.mode != modeNormal || t.manager == nil {
 		return t, nil
 	}
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
-		t.moveSelectionInFocusedSection(-1)
+	switch m := msg.(type) {
+	case tea.MouseWheelMsg:
+		switch m.Button {
+		case tea.MouseWheelUp:
+			t.moveSelectionInFocusedSection(-1)
+		case tea.MouseWheelDown:
+			t.moveSelectionInFocusedSection(1)
+		}
 		return t, nil
-	case tea.MouseButtonWheelDown:
-		t.moveSelectionInFocusedSection(1)
+	case tea.MouseReleaseMsg:
 		return t, nil
-	case tea.MouseButtonLeft:
-		if msg.Action != tea.MouseActionPress && msg.Action != tea.MouseActionRelease {
+	case tea.MouseClickMsg:
+		if m.Button != tea.MouseLeft {
 			return t, nil
 		}
-		if msg.Action == tea.MouseActionRelease {
-			return t, nil
-		}
-		relY := msg.Y - t.contentOriginY
+		relY := m.Y - t.contentOriginY
 		for _, ct := range t.clickTargets {
 			if ct.y != relY {
 				continue
