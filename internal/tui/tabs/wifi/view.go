@@ -51,10 +51,6 @@ func (t *Tab) View(width, height int) string {
 		switch {
 		case !d.Powered:
 			lines = append(lines, t.palette.Dim("  Wireless device is powered off. Press 'o' to turn it on."), "")
-			devStart := len(lines)
-			devLines, devTargets := t.renderSimpleDeviceSection(width, devStart)
-			lines = append(lines, devLines...)
-			t.clickTargets = append(t.clickTargets, devTargets...)
 
 		case d.Mode == domain.WifiModeAP:
 			apStart := len(lines)
@@ -69,12 +65,6 @@ func (t *Tab) View(width, height int) string {
 				t.clickTargets = append(t.clickTargets, cliTargets...)
 			}
 
-			lines = append(lines, "")
-			devStart := len(lines)
-			devLines, devTargets := t.renderSimpleDeviceSection(width, devStart)
-			lines = append(lines, devLines...)
-			t.clickTargets = append(t.clickTargets, devTargets...)
-
 		default:
 			knownStart := len(lines)
 			knownLines, knownTargets := t.renderKnownSection(width, knownStart, d.Station)
@@ -86,12 +76,14 @@ func (t *Tab) View(width, height int) string {
 			newLines, newTargets := t.renderNewSection(width, newStart, d.Station)
 			lines = append(lines, newLines...)
 			t.clickTargets = append(t.clickTargets, newTargets...)
+		}
 
+		if t.hasAdvancedSections() {
 			lines = append(lines, "")
-			devStart := len(lines)
-			devLines, devTargets := t.renderStationDeviceSection(width, devStart)
-			lines = append(lines, devLines...)
-			t.clickTargets = append(t.clickTargets, devTargets...)
+			advStart := len(lines)
+			advLines, advTargets := t.renderAdvancedSection(width, advStart)
+			lines = append(lines, advLines...)
+			t.clickTargets = append(t.clickTargets, advTargets...)
 		}
 	}
 
@@ -121,7 +113,7 @@ func (t *Tab) renderRFKillBanner(width int) string {
 
 func (t *Tab) renderDegraded(_ int) []string {
 	p := t.palette
-	lines := []string{p.Header("  Wi-Fi")}
+	lines := []string{tui.RenderSectionHeader("Wi-Fi", true, t.focused, p)}
 	state := p.Dim("Off")
 	if t.status.Powered {
 		state = p.OK("On")
@@ -141,14 +133,7 @@ func (t *Tab) renderDegraded(_ int) []string {
 }
 
 func (t *Tab) sectionHeader(sec int, title string) string {
-	p := t.palette
-	if t.focused && t.section == sec {
-		return p.AccentBold("▸ " + title)
-	}
-	if t.section == sec {
-		return p.Header("  " + title)
-	}
-	return p.Dim("  " + title)
+	return tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
 }
 
 func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]string, []clickTarget) {
@@ -186,12 +171,10 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		connGlyph = "*"
 	}
 
+	focused := t.focused && t.section == sectionKnown
 	for i, n := range st.KnownNetworks {
 		selected := i == t.knownIdx
-		cursor := "  "
-		if selected {
-			cursor = "▸ "
-		}
+		cursor := tui.SelectionCursor(selected, focused, p)
 
 		conn := " "
 		if n.Connected || (st.ConnectedNetworkName != "" && st.ConnectedNetworkName == n.Name) {
@@ -212,12 +195,7 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		if conn != " " {
 			connCell = p.OKBold(connCell)
 		}
-		nameCell := tui.PadRight(tui.Truncate(n.Name, nameW-1), nameW)
-		if selected && t.focused && t.section == sectionKnown {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
+		nameCell := tui.StyleSelected(tui.PadRight(tui.Truncate(n.Name, nameW-1), nameW), selected, focused, p)
 		secCell := tui.PadRight(tui.Truncate(string(n.Type), secW-1), secW)
 		hidCell := tui.PadRight(hidden, hidW)
 		autoCell := tui.PadRight(auto, autoW)
@@ -234,10 +212,7 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		for i, kn := range st.UnavailableKnownNetworks {
 			idx := len(st.KnownNetworks) + i
 			selected := idx == t.knownIdx
-			cursor := "  "
-			if selected {
-				cursor = "▸ "
-			}
+			cursor := tui.SelectionCursor(selected, focused, p)
 			row := tui.PadRight("", connW) +
 				tui.PadRight(tui.Truncate(kn.Name, nameW-1), nameW) +
 				tui.PadRight(tui.Truncate(string(kn.Type), secW-1), secW) +
@@ -245,7 +220,7 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 				tui.PadRight("", autoW) +
 				tui.PadRight("", sigW)
 			styled := p.Dim(row)
-			if selected && t.focused && t.section == sectionKnown {
+			if selected && focused {
 				styled = p.AccentBold(row)
 			}
 			targets = append(targets, clickTarget{y: startY + len(lines), section: sectionKnown, index: idx})
@@ -287,38 +262,27 @@ func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]str
 		tui.PadRight("Signal", sigW)
 	lines = append(lines, p.Dim(hdr))
 
+	focused := t.focused && t.section == sectionNew
 	for i, n := range st.NewNetworks {
 		selected := i == t.newIdx
-		cursor := "  "
-		if selected {
-			cursor = "▸ "
-		}
 		nameCell := tui.PadRight(tui.Truncate(n.Name, nameW-1), nameW)
-		if selected && t.focused && t.section == sectionNew {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
 		secCell := tui.PadRight(tui.Truncate(string(n.Type), secW-1), secW)
 		sigCell := tui.PadRight(formatSignal(n.SignalStrength, t.isASCII()), sigW)
 
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionNew, index: i})
-		lines = append(lines, "  "+cursor+nameCell+secCell+sigCell)
+		lines = append(lines, "  "+tui.RenderSelectable(nameCell, selected, focused, p)+secCell+sigCell)
 	}
 
 	if t.showHidden {
 		for i, h := range st.HiddenNetworks {
 			idx := len(st.NewNetworks) + i
 			selected := idx == t.newIdx
-			cursor := "  "
-			if selected {
-				cursor = "▸ "
-			}
+			cursor := tui.SelectionCursor(selected, focused, p)
 			row := tui.PadRight(tui.Truncate(h.Address, nameW-1), nameW) +
 				tui.PadRight(tui.Truncate(string(h.Type), secW-1), secW) +
 				tui.PadRight(formatSignal(h.SignalStrength, t.isASCII()), sigW)
 			styled := p.Dim(row)
-			if selected && t.focused && t.section == sectionNew {
+			if selected && focused {
 				styled = p.AccentBold(row)
 			}
 			targets = append(targets, clickTarget{y: startY + len(lines), section: sectionNew, index: idx})
@@ -329,10 +293,48 @@ func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]str
 	return lines, targets
 }
 
+func (t *Tab) subSectionHeader(sec int, title string) string {
+	return "  " + tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
+}
+
+func (t *Tab) renderAdvancedSection(width, startY int) ([]string, []clickTarget) {
+	title := "Advanced [+]"
+	if t.showAdvanced {
+		title = "Advanced [-]"
+	}
+	lines := []string{t.sectionHeader(sectionAdvanced, title)}
+	targets := []clickTarget{{y: startY, section: sectionAdvanced, index: -1}}
+	if !t.showAdvanced {
+		return lines, targets
+	}
+
+	for i, sub := range t.visibleAdvancedSections() {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		if sub.render == nil {
+			continue
+		}
+		subLines, subTargets := sub.render(width, startY+len(lines))
+		lines = append(lines, subLines...)
+		targets = append(targets, subTargets...)
+	}
+
+	return lines, targets
+}
+
+func (t *Tab) renderDeviceSubsection(width, startY int) ([]string, []clickTarget) {
+	d, ok := t.currentDevice()
+	if ok && d.Powered && d.Mode != domain.WifiModeAP {
+		return t.renderStationDeviceSection(width, startY)
+	}
+	return t.renderSimpleDeviceSection(width, startY)
+}
+
 func (t *Tab) renderStationDeviceSection(width, startY int) ([]string, []clickTarget) {
 	p := t.palette
-	lines := []string{t.sectionHeader(sectionDevice, "Device")}
-	var targets []clickTarget
+	lines := []string{t.subSectionHeader(sectionAdvancedDevice, "Devices")}
+	targets := []clickTarget{{y: startY, section: sectionAdvancedDevice, index: -1}}
 
 	nameW := 10
 	modeW := 9
@@ -340,9 +342,9 @@ func (t *Tab) renderStationDeviceSection(width, startY int) ([]string, []clickTa
 	stateW := 13
 	scanW := 9
 	freqW := 10
-	secW := max(width-4-nameW-modeW-powerW-stateW-scanW-freqW, 10)
+	secW := max(width-6-nameW-modeW-powerW-stateW-scanW-freqW, 10)
 
-	hdr := "    " +
+	hdr := "      " +
 		tui.PadRight("Name", nameW) +
 		tui.PadRight("Mode", modeW) +
 		tui.PadRight("Powered", powerW) +
@@ -352,18 +354,9 @@ func (t *Tab) renderStationDeviceSection(width, startY int) ([]string, []clickTa
 		tui.PadRight("Security", secW)
 	lines = append(lines, p.Dim(hdr))
 
+	focused := t.focused && t.section == sectionAdvancedDevice
 	for i, d := range t.devices {
-		selected := i == t.selectedDevice
-		cursor := "  "
-		if selected {
-			cursor = "▸ "
-		}
 		nameCell := tui.PadRight(tui.Truncate(d.Name, nameW-1), nameW)
-		if selected && t.focused && t.section == sectionDevice {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
 		modeCell := tui.PadRight(string(d.Mode), modeW)
 		power := "Off"
 		if d.Powered {
@@ -396,12 +389,12 @@ func (t *Tab) renderStationDeviceSection(width, startY int) ([]string, []clickTa
 			}
 		}
 
-		row := "  " + cursor + nameCell + modeCell + powerCell +
+		row := "    " + tui.RenderSelectable(nameCell, i == t.selectedDevice, focused, p) + modeCell + powerCell +
 			tui.PadRight(tui.Truncate(state, stateW-1), stateW) +
 			tui.PadRight(scanning, scanW) +
 			tui.PadRight(tui.Truncate(freq, freqW-1), freqW) +
 			tui.PadRight(tui.Truncate(sec, secW-1), secW)
-		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDevice, index: i})
+		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionAdvancedDevice, index: i})
 		lines = append(lines, row)
 	}
 
@@ -451,16 +444,14 @@ func (t *Tab) renderAPSection(width int, ap *domain.WifiAccessPoint) []string {
 		}
 	}
 
+	focused := t.focused && t.section == sectionAP
 	startedCell := tui.PadRight(started, startedW)
 	if started == "Yes" {
 		startedCell = p.OKBold(startedCell)
 	}
-	ssidCell := tui.PadRight(tui.Truncate(ssid, ssidW-1), ssidW)
-	if t.focused && t.section == sectionAP {
-		ssidCell = p.AccentBold(ssidCell)
-	}
+	ssidCell := tui.StyleSelected(tui.PadRight(tui.Truncate(ssid, ssidW-1), ssidW), true, focused, p)
 
-	lines = append(lines, "  ▸ "+startedCell+ssidCell+
+	lines = append(lines, "  "+tui.SelectionCursor(true, focused, p)+startedCell+ssidCell+
 		tui.PadRight(freq, freqW)+
 		tui.PadRight(tui.Truncate(cipher, cipherW-1), cipherW)+
 		tui.PadRight(scanning, scanW))
@@ -472,53 +463,35 @@ func (t *Tab) renderAPClientsSection(width, startY int, clients []string) ([]str
 	lines := []string{t.sectionHeader(sectionAPClients, "Connected Devices")}
 	var targets []clickTarget
 
+	focused := t.focused && t.section == sectionAPClients
 	for i, mac := range clients {
-		selected := i == t.apClientIdx
-		cursor := "  "
-		if selected {
-			cursor = "▸ "
-		}
 		cell := tui.Truncate(mac, max(width-4, 12))
-		if selected && t.focused && t.section == sectionAPClients {
-			cell = p.AccentBold(cell)
-		} else if selected {
-			cell = p.Header(cell)
-		}
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionAPClients, index: i})
-		lines = append(lines, "  "+cursor+cell)
+		lines = append(lines, "  "+tui.RenderSelectable(cell, i == t.apClientIdx, focused, p))
 	}
 	return lines, targets
 }
 
 func (t *Tab) renderSimpleDeviceSection(width, startY int) ([]string, []clickTarget) {
 	p := t.palette
-	lines := []string{t.sectionHeader(sectionDevice, "Device")}
-	var targets []clickTarget
+	lines := []string{t.subSectionHeader(sectionAdvancedDevice, "Devices")}
+	targets := []clickTarget{{y: startY, section: sectionAdvancedDevice, index: -1}}
 
 	nameW := 12
 	modeW := 12
 	powerW := 9
-	addrW := max(width-4-nameW-modeW-powerW, 12)
+	addrW := max(width-6-nameW-modeW-powerW, 12)
 
-	hdr := "    " +
+	hdr := "      " +
 		tui.PadRight("Name", nameW) +
 		tui.PadRight("Mode", modeW) +
 		tui.PadRight("Powered", powerW) +
 		tui.PadRight("Address", addrW)
 	lines = append(lines, p.Dim(hdr))
 
+	focused := t.focused && t.section == sectionAdvancedDevice
 	for i, d := range t.devices {
-		selected := i == t.selectedDevice
-		cursor := "  "
-		if selected {
-			cursor = "▸ "
-		}
 		nameCell := tui.PadRight(tui.Truncate(d.Name, nameW-1), nameW)
-		if selected && t.focused && t.section == sectionDevice {
-			nameCell = p.AccentBold(nameCell)
-		} else if selected {
-			nameCell = p.Header(nameCell)
-		}
 		modeLabel := string(d.Mode)
 		if d.Mode == domain.WifiModeAP {
 			modeLabel = "Access Point"
@@ -531,8 +504,8 @@ func (t *Tab) renderSimpleDeviceSection(width, startY int) ([]string, []clickTar
 		if d.Powered {
 			powerCell = p.OK(powerCell)
 		}
-		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDevice, index: i})
-		lines = append(lines, "  "+cursor+nameCell+
+		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionAdvancedDevice, index: i})
+		lines = append(lines, "    "+tui.RenderSelectable(nameCell, i == t.selectedDevice, focused, p)+
 			tui.PadRight(tui.Truncate(modeLabel, modeW-1), modeW)+
 			powerCell+
 			tui.PadRight(tui.Truncate(d.Address, addrW-1), addrW))
@@ -547,6 +520,7 @@ func (t *Tab) applyViewportScroll(lines []string, height int) []string {
 	}
 
 	focusY := 0
+	foundFocus := false
 	for _, ct := range t.clickTargets {
 		if ct.section != t.section {
 			continue
@@ -555,20 +529,38 @@ func (t *Tab) applyViewportScroll(lines []string, height int) []string {
 		case sectionKnown:
 			if ct.index == t.knownIdx {
 				focusY = ct.y
+				foundFocus = true
 			}
 		case sectionNew:
 			if ct.index == t.newIdx {
 				focusY = ct.y
+				foundFocus = true
 			}
 		case sectionAP:
 			focusY = ct.y
+			foundFocus = true
 		case sectionAPClients:
 			if ct.index == t.apClientIdx {
 				focusY = ct.y
+				foundFocus = true
 			}
-		case sectionDevice:
-			if ct.index == t.selectedDevice {
+		case sectionAdvanced:
+			if ct.index == -1 {
 				focusY = ct.y
+				foundFocus = true
+			}
+		default:
+			if sub, ok := t.findAdvancedSection(t.section); ok {
+				wantIdx := -1
+				if sub.selectedIndex != nil {
+					wantIdx = sub.selectedIndex()
+				}
+				if ct.index == wantIdx {
+					focusY = ct.y
+					foundFocus = true
+				} else if !foundFocus && ct.index == -1 {
+					focusY = ct.y
+				}
 			}
 		}
 	}

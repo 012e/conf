@@ -17,11 +17,13 @@ import (
 )
 
 const (
-	sectionKnown     = 0
-	sectionNew       = 1
-	sectionDevice    = 2
-	sectionAP        = 3
+	sectionKnown    = 0
+	sectionNew      = 1
+	sectionAdvanced = 2
+	sectionAP       = 3
 	sectionAPClients = 4
+	// Child advanced subsections use IDs starting here.
+	sectionAdvancedDevice = 5
 
 	defaultRefreshInterval = time.Second
 	defaultSpinnerInterval = 250 * time.Millisecond
@@ -56,6 +58,18 @@ type clickTarget struct {
 	y       int
 	section int
 	index   int
+}
+
+type advancedSection struct {
+	id            int
+	title         string
+	visible       func() bool
+	shortHelp     func() string
+	handleKey     func(tea.KeyMsg) (tui.Tab, tea.Cmd)
+	moveSelection func(delta int)
+	onClick       func(index int)
+	selectedIndex func() int
+	render        func(width, startY int) ([]string, []clickTarget)
 }
 
 var (
@@ -96,11 +110,13 @@ type Tab struct {
 	initialLoaded  bool
 
 	// Navigation and view toggles.
-	knownIdx     int
-	newIdx       int
-	apClientIdx  int
-	showAllKnown bool
-	showHidden   bool
+	knownIdx         int
+	newIdx           int
+	apClientIdx      int
+	showAllKnown     bool
+	showHidden       bool
+	showAdvanced     bool
+	advancedSections []advancedSection
 
 	// Refresh and spinner state.
 	refreshInFlight   bool
@@ -168,12 +184,42 @@ func newTabWithOptions(env *cli.Env, p term.Palette, opts tabOptions) *Tab {
 		opts.statFn = os.Stat
 	}
 
-	return &Tab{
+	t := &Tab{
 		env:     env,
 		palette: p,
 		opts:    opts,
 		section: sectionKnown,
 		rfkill:  readRFKillState(opts.rfkillDir),
+	}
+	t.advancedSections = []advancedSection{t.newDeviceAdvancedSection()}
+	return t
+}
+
+func (t *Tab) newDeviceAdvancedSection() advancedSection {
+	return advancedSection{
+		id:        sectionAdvancedDevice,
+		title:     "Devices",
+		visible:   func() bool { return len(t.devices) > 0 },
+		shortHelp: func() string { return "j/k device  o power  i info  s scan  ctrl+r mode" },
+		handleKey: t.handleDeviceKey,
+		moveSelection: func(delta int) {
+			if len(t.devices) > 0 {
+				t.selectedDevice = wrapIndex(t.selectedDevice+delta, len(t.devices))
+				t.knownIdx = 0
+				t.newIdx = 0
+				t.apClientIdx = 0
+			}
+		},
+		onClick: func(index int) {
+			if index >= 0 && index < len(t.devices) {
+				t.selectedDevice = index
+				t.knownIdx = 0
+				t.newIdx = 0
+				t.apClientIdx = 0
+			}
+		},
+		selectedIndex: func() int { return t.selectedDevice },
+		render:        t.renderDeviceSubsection,
 	}
 }
 
@@ -254,9 +300,24 @@ func (t *Tab) ShortHelp() string {
 		return "tab section  n start ap  x stop ap  s scan  ctrl+r mode"
 	case sectionAPClients:
 		return "tab section  j/k scroll  ctrl+r mode"
-	case sectionDevice:
-		return "tab section  j/k device  o power  i info  s scan  ctrl+r mode"
+	case sectionAdvanced:
+		d, ok := t.currentDevice()
+		action := "enter expand"
+		if t.showAdvanced {
+			action = "enter collapse"
+		}
+		if ok && !d.Powered {
+			return "tab section  o power  " + action
+		}
+		return "tab section  " + action + "  ctrl+r mode"
 	default:
+		if t.showAdvanced {
+			if sub, ok := t.findAdvancedSection(t.section); ok && sub.shortHelp != nil {
+				if h := sub.shortHelp(); h != "" {
+					return "tab section  " + h
+				}
+			}
+		}
 		return "tab section  R refresh"
 	}
 }
@@ -419,6 +480,11 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		}
 		t.mode = modeSwitchMode
 		return t, nil
+	case "o":
+		d, ok := t.currentDevice()
+		if ok && !d.Powered && t.manager != nil {
+			return t, t.setDevicePowerCmd(d.Path, true)
+		}
 	case "s":
 		d, ok := t.currentDevice()
 		if !ok || !d.Powered || t.manager == nil {
@@ -442,8 +508,26 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		return t.handleAPKey(msg)
 	case sectionAPClients:
 		return t.handleAPClientsKey(msg)
-	case sectionDevice:
-		return t.handleDeviceKey(msg)
+	case sectionAdvanced:
+		return t.handleAdvancedKey(msg)
+	default:
+		if t.showAdvanced {
+			if sub, ok := t.findAdvancedSection(t.section); ok && sub.handleKey != nil {
+				return sub.handleKey(msg)
+			}
+		}
+	}
+	return t, nil
+}
+
+func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
+	switch msg.String() {
+	case "enter", " ":
+		if t.hasAdvancedSections() {
+			t.showAdvanced = !t.showAdvanced
+			t.clampSection()
+		}
+		return t, nil
 	}
 	return t, nil
 }
@@ -952,12 +1036,16 @@ func (t *Tab) handleMouse(msg tea.MouseMsg) (tui.Tab, tea.Cmd) {
 				if d.AP != nil && ct.index >= 0 && ct.index < len(d.AP.ConnectedDevices) {
 					t.apClientIdx = ct.index
 				}
-			case sectionDevice:
-				if ct.index >= 0 && ct.index < len(t.devices) {
-					t.selectedDevice = ct.index
-					t.knownIdx = 0
-					t.newIdx = 0
-					t.apClientIdx = 0
+			case sectionAdvanced:
+				if ct.index == -1 && t.hasAdvancedSections() {
+					t.showAdvanced = !t.showAdvanced
+					t.clampSection()
+				}
+			default:
+				if t.showAdvanced {
+					if sub, ok := t.findAdvancedSection(ct.section); ok && ct.index >= 0 && sub.onClick != nil {
+						sub.onClick(ct.index)
+					}
 				}
 			}
 			return t, nil
@@ -984,12 +1072,13 @@ func (t *Tab) moveSelectionInFocusedSection(delta int) {
 		if d.AP != nil {
 			t.apClientIdx = wrapIndex(t.apClientIdx+delta, len(d.AP.ConnectedDevices))
 		}
-	case sectionDevice:
-		if len(t.devices) > 0 {
-			t.selectedDevice = wrapIndex(t.selectedDevice+delta, len(t.devices))
-			t.knownIdx = 0
-			t.newIdx = 0
-			t.apClientIdx = 0
+	case sectionAdvanced:
+		// No rows to scroll on the collapsed/expanded Advanced header.
+	default:
+		if t.showAdvanced {
+			if sub, ok := t.findAdvancedSection(t.section); ok && sub.moveSelection != nil {
+				sub.moveSelection(delta)
+			}
 		}
 	}
 }
@@ -1066,6 +1155,7 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.backend = nil
 		t.manager = nil
 		t.devices = nil
+		t.showAdvanced = false
 		return t, tea.Batch(cmds...)
 	}
 
@@ -1080,6 +1170,7 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 	if msg.manager == nil {
 		t.status = msg.status
 		t.devices = nil
+		t.showAdvanced = false
 		return t, tea.Batch(cmds...)
 	}
 
@@ -1104,6 +1195,7 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.knownIdx = 0
 		t.newIdx = 0
 		t.apClientIdx = 0
+		t.showAdvanced = false
 		return t, tea.Batch(cmds...)
 	}
 
@@ -1144,7 +1236,7 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.initialLoaded = true
 		switch {
 		case !curDev.Powered:
-			t.section = sectionDevice
+			t.section = sectionAdvanced
 		case curDev.Mode == domain.WifiModeAP:
 			t.section = sectionAP
 		default:
@@ -1183,26 +1275,76 @@ func (t *Tab) isScanning() bool {
 	return false
 }
 
+func (t *Tab) visibleAdvancedSections() []advancedSection {
+	var out []advancedSection
+	for _, s := range t.advancedSections {
+		if s.visible == nil || s.visible() {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (t *Tab) hasAdvancedSections() bool {
+	return len(t.visibleAdvancedSections()) > 0
+}
+
+func (t *Tab) findAdvancedSection(sec int) (advancedSection, bool) {
+	for _, s := range t.visibleAdvancedSections() {
+		if s.id == sec {
+			return s, true
+		}
+	}
+	return advancedSection{}, false
+}
+
+func (t *Tab) isAdvancedSubsection(sec int) bool {
+	for _, s := range t.advancedSections {
+		if s.id == sec {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *Tab) visibleSections() []int {
 	d, ok := t.currentDevice()
-	if !ok || !d.Powered {
-		return []int{sectionDevice}
-	}
-	if d.Mode == domain.WifiModeAP {
-		if d.AP != nil && len(d.AP.ConnectedDevices) > 0 {
-			return []int{sectionAP, sectionAPClients, sectionDevice}
+	var secs []int
+	if ok && d.Powered {
+		if d.Mode == domain.WifiModeAP {
+			secs = append(secs, sectionAP)
+			if d.AP != nil && len(d.AP.ConnectedDevices) > 0 {
+				secs = append(secs, sectionAPClients)
+			}
+		} else {
+			secs = append(secs, sectionKnown, sectionNew)
 		}
-		return []int{sectionAP, sectionDevice}
 	}
-	return []int{sectionKnown, sectionNew, sectionDevice}
+	if advSecs := t.visibleAdvancedSections(); len(advSecs) > 0 {
+		secs = append(secs, sectionAdvanced)
+		if t.showAdvanced {
+			for _, sub := range advSecs {
+				secs = append(secs, sub.id)
+			}
+		}
+	}
+	return secs
 }
 
 func (t *Tab) clampSection() {
 	secs := t.visibleSections()
+	if len(secs) == 0 {
+		t.section = sectionKnown
+		return
+	}
 	for _, s := range secs {
 		if s == t.section {
 			return
 		}
+	}
+	if t.isAdvancedSubsection(t.section) && t.hasAdvancedSections() {
+		t.section = sectionAdvanced
+		return
 	}
 	t.section = secs[0]
 }

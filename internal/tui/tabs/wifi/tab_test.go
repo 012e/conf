@@ -3,6 +3,7 @@ package wifi
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/termenv"
 
 	"conf/internal/cli"
 	"conf/internal/config"
@@ -448,11 +450,24 @@ func TestStationModeWorkflows(t *testing.T) {
 	loadTab(t, tab)
 
 	view := tab.View(100, 30)
-	for _, want := range []string{"Known Networks", "Home", "Cafe", "New Networks", "Guest", "Corp", "5.18 GHz", "WPA2-Personal"} {
+	for _, want := range []string{"Known Networks", "Home", "Cafe", "New Networks", "Guest", "Corp", "Advanced [+]"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
 		}
 	}
+	for _, hidden := range []string{"5.18 GHz", "WPA2-Personal"} {
+		if strings.Contains(view, hidden) {
+			t.Errorf("expected %q hidden while Advanced collapsed:\n%s", hidden, view)
+		}
+	}
+	tab.showAdvanced = true
+	advView := tab.View(100, 30)
+	for _, want := range []string{"Advanced [-]", "Devices", "5.18 GHz", "WPA2-Personal"} {
+		if !strings.Contains(advView, want) {
+			t.Errorf("expanded view missing %q:\n%s", want, advView)
+		}
+	}
+	tab.showAdvanced = false
 
 	// Disconnect connected Home network.
 	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -767,8 +782,40 @@ func TestDeviceSwitchModeAndAPWorkflows(t *testing.T) {
 	tab.SetFocused(true)
 	loadTab(t, tab)
 
-	// Device section: Adapter Info modal + power toggle.
-	tab.section = sectionDevice
+	// Advanced section is collapsed by default and hides the Devices subsection.
+	if tab.showAdvanced || tab.section != sectionKnown {
+		t.Fatalf("expected Advanced collapsed and sectionKnown focused, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
+	}
+	collapsedView := tab.View(100, 30)
+	if !strings.Contains(collapsedView, "Advanced [+]") {
+		t.Fatalf("expected collapsed Advanced header, got:\n%s", collapsedView)
+	}
+	if strings.Contains(collapsedView, "Devices") || strings.Contains(collapsedView, "wlan0") {
+		t.Fatalf("unexpected device details while Advanced collapsed:\n%s", collapsedView)
+	}
+
+	// Tab to Advanced, expand with enter, then tab into Devices subsection.
+	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Known -> New
+	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // New -> Advanced
+	if tab.section != sectionAdvanced || tab.showAdvanced {
+		t.Fatalf("expected collapsed Advanced focused, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
+	}
+	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !tab.showAdvanced || tab.section != sectionAdvanced {
+		t.Fatalf("expected Advanced expanded, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
+	}
+	expandedView := tab.View(100, 30)
+	for _, want := range []string{"Advanced [-]", "Devices", "wlan0"} {
+		if !strings.Contains(expandedView, want) {
+			t.Fatalf("expected %q in expanded Advanced view:\n%s", want, expandedView)
+		}
+	}
+	_, _ = tab.Update(tea.KeyMsg{Type: tea.KeyTab}) // Advanced -> Devices
+	if tab.section != sectionAdvancedDevice {
+		t.Fatalf("expected sectionAdvancedDevice after tab, got %d", tab.section)
+	}
+
+	// Devices subsection: Adapter Info modal + power toggle.
 	_, _ = tab.Update(keyRune("i"))
 	if tab.mode != modeAdapterInfo {
 		t.Fatal("expected modeAdapterInfo")
@@ -967,4 +1014,99 @@ func TestDegradedBackendAndMouseAndClose(t *testing.T) {
 
 	// Small timeout sanity check (no hang).
 	_ = time.Second
+}
+
+func TestFocusSelectionDimming(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	mgr := newFakeWifiManager(sampleStationDevice())
+	tab := newTabWithOptions(newTestEnv(mgr), colorPal, tabOptions{
+		rfkillDir:       t.TempDir(),
+		refreshInterval: 0,
+	})
+	loadTab(t, tab)
+
+	const viewW = 100
+	knownNameW := max(viewW-4-3-10-8-14-10, 12)
+	knownCell := tui.PadRight(tui.Truncate("Home", knownNameW-1), knownNameW)
+	newNameW := max(viewW-4-12-12, 12)
+	newCell := tui.PadRight(tui.Truncate("Guest", newNameW-1), newNameW)
+	devCell := tui.PadRight(tui.Truncate("wlan0", 9), 10)
+
+	tab.showAdvanced = true
+
+	// 1. focused=true on sectionKnown: Known Networks header and selected known row are AccentBold;
+	// inactive sections use Dim.
+	tab.SetFocused(true)
+	tab.section = sectionKnown
+	view := tab.View(viewW, 30)
+	if !strings.Contains(view, colorPal.AccentBold("▸ Known Networks")) {
+		t.Fatalf("known focused: expected AccentBold Known Networks header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.AccentBold("▸ ")+colorPal.OKBold(tui.PadRight("●", 3))+colorPal.AccentBold(knownCell)) {
+		t.Fatalf("known focused: expected AccentBold known row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+newCell)) {
+		t.Fatalf("known focused: expected dimmed new network row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+devCell)) {
+		t.Fatalf("known focused: expected dimmed device row:\n%s", view)
+	}
+
+	// 2. focused=false (sidebar active): active section header and all selected rows use Dim,
+	// with no AccentBold or Header on any selection.
+	tab.SetFocused(false)
+	tab.section = sectionKnown
+	view = tab.View(viewW, 30)
+	if !strings.Contains(view, colorPal.Dim("▸ Known Networks")) {
+		t.Fatalf("unfocused: expected Dim Known Networks header:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.AccentBold("▸ Known Networks")) {
+		t.Fatalf("unfocused: unexpected AccentBold Known Networks header:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.Header("  Known Networks")) {
+		t.Fatalf("unfocused: unexpected Header Known Networks header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ ")+colorPal.OKBold(tui.PadRight("●", 3))+colorPal.Dim(knownCell)) {
+		t.Fatalf("unfocused: expected dimmed known row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+newCell)) {
+		t.Fatalf("unfocused: expected dimmed new network row:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ "+devCell)) {
+		t.Fatalf("unfocused: expected dimmed device row:\n%s", view)
+	}
+	for _, cell := range []string{knownCell, newCell, devCell} {
+		if strings.Contains(view, colorPal.Header(cell)) {
+			t.Fatalf("unfocused: unexpected Header(%q) in:\n%s", cell, view)
+		}
+		if strings.Contains(view, colorPal.AccentBold(cell)) {
+			t.Fatalf("unfocused: unexpected AccentBold(%q) in:\n%s", cell, view)
+		}
+	}
+}
+
+func TestPoweredOffPowerToggleWithAdvancedCollapsed(t *testing.T) {
+	dev := sampleStationDevice()
+	dev.Powered = false
+	mgr := newFakeWifiManager(dev)
+	tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+		rfkillDir:       t.TempDir(),
+		refreshInterval: 0,
+	})
+	tab.SetFocused(true)
+	loadTab(t, tab)
+
+	if tab.showAdvanced || tab.section != sectionAdvanced {
+		t.Fatalf("expected collapsed Advanced focused when powered off, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
+	}
+	view := tab.View(100, 30)
+	if !strings.Contains(view, "Press 'o' to turn it on.") || !strings.Contains(view, "Advanced [+]") {
+		t.Fatalf("unexpected powered-off view:\n%s", view)
+	}
+	_, cmd := tab.Update(keyRune("o"))
+	_ = execCmdMsgs(cmd)
+	if !mgr.hasCall("power:/net/connman/iwd/0/1:true") {
+		t.Fatalf("expected power on call, got %v", mgr.calls)
+	}
 }
