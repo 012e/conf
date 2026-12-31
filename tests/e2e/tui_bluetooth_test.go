@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"conf/internal/dbusmock"
 )
 
 func waitForBluezCondition(t *testing.T, desc string, timeout time.Duration, pred func() bool) {
@@ -119,14 +121,14 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	xdgData := t.TempDir()
 
 	bat85 := byte(85)
-	fakeBluez := startFakeBluez(t, &fakeBluezAdapter{
+	fakeBluez := dbusmock.StartBluez(t, &dbusmock.BluezAdapter{
 		Name:         "hci0",
 		Address:      "00:11:22:33:44:55",
 		Alias:        "E2E-Adapter",
 		Powered:      true,
 		Pairable:     false,
 		Discoverable: false,
-		Devices: []*fakeBluezDevice{
+		Devices: []*dbusmock.BluezDevice{
 			{
 				Address:   "AA:BB:CC:DD:EE:01",
 				Name:      "WH-1000XM5",
@@ -152,7 +154,7 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 				Alias:       "Keychron K2",
 				Icon:        "input-keyboard",
 				Paired:      false,
-				PairMode:    pairConfirmPasskey,
+				PairMode:    dbusmock.BluezPairConfirmPasskey,
 				PairPasskey: 123456,
 			},
 			{
@@ -161,7 +163,7 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 				Alias:    "Legacy Speaker",
 				Icon:     "audio-card",
 				Paired:   false,
-				PairMode: pairEnterPin,
+				PairMode: dbusmock.BluezPairEnterPin,
 				PairPin:  "4321",
 			},
 		},
@@ -169,7 +171,7 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 
 	envOpts := append(append([]envOption(nil), base...),
 		withEnv("XDG_DATA_HOME", xdgData),
-		fakeBluez.EnvOption(),
+		dbusEnv(fakeBluez.Addr()),
 	)
 
 	sess := startTUI(t, []string{"tui", "bluetooth"}, withTUIEnv(envOpts...))

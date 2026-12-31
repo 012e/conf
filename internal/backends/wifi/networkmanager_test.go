@@ -10,10 +10,12 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 )
 
 func TestNetworkManagerFactoryMetadata(t *testing.T) {
+	t.Parallel()
 	f := NetworkManagerFactory()
 	if f.Name != "networkmanager" {
 		t.Fatalf("Name = %q, want %q", f.Name, "networkmanager")
@@ -30,6 +32,7 @@ func TestNetworkManagerFactoryMetadata(t *testing.T) {
 }
 
 func TestNMStrengthToSignalRoundTrip(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		strength byte
 		wantSig  int16
@@ -55,6 +58,7 @@ func TestNMStrengthToSignalRoundTrip(t *testing.T) {
 }
 
 func TestWifiFreqToChannel(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		freq uint32
 		want uint16
@@ -82,6 +86,7 @@ func TestWifiFreqToChannel(t *testing.T) {
 }
 
 func TestClassifyNMSecurity(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		flags     uint32
@@ -101,6 +106,7 @@ func TestClassifyNMSecurity(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			gotType, gotLabel := classifyNMSecurity(tc.flags, tc.wpaFlags, tc.rsnFlags)
 			if gotType != tc.wantType || gotLabel != tc.wantLabel {
 				t.Fatalf("classifyNMSecurity(%#x, %#x, %#x) = (%q, %q), want (%q, %q)",
@@ -111,6 +117,7 @@ func TestClassifyNMSecurity(t *testing.T) {
 }
 
 func TestNMDeviceStateString(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		state uint32
 		want  string
@@ -134,7 +141,9 @@ func TestNMDeviceStateString(t *testing.T) {
 }
 
 func TestNMPathValidation(t *testing.T) {
+	t.Parallel()
 	t.Run("device", func(t *testing.T) {
+		t.Parallel()
 		if _, err := validateNMDevicePath("/org/freedesktop/NetworkManager/Devices/1"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -146,6 +155,7 @@ func TestNMPathValidation(t *testing.T) {
 	})
 
 	t.Run("ap", func(t *testing.T) {
+		t.Parallel()
 		if _, err := validateNMAPPath("/org/freedesktop/NetworkManager/AccessPoint/42"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -157,6 +167,7 @@ func TestNMPathValidation(t *testing.T) {
 	})
 
 	t.Run("settings", func(t *testing.T) {
+		t.Parallel()
 		if _, err := validateNMSettingsPath("/org/freedesktop/NetworkManager/Settings/7"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -169,6 +180,7 @@ func TestNMPathValidation(t *testing.T) {
 }
 
 func TestFormatNMError(t *testing.T) {
+	t.Parallel()
 	if err := formatNMError(nil); err != nil {
 		t.Fatalf("expected nil, got %v", err)
 	}
@@ -197,6 +209,7 @@ func TestFormatNMError(t *testing.T) {
 }
 
 func TestParseNMSavedProfile(t *testing.T) {
+	t.Parallel()
 	ts := uint64(1700000000)
 	prof, ok := parseNMSavedProfile("/org/freedesktop/NetworkManager/Settings/1", map[string]map[string]dbus.Variant{
 		"connection": {
@@ -275,6 +288,7 @@ func TestParseNMSavedProfile(t *testing.T) {
 }
 
 func TestClassifyNMAPsAndProfiles(t *testing.T) {
+	t.Parallel()
 	aps := []nmAPSnapshot{
 		{path: "/ap/1", ssid: "Home", bssid: "00:00:00:00:00:01", strength: 40, secType: domain.WifiNetworkPSK},
 		{path: "/ap/2", ssid: "Home", bssid: "00:00:00:00:00:02", strength: 85, secType: domain.WifiNetworkPSK}, // stronger dup
@@ -317,6 +331,7 @@ func TestClassifyNMAPsAndProfiles(t *testing.T) {
 }
 
 func TestCompatibleProfilesForInterface(t *testing.T) {
+	t.Parallel()
 	profiles := []nmSavedProfile{
 		{path: "/conn/old-wlp", ssid: "Danh_Viettel", interfaceName: "wlp0s20f3", timestamp: 100},
 		{path: "/conn/new-wlan0", ssid: "Danh_Viettel", interfaceName: "wlan0", timestamp: 200},
@@ -361,6 +376,7 @@ func TestCompatibleProfilesForInterface(t *testing.T) {
 }
 
 func TestBuildMinimalConnectionSettingsWithPassphrase(t *testing.T) {
+	t.Parallel()
 	s := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, false, "supersecret")
 	sec := s["802-11-wireless-security"]
 	if sec["key-mgmt"].Value() != "wpa-psk" {
@@ -380,9 +396,11 @@ func TestBuildMinimalConnectionSettingsWithPassphrase(t *testing.T) {
 }
 
 func TestBuildNMEnterpriseSettings(t *testing.T) {
+	t.Parallel()
 	fakeStat := func(string) (os.FileInfo, error) { return nil, nil }
 
 	t.Run("TLS", func(t *testing.T) {
+		t.Parallel()
 		s, err := BuildNMEnterpriseSettings(domain.WifiEnterpriseProfile{
 			SSID:          "CorpTLS",
 			Method:        domain.WifiEAPTLS,
@@ -409,6 +427,7 @@ func TestBuildNMEnterpriseSettings(t *testing.T) {
 	})
 
 	t.Run("TTLS", func(t *testing.T) {
+		t.Parallel()
 		s, err := BuildNMEnterpriseSettings(domain.WifiEnterpriseProfile{
 			SSID:             "CorpTTLS",
 			Method:           domain.WifiEAPTTLS,
@@ -438,6 +457,7 @@ func TestBuildNMEnterpriseSettings(t *testing.T) {
 	})
 
 	t.Run("PEAP", func(t *testing.T) {
+		t.Parallel()
 		s, err := BuildNMEnterpriseSettings(domain.WifiEnterpriseProfile{
 			SSID:           "CorpPEAP",
 			Method:         domain.WifiEAPPEAP,
@@ -459,6 +479,7 @@ func TestBuildNMEnterpriseSettings(t *testing.T) {
 	})
 
 	t.Run("PWD", func(t *testing.T) {
+		t.Parallel()
 		s, err := BuildNMEnterpriseSettings(domain.WifiEnterpriseProfile{
 			SSID:     "CorpPWD",
 			Method:   domain.WifiEAPPWD,
@@ -478,6 +499,7 @@ func TestBuildNMEnterpriseSettings(t *testing.T) {
 	})
 
 	t.Run("Eduroam", func(t *testing.T) {
+		t.Parallel()
 		s, err := BuildNMEnterpriseSettings(domain.WifiEnterpriseProfile{
 			SSID:           "eduroam",
 			Method:         domain.WifiEAPEduroam,
@@ -498,6 +520,7 @@ func TestBuildNMEnterpriseSettings(t *testing.T) {
 	})
 
 	t.Run("ValidationErrors", func(t *testing.T) {
+		t.Parallel()
 		missingStat := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 		cases := []domain.WifiEnterpriseProfile{
 			{SSID: "", Method: domain.WifiEAPPWD, Identity: "a", Password: "b"},
@@ -524,6 +547,7 @@ func TestBuildNMEnterpriseSettings(t *testing.T) {
 }
 
 func TestNMSecretAgent(t *testing.T) {
+	t.Parallel()
 	connBase := func(ssid string) map[string]map[string]dbus.Variant {
 		return map[string]map[string]dbus.Variant{
 			"connection":      {"id": dbus.MakeVariant(ssid)},
@@ -532,6 +556,7 @@ func TestNMSecretAgent(t *testing.T) {
 	}
 
 	t.Run("Passphrase", func(t *testing.T) {
+		t.Parallel()
 		a := newNMSecretAgent()
 		defer a.close()
 
@@ -553,6 +578,7 @@ func TestNMSecretAgent(t *testing.T) {
 	})
 
 	t.Run("PrivateKeyPassphrase", func(t *testing.T) {
+		t.Parallel()
 		a := newNMSecretAgent()
 		defer a.close()
 
@@ -574,6 +600,7 @@ func TestNMSecretAgent(t *testing.T) {
 	})
 
 	t.Run("UserPassword", func(t *testing.T) {
+		t.Parallel()
 		a := newNMSecretAgent()
 		defer a.close()
 
@@ -598,6 +625,7 @@ func TestNMSecretAgent(t *testing.T) {
 	})
 
 	t.Run("UserNameAndPassword", func(t *testing.T) {
+		t.Parallel()
 		a := newNMSecretAgent()
 		defer a.close()
 
@@ -619,6 +647,7 @@ func TestNMSecretAgent(t *testing.T) {
 	})
 
 	t.Run("CancelGetSecrets", func(t *testing.T) {
+		t.Parallel()
 		a := newNMSecretAgent()
 		defer a.close()
 
@@ -644,6 +673,7 @@ func TestNMSecretAgent(t *testing.T) {
 	})
 
 	t.Run("CloseCancelsAndRejects", func(t *testing.T) {
+		t.Parallel()
 		a := newNMSecretAgent()
 		done := make(chan *dbus.Error, 1)
 		go func() {
@@ -671,6 +701,7 @@ func TestNMSecretAgent(t *testing.T) {
 }
 
 func TestNMBackendCloseIdempotent(t *testing.T) {
+	t.Parallel()
 	b := newNMBackend(nil)
 	stops := 0
 	watchStops := 0
@@ -695,6 +726,7 @@ func TestNMBackendCloseIdempotent(t *testing.T) {
 }
 
 func TestMapNMSignalToWifiEvent(t *testing.T) {
+	t.Parallel()
 	devPath := dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/2")
 
 	cases := []struct {
@@ -720,7 +752,7 @@ func TestMapNMSignalToWifiEvent(t *testing.T) {
 			name: "LastScan changed -> scan finished",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					nmDeviceWirelessIface,
 					map[string]dbus.Variant{"LastScan": dbus.MakeVariant(int64(12345))},
@@ -752,7 +784,7 @@ func TestMapNMSignalToWifiEvent(t *testing.T) {
 			name: "ActiveAccessPoint changed -> state changed",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					nmDeviceWirelessIface,
 					map[string]dbus.Variant{"ActiveAccessPoint": dbus.MakeVariant(dbus.ObjectPath("/"))},
@@ -766,7 +798,7 @@ func TestMapNMSignalToWifiEvent(t *testing.T) {
 			name: "Bitrate changed ignored",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					nmDeviceWirelessIface,
 					map[string]dbus.Variant{"Bitrate": dbus.MakeVariant(uint32(130000))},
@@ -779,7 +811,7 @@ func TestMapNMSignalToWifiEvent(t *testing.T) {
 			name: "other interface ignored",
 			sig: &dbus.Signal{
 				Path: devPath,
-				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Name: dbusx.PropertiesIface + "." + dbusx.PropertiesChangedMember,
 				Body: []any{
 					nmDeviceIface,
 					map[string]dbus.Variant{"LastScan": dbus.MakeVariant(int64(99))},
@@ -792,6 +824,7 @@ func TestMapNMSignalToWifiEvent(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ev, ok := mapNMSignalToWifiEvent(tc.sig)
 			if ok != tc.wantOK {
 				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
@@ -804,6 +837,7 @@ func TestMapNMSignalToWifiEvent(t *testing.T) {
 }
 
 func TestNMUpdateScanningState(t *testing.T) {
+	t.Parallel()
 	b := newNMBackend(nil)
 	dev := "/org/freedesktop/NetworkManager/Devices/2"
 	t0 := time.Now()
@@ -841,6 +875,7 @@ func TestNMUpdateScanningState(t *testing.T) {
 }
 
 func TestNMPendingConnsLifecycle(t *testing.T) {
+	t.Parallel()
 	b := newNMBackend(nil)
 	connPath := dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/42")
 
@@ -863,6 +898,7 @@ func TestNMPendingConnsLifecycle(t *testing.T) {
 }
 
 func TestMergeConnectionPSK(t *testing.T) {
+	t.Parallel()
 	settings := map[string]map[string]dbus.Variant{
 		"connection": {
 			"id":   dbus.MakeVariant("Cafe"),

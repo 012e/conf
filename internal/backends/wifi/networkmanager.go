@@ -11,6 +11,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 	"conf/internal/registry"
 )
@@ -48,8 +49,6 @@ const (
 	nmAgentManagerIface   = "org.freedesktop.NetworkManager.AgentManager"
 	nmSecretAgentIface    = "org.freedesktop.NetworkManager.SecretAgent"
 
-	dbusPropertiesGetAll = "org.freedesktop.DBus.Properties.GetAll"
-
 	nmDeviceTypeWifi     uint32 = 2
 	nmDeviceStateActive  uint32 = 100
 	nmDeviceStateDeact   uint32 = 110
@@ -78,11 +77,18 @@ const (
 
 // NetworkManagerFactory returns the registry factory for the native NetworkManager D-Bus backend.
 func NetworkManagerFactory() registry.Factory[domain.Wifi] {
+	return networkManagerFactoryWithDial(dbusx.ConnectSystemBus)
+}
+
+func networkManagerFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.Wifi] {
+	if dial == nil {
+		dial = dbusx.ConnectSystemBus
+	}
 	return registry.Factory[domain.Wifi]{
 		Name:     nmBackendName,
 		Priority: 120,
 		Probe: func() registry.ProbeResult {
-			conn, err := dbus.ConnectSystemBus()
+			conn, err := dial()
 			if err != nil {
 				return registry.Fail("NetworkManager D-Bus unavailable: " + formatNMError(err).Error())
 			}
@@ -102,14 +108,14 @@ func NetworkManagerFactory() registry.Factory[domain.Wifi] {
 			for _, p := range devPaths {
 				var props map[string]dbus.Variant
 				if err := conn.Object(nmBusName, p).CallWithContext(
-					ctx, dbusPropertiesGetAll, 0, nmDeviceIface,
+					ctx, dbusx.PropertiesGetAll, 0, nmDeviceIface,
 				).Store(&props); err != nil {
 					continue
 				}
-				if variantUint32(props, "DeviceType") != nmDeviceTypeWifi {
+				if dbusx.VariantUint32(props, "DeviceType") != nmDeviceTypeWifi {
 					continue
 				}
-				if managed := variantBoolPtr(props, "Managed"); managed != nil && !*managed {
+				if managed := dbusx.VariantBoolPtr(props, "Managed"); managed != nil && !*managed {
 					continue
 				}
 				count++
@@ -120,7 +126,7 @@ func NetworkManagerFactory() registry.Factory[domain.Wifi] {
 			return registry.OK(fmt.Sprintf("NetworkManager D-Bus (%d device(s))", count))
 		},
 		New: func() (domain.Wifi, error) {
-			conn, err := dbus.ConnectSystemBus()
+			conn, err := dial()
 			if err != nil {
 				return nil, fmt.Errorf("connect system dbus: %w", err)
 			}
@@ -239,13 +245,13 @@ func (b *nmBackend) Close() error {
 func (b *nmBackend) readWirelessPower(ctx context.Context, conn *dbus.Conn) (bool, error) {
 	var props map[string]dbus.Variant
 	if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
-		ctx, dbusPropertiesGetAll, 0, nmIface,
+		ctx, dbusx.PropertiesGetAll, 0, nmIface,
 	).Store(&props); err != nil {
 		return false, formatNMError(err)
 	}
-	enabled := variantBool(props, "WirelessEnabled")
+	enabled := dbusx.VariantBool(props, "WirelessEnabled")
 	hwEnabled := true
-	if p := variantBoolPtr(props, "WirelessHardwareEnabled"); p != nil {
+	if p := dbusx.VariantBoolPtr(props, "WirelessHardwareEnabled"); p != nil {
 		hwEnabled = *p
 	}
 	return enabled && hwEnabled, nil
@@ -315,7 +321,7 @@ func (b *nmBackend) SetDevicePower(ctx context.Context, devicePath string, on bo
 		return err
 	}
 	return formatNMError(conn.Object(nmBusName, nmRootPath).CallWithContext(
-		ctx, dbusPropertiesSet, 0, nmIface, "WirelessEnabled", dbus.MakeVariant(on),
+		ctx, dbusx.PropertiesSet, 0, nmIface, "WirelessEnabled", dbus.MakeVariant(on),
 	).Err)
 }
 
@@ -344,39 +350,39 @@ func (b *nmBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, error
 	for _, devPath := range devPaths {
 		var devProps map[string]dbus.Variant
 		if err := conn.Object(nmBusName, devPath).CallWithContext(
-			ctx, dbusPropertiesGetAll, 0, nmDeviceIface,
+			ctx, dbusx.PropertiesGetAll, 0, nmDeviceIface,
 		).Store(&devProps); err != nil {
 			continue
 		}
-		if variantUint32(devProps, "DeviceType") != nmDeviceTypeWifi {
+		if dbusx.VariantUint32(devProps, "DeviceType") != nmDeviceTypeWifi {
 			continue
 		}
-		if managed := variantBoolPtr(devProps, "Managed"); managed != nil && !*managed {
+		if managed := dbusx.VariantBoolPtr(devProps, "Managed"); managed != nil && !*managed {
 			continue
 		}
 
 		var wProps map[string]dbus.Variant
 		if err := conn.Object(nmBusName, devPath).CallWithContext(
-			ctx, dbusPropertiesGetAll, 0, nmDeviceWirelessIface,
+			ctx, dbusx.PropertiesGetAll, 0, nmDeviceWirelessIface,
 		).Store(&wProps); err != nil {
 			wProps = map[string]dbus.Variant{}
 		}
 
 		devPathStr := string(devPath)
-		ifaceName := variantString(devProps, "Interface")
-		driver := variantString(devProps, "Driver")
-		hwAddr := variantString(wProps, "HwAddress")
+		ifaceName := dbusx.VariantString(devProps, "Interface")
+		driver := dbusx.VariantString(devProps, "Driver")
+		hwAddr := dbusx.VariantString(wProps, "HwAddress")
 		if hwAddr == "" {
-			hwAddr = variantString(wProps, "PermHwAddress")
+			hwAddr = dbusx.VariantString(wProps, "PermHwAddress")
 		}
-		state := variantUint32(devProps, "State")
-		wirelessMode := variantUint32(wProps, "Mode")
-		wirelessCaps := variantUint32(wProps, "WirelessCapabilities")
-		activeAPPath := variantString(wProps, "ActiveAccessPoint")
+		state := dbusx.VariantUint32(devProps, "State")
+		wirelessMode := dbusx.VariantUint32(wProps, "Mode")
+		wirelessCaps := dbusx.VariantUint32(wProps, "WirelessCapabilities")
+		activeAPPath := dbusx.VariantString(wProps, "ActiveAccessPoint")
 		if activeAPPath == "/" {
 			activeAPPath = ""
 		}
-		lastScan := variantInt64(wProps, "LastScan")
+		lastScan := dbusx.VariantInt64(wProps, "LastScan")
 
 		supportedModes := []string{"station"}
 		if wirelessCaps&nmWifiDeviceCapAP != 0 {
@@ -545,21 +551,21 @@ func listDeviceAPPaths(ctx context.Context, conn *dbus.Conn, devPath dbus.Object
 func readNMAPSnapshot(ctx context.Context, conn *dbus.Conn, apPath dbus.ObjectPath, isActive bool) (nmAPSnapshot, bool) {
 	var props map[string]dbus.Variant
 	if err := conn.Object(nmBusName, apPath).CallWithContext(
-		ctx, dbusPropertiesGetAll, 0, nmAPIface,
+		ctx, dbusx.PropertiesGetAll, 0, nmAPIface,
 	).Store(&props); err != nil {
 		return nmAPSnapshot{}, false
 	}
-	flags := variantUint32(props, "Flags")
-	wpaFlags := variantUint32(props, "WpaFlags")
-	rsnFlags := variantUint32(props, "RsnFlags")
+	flags := dbusx.VariantUint32(props, "Flags")
+	wpaFlags := dbusx.VariantUint32(props, "WpaFlags")
+	rsnFlags := dbusx.VariantUint32(props, "RsnFlags")
 	secType, secLabel := classifyNMSecurity(flags, wpaFlags, rsnFlags)
 
 	return nmAPSnapshot{
 		path:     string(apPath),
-		ssid:     decodeNMSSID(variantBytes(props, "Ssid")),
-		bssid:    variantString(props, "HwAddress"),
-		freqMHz:  variantUint32(props, "Frequency"),
-		strength: variantByte(props, "Strength"),
+		ssid:     decodeNMSSID(dbusx.VariantBytes(props, "Ssid")),
+		bssid:    dbusx.VariantString(props, "HwAddress"),
+		freqMHz:  dbusx.VariantUint32(props, "Frequency"),
+		strength: dbusx.VariantByte(props, "Strength"),
 		flags:    flags,
 		wpaFlags: wpaFlags,
 		rsnFlags: rsnFlags,
@@ -599,29 +605,29 @@ func (b *nmBackend) listSavedProfiles(ctx context.Context, conn *dbus.Conn) ([]n
 
 func parseNMSavedProfile(path string, settings map[string]map[string]dbus.Variant) (nmSavedProfile, bool) {
 	connSec := settings[nmSecConnection]
-	if variantString(connSec, nmKeyType) != nmSecWireless {
+	if dbusx.VariantString(connSec, nmKeyType) != nmSecWireless {
 		return nmSavedProfile{}, false
 	}
 	wifiSec := settings[nmSecWireless]
-	mode := variantString(wifiSec, nmKeyMode)
+	mode := dbusx.VariantString(wifiSec, nmKeyMode)
 	if mode == "ap" {
 		return nmSavedProfile{}, false
 	}
-	ssid := decodeNMSSID(variantBytes(wifiSec, nmKeySSID))
+	ssid := decodeNMSSID(dbusx.VariantBytes(wifiSec, nmKeySSID))
 	if ssid == "" {
-		ssid = variantString(connSec, "id")
+		ssid = dbusx.VariantString(connSec, "id")
 	}
 	if ssid == "" {
 		return nmSavedProfile{}, false
 	}
 
 	autoConnect := true
-	if ptr := variantBoolPtr(connSec, "autoconnect"); ptr != nil {
+	if ptr := dbusx.VariantBoolPtr(connSec, "autoconnect"); ptr != nil {
 		autoConnect = *ptr
 	}
 
 	var lastConnected string
-	ts := variantUint64(connSec, "timestamp")
+	ts := dbusx.VariantUint64(connSec, "timestamp")
 	if ts > 0 {
 		lastConnected = time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
 	}
@@ -630,9 +636,9 @@ func parseNMSavedProfile(path string, settings map[string]map[string]dbus.Varian
 	return nmSavedProfile{
 		path:              path,
 		ssid:              ssid,
-		interfaceName:     strings.TrimSpace(variantString(connSec, "interface-name")),
+		interfaceName:     strings.TrimSpace(dbusx.VariantString(connSec, "interface-name")),
 		secType:           secType,
-		hidden:            variantBool(wifiSec, "hidden"),
+		hidden:            dbusx.VariantBool(wifiSec, "hidden"),
 		autoConnect:       autoConnect,
 		timestamp:         ts,
 		lastConnectedTime: lastConnected,
@@ -681,7 +687,7 @@ func nmProfileSecurityType(sec map[string]dbus.Variant) domain.WifiNetworkType {
 	if len(sec) == 0 {
 		return domain.WifiNetworkOpen
 	}
-	switch strings.ToLower(strings.TrimSpace(variantString(sec, nmKeyMgmt))) {
+	switch strings.ToLower(strings.TrimSpace(dbusx.VariantString(sec, nmKeyMgmt))) {
 	case "wpa-eap", "wpa-eap-suite-b-192":
 		return domain.WifiNetworkEAP
 	case "wpa-psk", "sae":
@@ -822,7 +828,7 @@ func (b *nmBackend) ScanStation(ctx context.Context, devicePath string) error {
 	var lastScan int64
 	var v dbus.Variant
 	if err := conn.Object(nmBusName, p).CallWithContext(
-		ctx, dbusPropertiesGet, 0, nmDeviceWirelessIface, "LastScan",
+		ctx, dbusx.PropertiesGet, 0, nmDeviceWirelessIface, "LastScan",
 	).Store(&v); err == nil {
 		if n, ok := v.Value().(int64); ok {
 			lastScan = n
@@ -858,11 +864,11 @@ func (b *nmBackend) findAPInfo(ctx context.Context, conn *dbus.Conn, apPath dbus
 	for _, devPath := range devPaths {
 		var devProps map[string]dbus.Variant
 		if err := conn.Object(nmBusName, devPath).CallWithContext(
-			ctx, dbusPropertiesGetAll, 0, nmDeviceIface,
+			ctx, dbusx.PropertiesGetAll, 0, nmDeviceIface,
 		).Store(&devProps); err != nil {
 			continue
 		}
-		if variantUint32(devProps, "DeviceType") != nmDeviceTypeWifi {
+		if dbusx.VariantUint32(devProps, "DeviceType") != nmDeviceTypeWifi {
 			continue
 		}
 		for _, p := range listDeviceAPPaths(ctx, conn, devPath, nil) {
@@ -875,7 +881,7 @@ func (b *nmBackend) findAPInfo(ctx context.Context, conn *dbus.Conn, apPath dbus
 			}
 			return nmCachedAP{
 				devicePath: string(devPath),
-				ifaceName:  variantString(devProps, "Interface"),
+				ifaceName:  dbusx.VariantString(devProps, "Interface"),
 				ssid:       snap.ssid,
 				secType:    snap.secType,
 				flags:      snap.flags,
@@ -890,7 +896,7 @@ func (b *nmBackend) findAPInfo(ctx context.Context, conn *dbus.Conn, apPath dbus
 func (b *nmBackend) readNMDeviceInterface(ctx context.Context, conn *dbus.Conn, devPath dbus.ObjectPath) string {
 	var v dbus.Variant
 	if err := conn.Object(nmBusName, devPath).CallWithContext(
-		ctx, dbusPropertiesGet, 0, nmDeviceIface, "Interface",
+		ctx, dbusx.PropertiesGet, 0, nmDeviceIface, "Interface",
 	).Store(&v); err != nil {
 		return ""
 	}
@@ -934,7 +940,7 @@ func (b *nmBackend) waitForActiveConnection(ctx context.Context, conn *dbus.Conn
 	for {
 		var v dbus.Variant
 		if err := conn.Object(nmBusName, acPath).CallWithContext(
-			ctx, dbusPropertiesGet, 0, nmActiveConnIface, "State",
+			ctx, dbusx.PropertiesGet, 0, nmActiveConnIface, "State",
 		).Store(&v); err != nil {
 			if isNMObjectMissingError(err) {
 				return errors.New("connection failed: check passphrase or signal and try again")
@@ -1080,7 +1086,7 @@ func mergeConnectionPSK(settings map[string]map[string]dbus.Variant, passphrase 
 		settings[nmSecWirelessSecurity] = make(map[string]dbus.Variant)
 	}
 	sec := settings[nmSecWirelessSecurity]
-	if strings.TrimSpace(variantString(sec, nmKeyMgmt)) == "" {
+	if strings.TrimSpace(dbusx.VariantString(sec, nmKeyMgmt)) == "" {
 		sec[nmKeyMgmt] = dbus.MakeVariant("wpa-psk")
 	}
 	sec["psk"] = dbus.MakeVariant(passphrase)
@@ -1217,7 +1223,7 @@ func (b *nmBackend) ReadNetworkPassphrase(ctx context.Context, ssid string) (str
 	).Store(&secrets); err != nil {
 		return "", formatNMError(err)
 	}
-	psk := variantString(secrets[nmSecWirelessSecurity], "psk")
+	psk := dbusx.VariantString(secrets[nmSecWirelessSecurity], "psk")
 	if psk == "" {
 		return "", fmt.Errorf("no passphrase found for %q", ssid)
 	}
@@ -1239,10 +1245,10 @@ func (b *nmBackend) SetDeviceMode(ctx context.Context, devicePath string, mode d
 
 	var wProps map[string]dbus.Variant
 	_ = conn.Object(nmBusName, devPath).CallWithContext(
-		ctx, dbusPropertiesGetAll, 0, nmDeviceWirelessIface,
+		ctx, dbusx.PropertiesGetAll, 0, nmDeviceWirelessIface,
 	).Store(&wProps)
-	wirelessMode := variantUint32(wProps, "Mode")
-	wirelessCaps := variantUint32(wProps, "WirelessCapabilities")
+	wirelessMode := dbusx.VariantUint32(wProps, "Mode")
+	wirelessCaps := dbusx.VariantUint32(wProps, "WirelessCapabilities")
 
 	if mode == domain.WifiModeAP {
 		if wirelessCaps != 0 && wirelessCaps&nmWifiDeviceCapAP == 0 {
@@ -1547,67 +1553,4 @@ func formatNMError(err error) error {
 		return errors.New("connection failed or network is no longer available")
 	}
 	return err
-}
-
-func variantBytes(props map[string]dbus.Variant, key string) []byte {
-	v, ok := props[key]
-	if !ok {
-		return nil
-	}
-	b, _ := v.Value().([]byte)
-	return b
-}
-
-func variantByte(props map[string]dbus.Variant, key string) byte {
-	v, ok := props[key]
-	if !ok {
-		return 0
-	}
-	switch val := v.Value().(type) {
-	case byte:
-		return val
-	case uint16:
-		return byte(val)
-	case uint32:
-		return byte(val)
-	case int32:
-		if val >= 0 {
-			return byte(val)
-		}
-	}
-	return 0
-}
-
-func variantUint64(props map[string]dbus.Variant, key string) uint64 {
-	v, ok := props[key]
-	if !ok {
-		return 0
-	}
-	switch val := v.Value().(type) {
-	case uint64:
-		return val
-	case uint32:
-		return uint64(val)
-	case int64:
-		if val >= 0 {
-			return uint64(val)
-		}
-	}
-	return 0
-}
-
-func variantInt64(props map[string]dbus.Variant, key string) int64 {
-	v, ok := props[key]
-	if !ok {
-		return 0
-	}
-	switch val := v.Value().(type) {
-	case int64:
-		return val
-	case int32:
-		return int64(val)
-	case uint64:
-		return int64(val)
-	}
-	return 0
 }

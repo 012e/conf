@@ -85,6 +85,32 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
+  - package: '^conf/internal/dbusx$'
+    shouldOnlyDependsOn:
+      external:
+        - '^github\.com/godbus/dbus/v5(/.+)?$'
+
+  - package: '^conf/internal/dbusx$'
+    shouldNotDependsOn:
+      internal:
+        - '^conf(/.+)?$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Test mock package for D-Bus backends.
+  - package: '^conf/internal/dbusmock$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/dbusx$'
+      external:
+        - '^github\.com/godbus/dbus/v5(/.+)?$'
+
+  - package: '^conf/internal/dbusmock$'
+    shouldNotDependsOn:
+      standard:
+        - '^golang\.org/x/.+$'
+
   # Config depends only on domain and viper.
   - package: '^conf/internal/config$'
     shouldOnlyDependsOn:
@@ -120,6 +146,7 @@ dependenciesRules:
   - package: '^conf/internal/backends/(bluetooth|wifi)$'
     shouldOnlyDependsOn:
       internal:
+        - '^conf/internal/dbusx$'
         - '^conf/internal/domain$'
         - '^conf/internal/execx$'
         - '^conf/internal/registry$'

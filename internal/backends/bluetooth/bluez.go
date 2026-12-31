@@ -12,6 +12,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 	"conf/internal/registry"
 )
@@ -21,9 +22,6 @@ const (
 	bluezBusName     = "org.bluez"
 	bluezRootPath    = dbus.ObjectPath("/")
 	bluezBasePath    = dbus.ObjectPath("/org/bluez")
-
-	dbusObjectManagerGetManagedObjects = "org.freedesktop.DBus.ObjectManager.GetManagedObjects"
-	dbusPropertiesSet                  = "org.freedesktop.DBus.Properties.Set"
 
 	bluezAdapterIface      = "org.bluez.Adapter1"
 	bluezDeviceIface       = "org.bluez.Device1"
@@ -37,11 +35,18 @@ const (
 
 // BluezFactory returns the registry factory for the native BlueZ D-Bus backend.
 func BluezFactory() registry.Factory[domain.Bluetooth] {
+	return bluezFactoryWithDial(dbusx.ConnectSystemBus)
+}
+
+func bluezFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.Bluetooth] {
+	if dial == nil {
+		dial = dbusx.ConnectSystemBus
+	}
 	return registry.Factory[domain.Bluetooth]{
 		Name:     bluezBackendName,
 		Priority: 110,
 		Probe: func() registry.ProbeResult {
-			conn, err := dbus.ConnectSystemBus()
+			conn, err := dial()
 			if err != nil {
 				return registry.Fail("BlueZ D-Bus unavailable: " + err.Error())
 			}
@@ -52,7 +57,7 @@ func BluezFactory() registry.Factory[domain.Bluetooth] {
 
 			var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
 			if err := conn.Object(bluezBusName, bluezRootPath).CallWithContext(
-				ctx, dbusObjectManagerGetManagedObjects, 0,
+				ctx, dbusx.ObjectManagerGetManagedObjects, 0,
 			).Store(&objs); err != nil {
 				return registry.Fail("BlueZ D-Bus unavailable: " + err.Error())
 			}
@@ -64,7 +69,7 @@ func BluezFactory() registry.Factory[domain.Bluetooth] {
 			return registry.OK(fmt.Sprintf("BlueZ D-Bus (%d adapter(s))", len(adapters)))
 		},
 		New: func() (domain.Bluetooth, error) {
-			conn, err := dbus.ConnectSystemBus()
+			conn, err := dial()
 			if err != nil {
 				return nil, fmt.Errorf("connect system dbus: %w", err)
 			}
@@ -165,7 +170,7 @@ func (b *bluezBackend) ListAdapters(ctx context.Context) ([]domain.BluetoothAdap
 	}
 	var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
 	if err := conn.Object(bluezBusName, bluezRootPath).CallWithContext(
-		ctx, dbusObjectManagerGetManagedObjects, 0,
+		ctx, dbusx.ObjectManagerGetManagedObjects, 0,
 	).Store(&objs); err != nil {
 		return nil, err
 	}
@@ -178,7 +183,7 @@ func (b *bluezBackend) setProperty(ctx context.Context, objPath dbus.ObjectPath,
 		return err
 	}
 	return conn.Object(bluezBusName, objPath).CallWithContext(
-		ctx, dbusPropertiesSet, 0, iface, prop, dbus.MakeVariant(val),
+		ctx, dbusx.PropertiesSet, 0, iface, prop, dbus.MakeVariant(val),
 	).Err
 }
 
@@ -396,18 +401,18 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 			continue
 		}
 		name := path.Base(string(objPath))
-		alias := variantString(props, "Alias")
+		alias := dbusx.VariantString(props, "Alias")
 		if alias == "" {
 			alias = name
 		}
 		byPath[objPath] = &domain.BluetoothAdapter{
 			Name:         name,
-			Address:      variantString(props, "Address"),
+			Address:      dbusx.VariantString(props, "Address"),
 			Alias:        alias,
-			Powered:      variantBool(props, "Powered"),
-			Pairable:     variantBool(props, "Pairable"),
-			Discoverable: variantBool(props, "Discoverable"),
-			Discovering:  variantBool(props, "Discovering"),
+			Powered:      dbusx.VariantBool(props, "Powered"),
+			Pairable:     dbusx.VariantBool(props, "Pairable"),
+			Discoverable: dbusx.VariantBool(props, "Discoverable"),
+			Discovering:  dbusx.VariantBool(props, "Discovering"),
 			Devices:      []domain.BluetoothDevice{},
 		}
 	}
@@ -417,14 +422,14 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		if !ok {
 			continue
 		}
-		adapterPath := dbus.ObjectPath(variantString(props, "Adapter"))
+		adapterPath := dbus.ObjectPath(dbusx.VariantString(props, "Adapter"))
 		adapter, ok := byPath[adapterPath]
 		if !ok {
 			continue
 		}
-		addr := variantString(props, "Address")
-		devName := variantString(props, "Name")
-		alias := variantString(props, "Alias")
+		addr := dbusx.VariantString(props, "Address")
+		devName := dbusx.VariantString(props, "Name")
+		alias := dbusx.VariantString(props, "Alias")
 		if alias == "" {
 			if devName != "" {
 				alias = devName
@@ -436,13 +441,13 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 			Address:   addr,
 			Name:      devName,
 			Alias:     alias,
-			Icon:      variantString(props, "Icon"),
-			Paired:    variantBool(props, "Paired"),
-			Trusted:   variantBool(props, "Trusted"),
-			Connected: variantBool(props, "Connected"),
+			Icon:      dbusx.VariantString(props, "Icon"),
+			Paired:    dbusx.VariantBool(props, "Paired"),
+			Trusted:   dbusx.VariantBool(props, "Trusted"),
+			Connected: dbusx.VariantBool(props, "Connected"),
 		}
 		if battProps, hasBatt := ifaces[bluezBatteryIface]; hasBatt {
-			if pct, ok := variantByte(battProps, "Percentage"); ok {
+			if pct, ok := dbusx.VariantByteOK(battProps, "Percentage"); ok {
 				v := int(pct)
 				dev.BatteryPercentage = &v
 			}
@@ -461,37 +466,4 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 		return adapters[i].Name < adapters[j].Name
 	})
 	return adapters
-}
-
-func variantString(props map[string]dbus.Variant, key string) string {
-	v, ok := props[key]
-	if !ok {
-		return ""
-	}
-	switch val := v.Value().(type) {
-	case string:
-		return val
-	case dbus.ObjectPath:
-		return string(val)
-	default:
-		return ""
-	}
-}
-
-func variantBool(props map[string]dbus.Variant, key string) bool {
-	v, ok := props[key]
-	if !ok {
-		return false
-	}
-	b, _ := v.Value().(bool)
-	return b
-}
-
-func variantByte(props map[string]dbus.Variant, key string) (byte, bool) {
-	v, ok := props[key]
-	if !ok {
-		return 0, false
-	}
-	b, ok := v.Value().(byte)
-	return b, ok
 }

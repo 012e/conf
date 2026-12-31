@@ -12,6 +12,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 
+	"conf/internal/dbusx"
 	"conf/internal/domain"
 )
 
@@ -31,21 +32,16 @@ func (b *bluezBackend) StartAgent(ctx context.Context) (<-chan domain.BluetoothA
 	agentPath := dbus.ObjectPath(fmt.Sprintf("/org/conf/agent/%d_%d", os.Getpid(), agentSeq.Add(1)))
 	agent := newBluezAgent()
 
-	if err := conn.Export(agent, agentPath, bluezAgentIface); err != nil {
+	exportCleanup, err := dbusx.ExportWithIntrospect(conn, agent, agentPath, bluezAgentIface, agentIntrospectNode())
+	if err != nil {
 		agent.close()
 		return nil, nil, fmt.Errorf("export bluez agent: %w", err)
-	}
-	if err := conn.Export(introspect.NewIntrospectable(agentIntrospectNode()), agentPath, "org.freedesktop.DBus.Introspectable"); err != nil {
-		_ = conn.Export(nil, agentPath, bluezAgentIface)
-		agent.close()
-		return nil, nil, fmt.Errorf("export bluez agent introspect: %w", err)
 	}
 
 	if err := conn.Object(bluezBusName, bluezBasePath).CallWithContext(
 		ctx, bluezAgentManagerIface+".RegisterAgent", 0, agentPath, "KeyboardDisplay",
 	).Err; err != nil {
-		_ = conn.Export(nil, agentPath, bluezAgentIface)
-		_ = conn.Export(nil, agentPath, "org.freedesktop.DBus.Introspectable")
+		exportCleanup()
 		agent.close()
 		return nil, nil, fmt.Errorf("register bluez agent: %w", err)
 	}
@@ -59,8 +55,7 @@ func (b *bluezBackend) StartAgent(ctx context.Context) (<-chan domain.BluetoothA
 			_ = conn.Object(bluezBusName, bluezBasePath).CallWithContext(
 				unregCtx, bluezAgentManagerIface+".UnregisterAgent", 0, agentPath,
 			).Err
-			_ = conn.Export(nil, agentPath, bluezAgentIface)
-			_ = conn.Export(nil, agentPath, "org.freedesktop.DBus.Introspectable")
+			exportCleanup()
 		})
 	}
 
