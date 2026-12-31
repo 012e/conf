@@ -259,7 +259,6 @@ func TestDesktopDoctorExpectations(t *testing.T) {
 		"power":        "powerprofilesctl",
 		"default-apps": "mimeapps",
 		"default-dirs": "user-dirs",
-		"notify":       "",
 	}
 	if e2eDE() == "gnome" {
 		want["background"] = "gsettings"
@@ -273,6 +272,26 @@ func TestDesktopDoctorExpectations(t *testing.T) {
 	for dom, wantBackend := range want {
 		if got := selected[dom]; got != wantBackend {
 			t.Errorf("doctor[%s] selected = %q, want %q (de=%s session=%s)", dom, got, wantBackend, e2eDE(), e2eSession())
+		}
+	}
+
+	if got := selected["notify"]; got == "" {
+		t.Errorf("doctor[notify] has no active backend for de=%s session=%s", e2eDE(), e2eSession())
+	}
+	if e2eSession() == "wayland" {
+		if got := selected["display"]; got == "" || got == "xrandr" {
+			t.Errorf("doctor[display] selected = %q under wayland; expected native Wayland backend", got)
+		}
+		if got := selected["session"]; got == "" || got == "xset" {
+			t.Errorf("doctor[session] selected = %q under wayland; expected native Wayland backend", got)
+		}
+	}
+	if e2eDE() == "kde" {
+		if got := selected["background"]; got == "" || got == "feh" || got == "xwallpaper" {
+			t.Errorf("doctor[background] selected = %q under kde; expected native KDE backend", got)
+		}
+		if got := selected["cursor"]; got == "" || got == "xcursor" {
+			t.Errorf("doctor[cursor] selected = %q under kde; expected native KDE backend", got)
 		}
 	}
 }

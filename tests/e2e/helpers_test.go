@@ -106,15 +106,5 @@ func requireSystemd(t *testing.T) {
 
 func requireX11Display(t *testing.T) {
 	t.Helper()
-	if e2eSession() == "wayland" {
-		t.Skip("requires native X11 session; running under wayland")
-	}
 	requireEnv(t, "DISPLAY")
-}
-
-func requireDunstSession(t *testing.T) {
-	t.Helper()
-	if de := e2eDE(); de == "gnome" || de == "kde" {
-		t.Skipf("requires standalone dunst notification daemon; %s manages org.freedesktop.Notifications", de)
-	}
 }

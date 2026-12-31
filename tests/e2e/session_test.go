@@ -83,7 +83,7 @@ func TestSessionScreensaverAndSleep(t *testing.T) {
 	}
 
 	if strings.Contains(xsetQ, "DPMS is disabled") || strings.Contains(xsetQ, "server does not have extension for +dpms") {
-		t.Skip("DPMS extension disabled on X server")
+		requireOrSkip(t, false, "DPMS extension disabled on X server")
 	}
 
 	t.Cleanup(func() {
