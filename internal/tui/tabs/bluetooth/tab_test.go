@@ -1,4 +1,4 @@
-package bluetooth
+package bluetooth_test
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"conf/internal/cli"
@@ -20,6 +21,7 @@ import (
 	"conf/internal/registry"
 	"conf/internal/term"
 	"conf/internal/tui"
+	"conf/internal/tui/tabs/bluetooth"
 )
 
 type fakeBasicBluetooth struct {
@@ -52,12 +54,16 @@ func (f *fakeBasicBluetooth) SetPower(mode string) (domain.BluetoothStatus, erro
 type fakeBluetoothManager struct {
 	mu sync.Mutex
 
-	adapters   []domain.BluetoothAdapter
-	listErr    error
-	actionErr  error
-	pairErr    error
-	closeErr   error
-	closeCalls int
+	adapters      []domain.BluetoothAdapter
+	listErr       error
+	actionErr     error
+	pairErr       error
+	trustErr      error
+	connectErr    error
+	disconnectErr error
+	unpairErr     error
+	closeErr      error
+	closeCalls    int
 
 	agentCh     chan domain.BluetoothAuthRequest
 	agentStarts int
@@ -71,6 +77,12 @@ func newFakeManager(adapters []domain.BluetoothAdapter) *fakeBluetoothManager {
 		adapters: cloneAdapters(adapters),
 		agentCh:  make(chan domain.BluetoothAuthRequest, 4),
 	}
+}
+
+func (f *fakeBluetoothManager) setAdapters(adapters []domain.BluetoothAdapter) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.adapters = cloneAdapters(adapters)
 }
 
 func (f *fakeBluetoothManager) record(call string) {
@@ -193,6 +205,9 @@ func (f *fakeBluetoothManager) ConnectDevice(_ context.Context, adapter, address
 	f.record("connect:" + adapter + ":" + address)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.connectErr != nil {
+		return f.connectErr
+	}
 	if f.actionErr != nil {
 		return f.actionErr
 	}
@@ -204,6 +219,9 @@ func (f *fakeBluetoothManager) DisconnectDevice(_ context.Context, adapter, addr
 	f.record("disconnect:" + adapter + ":" + address)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.disconnectErr != nil {
+		return f.disconnectErr
+	}
 	if f.actionErr != nil {
 		return f.actionErr
 	}
@@ -226,6 +244,9 @@ func (f *fakeBluetoothManager) RemoveDevice(_ context.Context, adapter, address 
 	f.record("remove:" + adapter + ":" + address)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.unpairErr != nil {
+		return f.unpairErr
+	}
 	if f.actionErr != nil {
 		return f.actionErr
 	}
@@ -248,6 +269,9 @@ func (f *fakeBluetoothManager) SetDeviceTrusted(_ context.Context, adapter, addr
 	f.record(boolCall("trust:"+adapter, address, trusted))
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.trustErr != nil {
+		return f.trustErr
+	}
 	if f.actionErr != nil {
 		return f.actionErr
 	}
@@ -410,9 +434,10 @@ func collectMsgs(cmd tea.Cmd) []tea.Msg {
 	return []tea.Msg{msg}
 }
 
-// pumpCmd executes non-blocking commands recursively, skipping waitAuthRequestCmd
-// and tick commands (which have infinite/blocking semantics).
-func pumpCmd(tab *Tab, cmd tea.Cmd) []tea.Msg {
+// pumpCmd executes non-blocking commands recursively. It must only be called
+// after loadTab has performed the initial load (so applyLoaded will not emit a
+// blocking waitAuthRequestCmd).
+func pumpCmd(tab tui.Tab, cmd tea.Cmd) []tea.Msg {
 	var seen []tea.Msg
 	for _, msg := range collectMsgs(cmd) {
 		seen = append(seen, msg)
@@ -424,7 +449,18 @@ func pumpCmd(tab *Tab, cmd tea.Cmd) []tea.Msg {
 	return seen
 }
 
-func newTestTab(t *testing.T, b domain.Bluetooth, rfkillDir string) *Tab {
+func loadTab(t *testing.T, tab tui.Tab) {
+	t.Helper()
+	cmd := tab.(tui.RefreshableTab).Refresh()
+	if cmd == nil {
+		return
+	}
+	// Apply initial loadedMsg without executing the returned waitAuthRequestCmd,
+	// which would block waiting on the fake agent channel.
+	tab.Update(cmd())
+}
+
+func newTestTabWithPalette(t *testing.T, b domain.Bluetooth, p term.Palette, rfkillDir string) tui.Tab {
 	t.Helper()
 	if rfkillDir == "" {
 		rfkillDir = t.TempDir()
@@ -433,16 +469,20 @@ func newTestTab(t *testing.T, b domain.Bluetooth, rfkillDir string) *Tab {
 	if b != nil {
 		env.Bluetooth = makeBluetoothReg(b, false)
 	}
-	tab := newTabWithOptions(env, term.Plain(), tabOptions{
-		rfkillDir:       rfkillDir,
-		refreshInterval: -1, // disable background ticks in unit tests
-		spinnerInterval: -1,
+	tab := bluetooth.NewForTest(env, p, rfkillDir)
+	t.Cleanup(func() {
+		if closer, ok := tab.(tui.CloserTab); ok {
+			_ = closer.Close()
+		}
 	})
-	tab.SetFocused(true)
-	// Load initial state synchronously without blocking on agent channel.
-	msg := tab.loadCmd()()
-	tab.Update(msg)
+	tab.(tui.FocusableTab).SetFocused(true)
+	loadTab(t, tab)
 	return tab
+}
+
+func newTestTab(t *testing.T, b domain.Bluetooth, rfkillDir string) tui.Tab {
+	t.Helper()
+	return newTestTabWithPalette(t, b, term.Plain(), rfkillDir)
 }
 
 func writeRFKill(t *testing.T, state string) string {
@@ -469,10 +509,41 @@ func keyType(kt tea.KeyType) tea.KeyMsg {
 	return tea.KeyMsg{Type: kt}
 }
 
-func typeString(tab *Tab, s string) {
+func typeString(tab tui.Tab, s string) {
 	for _, r := range s {
 		tab.Update(keyRune(r))
 	}
+}
+
+func findViewText(view, substr string) (col, row int, ok bool) {
+	for i, line := range strings.Split(view, "\n") {
+		plain := ansi.Strip(line)
+		if idx := strings.Index(plain, substr); idx >= 0 {
+			return idx, i, true
+		}
+	}
+	return 0, 0, false
+}
+
+func findNotification(msgs []tea.Msg) (tui.Notification, bool) {
+	var found tui.Notification
+	var ok bool
+	for _, m := range msgs {
+		if nm, isNotif := m.(tui.NotificationMsg); isNotif {
+			found = nm.Notification
+			ok = true
+		}
+	}
+	return found, ok
+}
+
+func hasMutated(msgs []tea.Msg, action string) bool {
+	for _, m := range msgs {
+		if mm, ok := m.(tui.MutatedMsg); ok && mm.Action == action {
+			return true
+		}
+	}
+	return false
 }
 
 func TestIdentityAndStates(t *testing.T) {
@@ -553,24 +624,24 @@ func TestEmptyAdapterAndHotplug(t *testing.T) {
 	t.Parallel()
 	mgr := newFakeManager(nil)
 	tab := newTestTab(t, mgr, "")
+	modal := tab.(tui.ModalTab)
+
 	view := tab.View(100, 24)
 	if !strings.Contains(view, "No Bluetooth adapters found. Automatically refreshing when an adapter is detected…") {
 		t.Fatalf("expected empty adapter message, got:\n%s", view)
 	}
 	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected tab to stay on sectionPaired with no adapters, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected tab to stay on Paired with no adapters, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyRune('a'))
-	if tab.showAdvanced || tab.section != sectionPaired {
-		t.Fatalf("expected showAdvanced=false and sectionPaired when pressing a with no adapters, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
+	if strings.Contains(tab.View(100, 24), "Advanced") || !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected Advanced hidden when pressing a with no adapters")
 	}
 
 	// Simulate hotplug.
-	mgr.mu.Lock()
-	mgr.adapters = defaultAdapters()
-	mgr.mu.Unlock()
-	pumpCmd(tab, tab.Refresh())
+	mgr.setAdapters(defaultAdapters())
+	pumpCmd(tab, tab.(tui.RefreshableTab).Refresh())
 	view = tab.View(100, 24)
 	if !strings.Contains(view, "Paired Devices") || !strings.Contains(view, "Mouse") || !strings.Contains(view, "Advanced [+]") {
 		t.Fatalf("expected hotplugged paired devices and collapsed Advanced header, got:\n%s", view)
@@ -580,17 +651,17 @@ func TestEmptyAdapterAndHotplug(t *testing.T) {
 	}
 
 	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvanced || tab.showAdvanced {
-		t.Fatalf("expected collapsed Advanced section focused on tab, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter expand") {
+		t.Fatalf("expected collapsed Advanced focused on tab, got %q", tab.ShortHelp())
 	}
 	if collapsedView := tab.View(100, 24); strings.Contains(collapsedView, "hci0") {
 		t.Fatalf("unexpected adapter details while Advanced collapsed:\n%s", collapsedView)
 	}
 
 	tab.Update(keyType(tea.KeyEnter))
-	if !tab.showAdvanced || tab.section != sectionAdvanced || tab.mode != modeNormal || tab.CapturesKeys() {
-		t.Fatalf("expected inline advanced section expanded after hotplug, got showAdvanced=%v section=%d mode=%d captures=%v",
-			tab.showAdvanced, tab.section, tab.mode, tab.CapturesKeys())
+	if !strings.Contains(tab.ShortHelp(), "enter collapse") || modal.CapturesKeys() {
+		t.Fatalf("expected inline advanced section expanded after hotplug, help=%q captures=%v",
+			tab.ShortHelp(), modal.CapturesKeys())
 	}
 	advView := tab.View(100, 24)
 	for _, want := range []string{"Paired Devices", "Advanced [-]", "Adapters", "hci0"} {
@@ -609,12 +680,9 @@ func TestSectionCyclingAndScanToggle(t *testing.T) {
 	tab := newTestTab(t, mgr, "")
 
 	// Not scanning (with adapters): Paired <-> Advanced.
-	if tab.section != sectionPaired {
-		t.Fatalf("expected initial sectionPaired, got %d", tab.section)
-	}
 	help := tab.ShortHelp()
-	if !strings.Contains(help, "tab section") {
-		t.Fatalf("expected 'tab section' in ShortHelp with adapters present, got %q", help)
+	if !strings.Contains(help, "tab section") || !strings.Contains(help, "enter connect") {
+		t.Fatalf("expected initial Paired ShortHelp with 'tab section', got %q", help)
 	}
 	for _, unwanted := range []string{"a advanced", "a hide advanced", "R refresh"} {
 		if strings.Contains(help, unwanted) {
@@ -622,67 +690,64 @@ func TestSectionCyclingAndScanToggle(t *testing.T) {
 		}
 	}
 	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected tab to reach sectionAdvanced when not scanning, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter expand") {
+		t.Fatalf("expected Advanced when not scanning, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected tab to wrap back to sectionPaired, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected wrap back to Paired, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyShiftTab))
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected shift+tab to wrap to sectionAdvanced, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter expand") {
+		t.Fatalf("expected shift+tab to wrap to Advanced, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyRune('l'))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected l to wrap from Advanced to Paired, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected l to wrap from Advanced to Paired, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyRune('h'))
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected h to wrap from Paired to Advanced, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter expand") {
+		t.Fatalf("expected h to wrap from Paired to Advanced, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyRune('l'))
 
 	// Start scanning: Paired -> Discovered -> Advanced -> Paired.
 	_, cmd := tab.Update(keyRune('s'))
 	pumpCmd(tab, cmd)
-	if !tab.isScanning() {
-		t.Fatalf("expected scanning true")
-	}
-	if help := tab.ShortHelp(); !strings.Contains(help, "tab section") {
-		t.Fatalf("expected 'tab section' in ShortHelp while scanning, got %q", help)
+	if !strings.Contains(tab.ShortHelp(), "s stop scan") {
+		t.Fatalf("expected scanning ShortHelp, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyRune('l')) // Paired -> Discovered
-	if tab.section != sectionDiscovered {
-		t.Fatalf("expected sectionDiscovered while scanning, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter pair") {
+		t.Fatalf("expected Discovered while scanning, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyTab)) // Discovered -> Advanced
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected sectionAdvanced after Discovered while scanning, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter expand") {
+		t.Fatalf("expected Advanced after Discovered while scanning, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyTab)) // Advanced -> Paired
-	if tab.section != sectionPaired {
-		t.Fatalf("expected wrap to sectionPaired while scanning, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected wrap to Paired while scanning, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyRune('h')) // Paired -> Advanced
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected h to wrap to sectionAdvanced, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter expand") {
+		t.Fatalf("expected h to wrap to Advanced, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyShiftTab)) // Advanced -> Discovered
-	if tab.section != sectionDiscovered {
-		t.Fatalf("expected shift+tab to reach sectionDiscovered, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter pair") {
+		t.Fatalf("expected shift+tab to reach Discovered, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyShiftTab)) // Discovered -> Paired
-	if tab.section != sectionPaired {
-		t.Fatalf("expected shift+tab to return to sectionPaired, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected shift+tab to return to Paired, got %q", tab.ShortHelp())
 	}
 	tab.Update(keyType(tea.KeyTab)) // Paired -> Discovered
 
 	// Stop scanning while focused on Discovered -> auto-switches to Paired.
 	_, cmd = tab.Update(keyRune('s'))
 	pumpCmd(tab, cmd)
-	if tab.section != sectionPaired {
-		t.Fatalf("expected fallback to sectionPaired when scan stops, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected fallback to Paired when scan stops, got %q", tab.ShortHelp())
 	}
 }
 
@@ -690,28 +755,32 @@ func TestPairedDeviceActions(t *testing.T) {
 	t.Parallel()
 	mgr := newFakeManager(defaultAdapters())
 	tab := newTestTab(t, mgr, "")
+	modal := tab.(tui.ModalTab)
 
 	if help := tab.ShortHelp(); strings.Contains(help, "f fav") {
 		t.Fatalf("unexpected 'f fav' in ShortHelp: %q", help)
 	}
 
 	// Default sorting: AA (Mouse, connected, untrusted) then BB (Headphones, disconnected, trusted).
-	if tab.paired[0].Address != "AA:AA:AA:AA:AA:AA" {
-		t.Fatalf("expected Mouse first, got %s", tab.paired[0].Address)
+	view := tab.View(100, 30)
+	mouseIdx := strings.Index(view, "Mouse")
+	hpIdx := strings.Index(view, "Headphones")
+	if mouseIdx < 0 || hpIdx < 0 || mouseIdx >= hpIdx {
+		t.Fatalf("expected Mouse before Headphones in:\n%s", view)
 	}
 
 	// Toggle connect (Mouse is connected -> disconnect).
 	_, cmd := tab.Update(keyType(tea.KeyEnter))
 	pumpCmd(tab, cmd)
-	if tab.paired[0].Connected {
-		t.Fatalf("expected Mouse disconnected")
+	if !slices.Contains(mgr.getCalls(), "disconnect:hci0:AA:AA:AA:AA:AA:AA") {
+		t.Fatalf("expected Mouse disconnect call, got %v", mgr.getCalls())
 	}
 
 	// Toggle trust (Mouse is untrusted -> trust).
 	_, cmd = tab.Update(keyRune('t'))
 	pumpCmd(tab, cmd)
-	if !tab.paired[0].Trusted {
-		t.Fatalf("expected Mouse trusted")
+	if !slices.Contains(mgr.getCalls(), "trust:hci0:AA:AA:AA:AA:AA:AA:on") {
+		t.Fatalf("expected Mouse trust call, got %v", mgr.getCalls())
 	}
 
 	// Select Headphones (index 1).
@@ -719,41 +788,43 @@ func TestPairedDeviceActions(t *testing.T) {
 
 	// Rename modal: open, edit, save.
 	tab.Update(keyRune('e'))
-	if !tab.CapturesKeys() {
-		t.Fatalf("expected CapturesKeys in modeSetAlias")
+	if !modal.CapturesKeys() {
+		t.Fatalf("expected CapturesKeys in alias modal")
 	}
-	// Clear existing "Headphones" and type "Sony".
 	for range len("Headphones") {
 		tab.Update(keyType(tea.KeyBackspace))
 	}
 	typeString(tab, "Sony")
 	_, cmd = tab.Update(keyType(tea.KeyEnter))
 	pumpCmd(tab, cmd)
-	if tab.CapturesKeys() {
+	if modal.CapturesKeys() {
 		t.Fatalf("expected CapturesKeys false after rename")
 	}
-	if tab.paired[1].Alias != "Sony" {
-		t.Fatalf("expected renamed alias Sony, got %q", tab.paired[1].Alias)
+	if !slices.Contains(mgr.getCalls(), "alias:hci0:BB:BB:BB:BB:BB:BB:Sony") {
+		t.Fatalf("expected rename call for Sony, got %v", mgr.getCalls())
+	}
+	if !strings.Contains(tab.View(100, 30), "Sony") {
+		t.Fatalf("expected renamed alias Sony in view:\n%s", tab.View(100, 30))
 	}
 
 	// Unpair confirm: default No, cancel, reopen, confirm Yes.
 	tab.Update(keyRune('u'))
-	if !tab.CapturesKeys() {
-		t.Fatalf("expected CapturesKeys in modeUnpairConfirm")
-	}
-	if tab.unpairConfirm {
-		t.Fatalf("expected default unpairConfirm = false")
+	if !modal.CapturesKeys() {
+		t.Fatalf("expected CapturesKeys in unpair confirm modal")
 	}
 	tab.Update(keyType(tea.KeyEnter)) // cancels because default is No
-	if len(tab.paired) != 2 {
-		t.Fatalf("expected device not removed on default No")
+	if slices.Contains(mgr.getCalls(), "remove:hci0:BB:BB:BB:BB:BB:BB") {
+		t.Fatalf("expected device not removed on default No, got %v", mgr.getCalls())
 	}
 	tab.Update(keyRune('u'))
 	tab.Update(keyRune('l')) // toggle to Yes
 	_, cmd = tab.Update(keyType(tea.KeyEnter))
 	pumpCmd(tab, cmd)
-	if len(tab.paired) != 1 {
-		t.Fatalf("expected 1 paired device after unpair, got %d", len(tab.paired))
+	if !slices.Contains(mgr.getCalls(), "remove:hci0:BB:BB:BB:BB:BB:BB") {
+		t.Fatalf("expected remove call after confirming Yes, got %v", mgr.getCalls())
+	}
+	if strings.Contains(tab.View(100, 30), "Sony") {
+		t.Fatalf("expected Sony removed from view:\n%s", tab.View(100, 30))
 	}
 }
 
@@ -763,794 +834,297 @@ func TestDiscoveredSortingAndPairWorkflow(t *testing.T) {
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)
 	tab := newTestTab(t, mgr, "")
+	modal := tab.(tui.ModalTab)
 
 	// Discovered sorting: named first (Alpha Keyboard, Zebra Speaker), then MAC aliases (EE, FF).
-	wantOrder := []string{
-		"DD:DD:DD:DD:DD:DD",
-		"CC:CC:CC:CC:CC:CC",
+	view := tab.View(100, 30)
+	order := []string{
+		"Alpha Keyboard",
+		"Zebra Speaker",
 		"EE:EE:EE:EE:EE:EE",
 		"FF:FF:FF:FF:FF:FF",
 	}
-	if len(tab.discovered) != len(wantOrder) {
-		t.Fatalf("got %d discovered, want %d", len(tab.discovered), len(wantOrder))
-	}
-	for i, want := range wantOrder {
-		if tab.discovered[i].Address != want {
-			t.Errorf("discovered[%d] = %s, want %s", i, tab.discovered[i].Address, want)
+	prev := -1
+	for _, label := range order {
+		idx := strings.Index(view, label)
+		if idx < 0 {
+			t.Fatalf("expected %q in view:\n%s", label, view)
 		}
+		if idx <= prev {
+			t.Fatalf("expected %q after previous item in view:\n%s", label, view)
+		}
+		prev = idx
 	}
 
-	// Move to Discovered section and simulate an open display passkey modal during pairing.
+	// Move to Discovered section and initiate pair via Enter.
 	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionDiscovered {
-		t.Fatalf("expected sectionDiscovered, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter pair") {
+		t.Fatalf("expected Discovered section focused, got %q", tab.ShortHelp())
 	}
-	tab.Update(authRequestMsg{
-		req: domain.BluetoothAuthRequest{
-			Kind:    domain.BluetoothAuthDisplayPasskey,
-			Device:  "DD:DD:DD:DD:DD:DD",
-			Passkey: 1234,
-			Entered: 2,
-		},
-	})
-	if tab.mode != modeAuthDisplayPasskey || !tab.CapturesKeys() {
-		t.Fatalf("expected modeAuthDisplayPasskey")
+	_, cmd := tab.Update(keyType(tea.KeyEnter))
+
+	// Deliver a display passkey modal while pair is in flight.
+	tab.Update(bluetooth.AuthRequestMsg(domain.BluetoothAuthRequest{
+		Kind:    domain.BluetoothAuthDisplayPasskey,
+		Device:  "DD:DD:DD:DD:DD:DD",
+		Passkey: 1234,
+		Entered: 2,
+	}))
+	if !modal.CapturesKeys() {
+		t.Fatalf("expected display passkey modal open")
 	}
 
-	// Initiate pair directly (bypassing modal key capture for the test of pairDoneMsg).
-	cmd := tab.pairDeviceCmd("hci0", tab.discovered[0].BluetoothDevice)
+	// Complete the in-flight pair command.
 	msgs := pumpCmd(tab, cmd)
-
-	if tab.mode != modeNormal {
+	if modal.CapturesKeys() {
 		t.Fatalf("expected display passkey modal auto-dismissed on pair completion")
 	}
-	if tab.section != sectionPaired {
-		t.Fatalf("expected focus moved to sectionPaired after pair, got %d", tab.section)
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
+		t.Fatalf("expected focus moved to Paired after pair, got %q", tab.ShortHelp())
 	}
 
 	calls := mgr.getCalls()
-	var sawPair, sawTrust, sawConnect bool
-	for _, c := range calls {
-		if c == "pair:hci0:DD:DD:DD:DD:DD:DD" {
-			sawPair = true
-		}
-		if c == "trust:hci0:DD:DD:DD:DD:DD:DD:on" {
-			sawTrust = true
-		}
-		if c == "connect:hci0:DD:DD:DD:DD:DD:DD" {
-			sawConnect = true
+	for _, want := range []string{
+		"pair:hci0:DD:DD:DD:DD:DD:DD",
+		"trust:hci0:DD:DD:DD:DD:DD:DD:on",
+		"connect:hci0:DD:DD:DD:DD:DD:DD",
+	} {
+		if !slices.Contains(calls, want) {
+			t.Fatalf("expected %q in calls %v", want, calls)
 		}
 	}
-	if !sawPair || !sawTrust || !sawConnect {
-		t.Fatalf("expected pair+trust+connect sequence, got %v", calls)
-	}
-	var sawMutated bool
-	for _, m := range msgs {
-		if mm, ok := m.(tui.MutatedMsg); ok && mm.Action == "pair" {
-			sawMutated = true
-		}
-	}
-	if !sawMutated {
-		t.Errorf("expected MutatedMsg for pair")
+	if !hasMutated(msgs, "pair") {
+		t.Errorf("expected MutatedMsg for pair, got %v", msgs)
 	}
 }
 
-func TestAdvancedAdapterSectionAndMultiAdapterDevices(t *testing.T) {
+func TestConnectErrorWorkflow(t *testing.T) {
 	t.Parallel()
-	adapters := defaultAdapters()
-	adapters[0].Powered = false
-	adapters = append(adapters, domain.BluetoothAdapter{
-		Name:         "hci1",
-		Address:      "66:77:88:99:AA:BB",
-		Alias:        "USB Dongle",
-		Powered:      true,
-		Pairable:     false,
-		Discoverable: false,
-		Devices: []domain.BluetoothDevice{
-			{
-				Address:   "11:22:33:44:55:66",
-				Alias:     "Dongle Headset",
-				Icon:      "audio-headphones",
-				Paired:    true,
-				Trusted:   true,
-				Connected: false,
-			},
-		},
+
+	t.Run("paired connect error", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		mgr.connectErr = errors.New("br-connection-page-timeout")
+		tab := newTestTab(t, mgr, "")
+
+		// Select Headphones (index 1, disconnected).
+		tab.Update(keyRune('j'))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		msgs := pumpCmd(tab, cmd)
+
+		notif, ok := findNotification(msgs)
+		if !ok || notif.Kind != tui.NotificationError {
+			t.Fatalf("expected NotificationError, got ok=%v %+v", ok, notif)
+		}
+		if !strings.Contains(notif.Text, "Headphones") || !strings.Contains(notif.Text, "didn't respond") {
+			t.Fatalf("expected alias and error class in notification, got %q", notif.Text)
+		}
 	})
-	mgr := newFakeManager(adapters)
-	tab := newTestTab(t, mgr, "")
 
-	if tab.showAdvanced || tab.section != sectionPaired {
-		t.Fatalf("expected Advanced collapsed by default, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-	initHelp := tab.ShortHelp()
-	for _, unwanted := range []string{"a advanced", "a hide advanced", "R refresh"} {
-		if strings.Contains(initHelp, unwanted) {
-			t.Fatalf("unexpected %q in ShortHelp: %q", unwanted, initHelp)
+	t.Run("post-pair trust failure", func(t *testing.T) {
+		t.Parallel()
+		adapters := defaultAdapters()
+		adapters[0].Discovering = true
+		mgr := newFakeManager(adapters)
+		mgr.trustErr = errors.New("trust denied")
+		tab := newTestTab(t, mgr, "")
+
+		tab.Update(keyType(tea.KeyTab))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		msgs := pumpCmd(tab, cmd)
+
+		notif, ok := findNotification(msgs)
+		if !ok || notif.Kind != tui.NotificationError {
+			t.Fatalf("expected NotificationError, got ok=%v %+v", ok, notif)
+		}
+		if !strings.Contains(notif.Text, "Alpha Keyboard") || !strings.Contains(notif.Text, "trusted") {
+			t.Fatalf("expected device alias and trust error in notification, got %q", notif.Text)
+		}
+		calls := mgr.getCalls()
+		if !slices.Contains(calls, "pair:hci0:DD:DD:DD:DD:DD:DD") || !slices.Contains(calls, "trust:hci0:DD:DD:DD:DD:DD:DD:on") {
+			t.Fatalf("expected pair and trust calls, got %v", calls)
+		}
+		if slices.Contains(calls, "connect:hci0:DD:DD:DD:DD:DD:DD") {
+			t.Fatalf("expected connect skipped after trust error, got %v", calls)
+		}
+		if !hasMutated(msgs, "pair") {
+			t.Fatalf("expected MutatedMsg for pair, got %v", msgs)
+		}
+		if !strings.Contains(tab.ShortHelp(), "enter connect") {
+			t.Fatalf("expected focus moved to Paired, got %q", tab.ShortHelp())
+		}
+	})
+
+	t.Run("post-pair connect failure", func(t *testing.T) {
+		t.Parallel()
+		adapters := defaultAdapters()
+		adapters[0].Discovering = true
+		mgr := newFakeManager(adapters)
+		mgr.connectErr = errors.New("br-connection-page-timeout")
+		tab := newTestTab(t, mgr, "")
+
+		tab.Update(keyType(tea.KeyTab))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		msgs := pumpCmd(tab, cmd)
+
+		notif, ok := findNotification(msgs)
+		if !ok || notif.Kind != tui.NotificationError {
+			t.Fatalf("expected NotificationError, got ok=%v %+v", ok, notif)
+		}
+		if !strings.Contains(notif.Text, "Alpha Keyboard") || !strings.Contains(notif.Text, "paired") || !strings.Contains(notif.Text, "connect") {
+			t.Fatalf("expected paired connect error with alias, got %q", notif.Text)
+		}
+		if !hasMutated(msgs, "pair") {
+			t.Fatalf("expected MutatedMsg for pair, got %v", msgs)
+		}
+		if !strings.Contains(tab.ShortHelp(), "enter connect") {
+			t.Fatalf("expected focus moved to Paired, got %q", tab.ShortHelp())
+		}
+	})
+}
+
+func TestLoadingStatus(t *testing.T) {
+	t.Parallel()
+
+	assertNoNotification := func(t *testing.T, cmd tea.Cmd, label string) {
+		t.Helper()
+		for _, sub := range collectMsgs(cmd) {
+			if nm, ok := sub.(tui.NotificationMsg); ok {
+				t.Fatalf("%s: expected no NotificationMsg while loading, got %+v", label, nm)
+			}
 		}
 	}
 
-	view := tab.View(100, 30)
-	for _, want := range []string{"Mouse", "Headphones", "Dongle Headset", "Advanced [+]"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("expected %q in view, got:\n%s", want, view)
-		}
-	}
-	for _, unwanted := range []string{"Adapter", "hci0", "hci1", "Laptop BT", "USB Dongle"} {
-		if strings.Contains(view, unwanted) {
-			t.Fatalf("unexpected %q in view:\n%s", unwanted, view)
-		}
-	}
+	t.Run("paired connect spinner duplicate guard and completion", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "")
 
-	// Pressing 'a' is a no-op.
-	tab.Update(keyRune('a'))
-	if tab.showAdvanced || tab.section != sectionPaired {
-		t.Fatalf("expected 'a' to do nothing, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
+		// Select Headphones (index 1, disconnected).
+		tab.Update(keyRune('j'))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		if cmd == nil {
+			t.Fatalf("expected connect command after Enter")
+		}
 
-	// Adapter shortcut keys do nothing while Advanced is hidden / focus is on Paired.
-	for _, r := range []rune{'o', 'p', 'd'} {
-		_, cmd := tab.Update(keyRune(r))
+		viewBefore := tab.View(100, 30)
+		if !strings.Contains(viewBefore, "Connecting") {
+			t.Fatalf("expected loading 'Connecting' state in view:\n%s", viewBefore)
+		}
+
+		// Duplicate Enter while busy is ignored and produces no extra command/backend calls.
+		_, dupCmd := tab.Update(keyType(tea.KeyEnter))
+		if dupCmd != nil {
+			t.Fatalf("expected nil cmd from duplicate Enter while busy")
+		}
+		if calls := mgr.getCalls(); len(calls) != 0 {
+			t.Fatalf("expected 0 backend calls from duplicate Enter before cmd runs, got %v", calls)
+		}
+
+		// Spinner tick updates the rendered view without emitting a notification.
+		_, tickCmd := tab.Update(bluetooth.SpinnerTickMsg())
+		viewAfter := tab.View(100, 30)
+		if viewAfter == viewBefore || !strings.Contains(viewAfter, "Connecting") {
+			t.Fatalf("expected spinner tick to update loading view:\nbefore:\n%s\nafter:\n%s", viewBefore, viewAfter)
+		}
+		assertNoNotification(t, tickCmd, "spinner tick")
+
+		// Completing the command clears busy state and emits NotificationSuccess.
+		msgs := pumpCmd(tab, cmd)
+		if view := tab.View(100, 30); strings.Contains(view, "Connecting") {
+			t.Fatalf("expected inline 'Connecting' cleared after completion:\n%s", view)
+		}
+		notif, ok := findNotification(msgs)
+		if !ok || notif.Kind != tui.NotificationSuccess || !strings.Contains(notif.Text, "Headphones") {
+			t.Fatalf("unexpected final NotificationMsg: ok=%v %+v", ok, notif)
+		}
+		if calls := mgr.getCalls(); len(calls) != 1 {
+			t.Fatalf("expected exactly 1 connect call, got %v", calls)
+		}
+	})
+
+	t.Run("paired disconnect", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "")
+
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		if cmd == nil {
+			t.Fatalf("expected disconnect command")
+		}
+		if view := tab.View(100, 30); !strings.Contains(view, "Disconnecting") {
+			t.Fatalf("expected 'Disconnecting' in view:\n%s", view)
+		}
+
 		pumpCmd(tab, cmd)
-	}
-	if calls := mgr.getCalls(); len(calls) != 0 {
-		t.Fatalf("expected no backend calls for o/p/d in normal mode, got %v", calls)
-	}
-
-	hasCall := func(want string) bool {
-		return slices.Contains(mgr.getCalls(), want)
-	}
-
-	// Dongle Headset (11:22:...) sorts first -> connect targets hci1.
-	_, cmd := tab.Update(keyType(tea.KeyEnter))
-	pumpCmd(tab, cmd)
-	if !hasCall("connect:hci1:11:22:33:44:55:66") {
-		t.Fatalf("expected connect:hci1:11:22:33:44:55:66, got %v", mgr.getCalls())
-	}
-
-	// Mouse (AA:AA:..., connected) sorts second -> disconnect targets hci0.
-	tab.Update(keyRune('j'))
-	_, cmd = tab.Update(keyType(tea.KeyEnter))
-	pumpCmd(tab, cmd)
-	if !hasCall("disconnect:hci0:AA:AA:AA:AA:AA:AA") {
-		t.Fatalf("expected disconnect:hci0:AA:AA:AA:AA:AA:AA, got %v", mgr.getCalls())
-	}
-
-	// Scan prefers powered adapter (hci1) and stops it when toggled off.
-	_, cmd = tab.Update(keyRune('s'))
-	pumpCmd(tab, cmd)
-	if !hasCall("start-discovery:hci1") {
-		t.Fatalf("expected start-discovery:hci1, got %v", mgr.getCalls())
-	}
-	_, cmd = tab.Update(keyRune('s'))
-	pumpCmd(tab, cmd)
-	if !hasCall("stop-discovery:hci1") {
-		t.Fatalf("expected stop-discovery:hci1, got %v", mgr.getCalls())
-	}
-
-	// Focus collapsed Advanced header with Tab.
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvanced || tab.showAdvanced {
-		t.Fatalf("expected collapsed Advanced focused, got section=%d showAdvanced=%v", tab.section, tab.showAdvanced)
-	}
-	collapsedHelp := tab.ShortHelp()
-	if !strings.Contains(collapsedHelp, "enter expand") {
-		t.Fatalf("expected 'enter expand' in collapsed ShortHelp, got %q", collapsedHelp)
-	}
-	for _, unwanted := range []string{"o power", "a advanced", "a hide advanced", "R refresh"} {
-		if strings.Contains(collapsedHelp, unwanted) {
-			t.Fatalf("unexpected %q in collapsed ShortHelp: %q", unwanted, collapsedHelp)
+		if view := tab.View(100, 30); strings.Contains(view, "Disconnecting") {
+			t.Fatalf("expected 'Disconnecting' cleared after completion:\n%s", view)
 		}
-	}
-	// o/p/d, j/k, and mouse wheel do nothing while collapsed.
-	callsBeforeCollapsed := len(mgr.getCalls())
-	selBeforeCollapsed := tab.selectedAdapter
-	for _, r := range []rune{'o', 'p', 'd', 'j', 'k'} {
-		_, cmd = tab.Update(keyRune(r))
+		if calls := mgr.getCalls(); len(calls) != 1 {
+			t.Fatalf("expected 1 disconnect call, got %v", calls)
+		}
+	})
+
+	t.Run("paired unpair", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "")
+
+		tab.Update(keyRune('u'))
+		_, cmd := tab.Update(keyRune('y'))
+		if cmd == nil {
+			t.Fatalf("expected unpair command")
+		}
+		if view := tab.View(100, 30); !strings.Contains(view, "Unpairing") {
+			t.Fatalf("expected 'Unpairing' in view:\n%s", view)
+		}
+
 		pumpCmd(tab, cmd)
-	}
-	tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
-	if len(mgr.getCalls()) != callsBeforeCollapsed {
-		t.Fatalf("expected no calls while Advanced collapsed, got %v", mgr.getCalls()[callsBeforeCollapsed:])
-	}
-	if tab.selectedAdapter != selBeforeCollapsed {
-		t.Fatalf("expected selectedAdapter unchanged while collapsed: got %d want %d", tab.selectedAdapter, selBeforeCollapsed)
-	}
-
-	// Expand Advanced inline section with Enter; focus remains on container header.
-	tab.Update(keyType(tea.KeyEnter))
-	if !tab.showAdvanced || tab.section != sectionAdvanced || tab.mode != modeNormal || tab.CapturesKeys() {
-		t.Fatalf("expected inline Advanced section focused with modeNormal, got showAdvanced=%v section=%d mode=%d captures=%v",
-			tab.showAdvanced, tab.section, tab.mode, tab.CapturesKeys())
-	}
-	if tab.selectedAdapter != 1 {
-		t.Fatalf("expected default selectedAdapter=1 (hci1), got %d", tab.selectedAdapter)
-	}
-
-	containerHelp := tab.ShortHelp()
-	for _, want := range []string{"tab section", "enter collapse"} {
-		if !strings.Contains(containerHelp, want) {
-			t.Fatalf("expected %q in Advanced container ShortHelp, got %q", want, containerHelp)
+		if view := tab.View(100, 30); strings.Contains(view, "Unpairing") {
+			t.Fatalf("expected 'Unpairing' cleared after completion:\n%s", view)
 		}
-	}
-	for _, unwanted := range []string{"o power", "a advanced", "a hide advanced", "R refresh"} {
-		if strings.Contains(containerHelp, unwanted) {
-			t.Fatalf("unexpected %q in Advanced container ShortHelp: %q", unwanted, containerHelp)
+		if calls := mgr.getCalls(); len(calls) != 1 {
+			t.Fatalf("expected 1 remove call, got %v", calls)
 		}
-	}
+	})
 
-	// Adapter shortcuts do nothing while focused on the Advanced container header.
-	callsBeforeContainer := len(mgr.getCalls())
-	for _, r := range []rune{'o', 'p', 'd'} {
-		_, cmd = tab.Update(keyRune(r))
+	t.Run("discovered pair", func(t *testing.T) {
+		t.Parallel()
+		adapters := defaultAdapters()
+		adapters[0].Discovering = true
+		mgr := newFakeManager(adapters)
+		tab := newTestTab(t, mgr, "")
+
+		tab.Update(keyType(tea.KeyTab))
+		_, cmd := tab.Update(keyType(tea.KeyEnter))
+		if cmd == nil {
+			t.Fatalf("expected pair command")
+		}
+		if view := tab.View(100, 30); !strings.Contains(view, "Pairing") {
+			t.Fatalf("expected 'Pairing' in view:\n%s", view)
+		}
+
 		pumpCmd(tab, cmd)
-	}
-	if len(mgr.getCalls()) != callsBeforeContainer {
-		t.Fatalf("expected no adapter calls on Advanced container header, got %v", mgr.getCalls()[callsBeforeContainer:])
-	}
-
-	// Move into the Adapters child subsection with Tab.
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected tab from Advanced to focus Adapters subsection (%d), got %d", sectionAdvancedAdapters, tab.section)
-	}
-	help := tab.ShortHelp()
-	for _, want := range []string{"tab section", "j/k select", "o power", "p pairable", "d discoverable"} {
-		if !strings.Contains(help, want) {
-			t.Fatalf("expected %q in Adapters ShortHelp, got %q", want, help)
+		if view := tab.View(100, 30); strings.Contains(view, "Pairing") {
+			t.Fatalf("expected 'Pairing' cleared after completion:\n%s", view)
 		}
-	}
-	for _, unwanted := range []string{"enter collapse", "a advanced", "a hide advanced", "R refresh"} {
-		if strings.Contains(help, unwanted) {
-			t.Fatalf("unexpected %q in Adapters ShortHelp: %q", unwanted, help)
-		}
-	}
+	})
 
-	// Render section at narrow and wide sizes and verify clamping and contents.
-	for _, size := range []struct{ w, h int }{{50, 18}, {120, 35}} {
-		secView := tab.View(size.w, size.h)
-		lines := strings.Split(secView, "\n")
-		if len(lines) > size.h {
-			t.Errorf("%dx%d: got %d lines, want <= %d", size.w, size.h, len(lines), size.h)
+	t.Run("narrow viewport clamping with disconnecting", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeManager(defaultAdapters())
+		tab := newTestTab(t, mgr, "")
+
+		tab.Update(keyType(tea.KeyEnter))
+		view := tab.View(50, 18)
+		lines := strings.Split(view, "\n")
+		if len(lines) > 18 {
+			t.Fatalf("got %d lines, want <= 18", len(lines))
 		}
 		for i, l := range lines {
-			if w := lipgloss.Width(l); w > size.w {
-				t.Errorf("%dx%d line %d width %d > %d: %q", size.w, size.h, i, w, size.w, l)
+			if w := lipgloss.Width(l); w > 50 {
+				t.Errorf("line %d width %d > 50: %q", i, w, l)
 			}
-		}
-		for _, want := range []string{"Paired Devices", "Advanced [-]", "Adapters", "hci0", "hci1"} {
-			if !strings.Contains(secView, want) {
-				t.Errorf("%dx%d: expected %q in view:\n%s", size.w, size.h, want, secView)
-			}
-		}
-		if strings.Contains(secView, "Advanced — Adapters") {
-			t.Errorf("%dx%d: unexpected combined 'Advanced — Adapters' header in view:\n%s", size.w, size.h, secView)
-		}
-		if size.w >= 120 {
-			for _, want := range []string{"Laptop BT", "USB Dongle"} {
-				if !strings.Contains(secView, want) {
-					t.Errorf("%dx%d: expected %q in view:\n%s", size.w, size.h, want, secView)
-				}
-			}
-		}
-	}
-
-	// Section cycling: Paired -> Advanced -> Adapters -> Paired (and reverse).
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected tab from Adapters to wrap to Paired, got %d", tab.section)
-	}
-	// Adapter shortcut keys do nothing while focused on Paired even with Advanced visible.
-	callsBefore := len(mgr.getCalls())
-	for _, r := range []rune{'o', 'p', 'd'} {
-		_, cmd = tab.Update(keyRune(r))
-		pumpCmd(tab, cmd)
-	}
-	if len(mgr.getCalls()) != callsBefore {
-		t.Fatalf("expected no adapter calls for o/p/d when focused on Paired, got %v", mgr.getCalls()[callsBefore:])
-	}
-	tab.Update(keyType(tea.KeyShiftTab))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected shift+tab from Paired to reach Adapters, got %d", tab.section)
-	}
-	tab.Update(keyType(tea.KeyShiftTab))
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected shift+tab from Adapters to reach Advanced, got %d", tab.section)
-	}
-	tab.Update(keyRune('l'))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected l from Advanced to reach Adapters, got %d", tab.section)
-	}
-	tab.Update(keyRune('l'))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected l from Adapters to wrap to Paired, got %d", tab.section)
-	}
-	tab.Update(keyRune('h'))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected h from Paired to wrap to Adapters, got %d", tab.section)
-	}
-
-	// Include Discovered when scanning: Paired -> Discovered -> Advanced -> Adapters -> Paired.
-	_, cmd = tab.Update(keyRune('s'))
-	pumpCmd(tab, cmd)
-	tab.section = sectionPaired
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionDiscovered {
-		t.Fatalf("expected Paired -> Discovered while scanning, got %d", tab.section)
-	}
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvanced {
-		t.Fatalf("expected Discovered -> Advanced while scanning, got %d", tab.section)
-	}
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected Advanced -> Adapters while scanning, got %d", tab.section)
-	}
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected Adapters -> Paired wrap while scanning, got %d", tab.section)
-	}
-	_, cmd = tab.Update(keyRune('s'))
-	pumpCmd(tab, cmd)
-	tab.section = sectionAdvancedAdapters
-
-	// Toggle power, pairable, discoverable on hci1.
-	for _, r := range []rune{'o', 'p', 'd'} {
-		_, cmd = tab.Update(keyRune(r))
-		pumpCmd(tab, cmd)
-	}
-	if tab.adapters[1].Powered || !tab.adapters[1].Pairable || !tab.adapters[1].Discoverable {
-		t.Fatalf("unexpected hci1 state: %+v", tab.adapters[1])
-	}
-	for _, want := range []string{
-		"adapter-power:hci1:off",
-		"adapter-pairable:hci1:on",
-		"adapter-discoverable:hci1:on",
-	} {
-		if !hasCall(want) {
-			t.Fatalf("expected call %q, got %v", want, mgr.getCalls())
-		}
-	}
-
-	// Switch to hci0 and power it on.
-	tab.Update(keyRune('k'))
-	if tab.selectedAdapter != 0 {
-		t.Fatalf("expected selectedAdapter=0 (hci0), got %d", tab.selectedAdapter)
-	}
-	_, cmd = tab.Update(keyRune('o'))
-	pumpCmd(tab, cmd)
-	if !tab.adapters[0].Powered {
-		t.Fatalf("expected hci0 powered on: %+v", tab.adapters[0])
-	}
-
-	// Mouse click selects Adapters row and wheel moves selectedAdapter.
-	tab.SetContentOrigin(4, 2)
-	tab.View(120, 35)
-	var hci1Target clickTarget
-	var foundTarget bool
-	for _, ct := range tab.clickTargets {
-		if ct.section == sectionAdvancedAdapters && ct.index == 1 {
-			hci1Target = ct
-			foundTarget = true
-			break
-		}
-	}
-	if !foundTarget {
-		t.Fatalf("expected click target for Adapters index 1, got %+v", tab.clickTargets)
-	}
-	tab.section = sectionPaired
-	tab.Update(tea.MouseMsg{
-		X:      10,
-		Y:      hci1Target.y + 2,
-		Button: tea.MouseButtonLeft,
-		Action: tea.MouseActionPress,
-	})
-	if tab.section != sectionAdvancedAdapters || tab.selectedAdapter != 1 {
-		t.Fatalf("expected click to focus sectionAdvancedAdapters idx 1, got section=%d selectedAdapter=%d", tab.section, tab.selectedAdapter)
-	}
-	tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
-	if tab.selectedAdapter != 0 {
-		t.Fatalf("expected wheel down to wrap selectedAdapter to 0 (hci0), got %d", tab.selectedAdapter)
-	}
-
-	// Clicking the Adapters subsection header (index -1) focuses it without collapsing Advanced.
-	var adaptersHdrTarget clickTarget
-	var foundAdaptersHdr bool
-	for _, ct := range tab.clickTargets {
-		if ct.section == sectionAdvancedAdapters && ct.index == -1 {
-			adaptersHdrTarget = ct
-			foundAdaptersHdr = true
-			break
-		}
-	}
-	if !foundAdaptersHdr {
-		t.Fatalf("expected click target for Adapters header, got %+v", tab.clickTargets)
-	}
-	tab.section = sectionPaired
-	tab.Update(tea.MouseMsg{
-		X:      10,
-		Y:      adaptersHdrTarget.y + 2,
-		Button: tea.MouseButtonLeft,
-		Action: tea.MouseActionPress,
-	})
-	if !tab.showAdvanced || tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected click on Adapters header to focus subsection without collapsing, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-
-	// Scan follows the adapter selected in Adapters (now hci0).
-	_, cmd = tab.Update(keyRune('s'))
-	pumpCmd(tab, cmd)
-	if !hasCall("start-discovery:hci0") {
-		t.Fatalf("expected start-discovery:hci0, got %v", mgr.getCalls())
-	}
-	_, cmd = tab.Update(keyRune('s'))
-	pumpCmd(tab, cmd)
-	if !hasCall("stop-discovery:hci0") {
-		t.Fatalf("expected stop-discovery:hci0, got %v", mgr.getCalls())
-	}
-
-	// Clicking the Advanced header (index -1) collapses and re-expands it.
-	var hdrTarget clickTarget
-	var foundHdr bool
-	for _, ct := range tab.clickTargets {
-		if ct.section == sectionAdvanced && ct.index == -1 {
-			hdrTarget = ct
-			foundHdr = true
-			break
-		}
-	}
-	if !foundHdr {
-		t.Fatalf("expected click target for Advanced header, got %+v", tab.clickTargets)
-	}
-	tab.Update(tea.MouseMsg{
-		X:      10,
-		Y:      hdrTarget.y + 2,
-		Button: tea.MouseButtonLeft,
-		Action: tea.MouseActionPress,
-	})
-	if tab.showAdvanced || tab.section != sectionAdvanced {
-		t.Fatalf("expected click on Advanced header to collapse, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-	tab.Update(tea.MouseMsg{
-		X:      10,
-		Y:      hdrTarget.y + 2,
-		Button: tea.MouseButtonLeft,
-		Action: tea.MouseActionPress,
-	})
-	if !tab.showAdvanced || tab.section != sectionAdvanced {
-		t.Fatalf("expected second click on Advanced header to re-expand, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-
-	// Pressing Space or Enter while focused on expanded Advanced collapses it and stays on Advanced.
-	tab.Update(keyRune(' '))
-	if tab.showAdvanced || tab.section != sectionAdvanced || tab.CapturesKeys() {
-		t.Fatalf("expected Space to collapse Advanced while keeping focus, got showAdvanced=%v section=%d captures=%v",
-			tab.showAdvanced, tab.section, tab.CapturesKeys())
-	}
-	view = tab.View(100, 30)
-	if !strings.Contains(view, "Advanced [+]") {
-		t.Fatalf("expected collapsed header after collapsing Advanced:\n%s", view)
-	}
-	for _, unwanted := range []string{"Adapter", "hci0", "hci1"} {
-		if strings.Contains(view, unwanted) {
-			t.Fatalf("unexpected %q after collapsing Advanced section:\n%s", unwanted, view)
-		}
-	}
-	tab.Update(keyType(tea.KeyEnter))
-	if !tab.showAdvanced || tab.section != sectionAdvanced {
-		t.Fatalf("expected Enter to re-expand Advanced, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-	tab.Update(keyType(tea.KeyEnter))
-	if tab.showAdvanced || tab.section != sectionAdvanced {
-		t.Fatalf("expected Enter to collapse Advanced, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-
-	// Auto-collapse and return to Paired if all adapters disappear on refresh while focused on Adapters.
-	tab.Update(keyType(tea.KeyEnter))
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected focus on Adapters before disconnect, got %d", tab.section)
-	}
-	mgr.mu.Lock()
-	mgr.adapters = nil
-	mgr.mu.Unlock()
-	pumpCmd(tab, tab.Refresh())
-	if tab.showAdvanced || tab.section != sectionPaired {
-		t.Fatalf("expected Advanced auto-collapsed when adapters disappear, got showAdvanced=%v section=%d", tab.showAdvanced, tab.section)
-	}
-}
-
-func TestAdvancedMultipleSections(t *testing.T) {
-	t.Parallel()
-	mgr := newFakeManager(defaultAdapters())
-	tab := newTestTab(t, mgr, "")
-
-	const sectionDiagnostics = 100
-	diagVisible := true
-	diagIdx := 0
-	diagRows := []string{"diag-alpha", "diag-beta"}
-	diagActions := 0
-
-	tab.advancedSections = append(tab.advancedSections, advancedSection{
-		id:            sectionDiagnostics,
-		title:         "Diagnostics",
-		visible:       func() bool { return diagVisible },
-		shortHelp:     func() string { return "j/k select  x run diag" },
-		selectedIndex: func() int { return diagIdx },
-		moveSelection: func(delta int) { diagIdx = wrapIndex(diagIdx+delta, len(diagRows)) },
-		onClick: func(index int) {
-			if index >= 0 && index < len(diagRows) {
-				diagIdx = index
-			}
-		},
-		handleKey: func(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
-			switch msg.String() {
-			case "j", "down":
-				diagIdx = wrapIndex(diagIdx+1, len(diagRows))
-			case "k", "up":
-				diagIdx = wrapIndex(diagIdx-1, len(diagRows))
-			case "x":
-				diagActions++
-			}
-			return tab, nil
-		},
-		render: func(_ int, startY int) ([]string, []clickTarget) {
-			lines := []string{tab.subSectionHeader(sectionDiagnostics, "Diagnostics")}
-			targets := []clickTarget{{y: startY, section: sectionDiagnostics, index: -1}}
-			for i, r := range diagRows {
-				cursor := "  "
-				if i == diagIdx {
-					cursor = "▸ "
-				}
-				targets = append(targets, clickTarget{y: startY + len(lines), section: sectionDiagnostics, index: i})
-				lines = append(lines, "    "+cursor+r)
-			}
-			return lines, targets
-		},
-	})
-
-	// Collapsed view hides both subsections.
-	collapsed := tab.View(100, 30)
-	if !strings.Contains(collapsed, "Advanced [+]") {
-		t.Fatalf("expected Advanced [+] when collapsed:\n%s", collapsed)
-	}
-	for _, hidden := range []string{"Adapters", "Diagnostics", "diag-alpha"} {
-		if strings.Contains(collapsed, hidden) {
-			t.Fatalf("unexpected %q while Advanced collapsed:\n%s", hidden, collapsed)
-		}
-	}
-
-	// Expand Advanced: both subsections render with a blank line separating them.
-	tab.Update(keyType(tea.KeyTab))
-	tab.Update(keyType(tea.KeyEnter))
-	expanded := tab.View(100, 30)
-	for _, want := range []string{"Advanced [-]", "Adapters", "Diagnostics", "diag-alpha", "diag-beta"} {
-		if !strings.Contains(expanded, want) {
-			t.Fatalf("expected %q in expanded view:\n%s", want, expanded)
-		}
-	}
-	if strings.Contains(expanded, "Advanced — Adapters") {
-		t.Fatalf("unexpected combined 'Advanced — Adapters' header:\n%s", expanded)
-	}
-	expLines := strings.Split(expanded, "\n")
-	diagLine := -1
-	for i, l := range expLines {
-		if strings.Contains(l, "Diagnostics") {
-			diagLine = i
-			break
-		}
-	}
-	if diagLine <= 0 || strings.TrimSpace(expLines[diagLine-1]) != "" {
-		t.Fatalf("expected blank line separating Adapters and Diagnostics:\n%s", expanded)
-	}
-
-	// Tab cycles Paired -> Advanced -> Adapters -> Diagnostics -> Paired.
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionAdvancedAdapters {
-		t.Fatalf("expected Adapters focused, got %d", tab.section)
-	}
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionDiagnostics {
-		t.Fatalf("expected Diagnostics focused, got %d", tab.section)
-	}
-	if help := tab.ShortHelp(); !strings.Contains(help, "x run diag") {
-		t.Fatalf("expected Diagnostics ShortHelp, got %q", help)
-	}
-	// Key routing goes to Diagnostics, not Adapters.
-	tab.Update(keyRune('j'))
-	tab.Update(keyRune('x'))
-	if diagIdx != 1 || diagActions != 1 {
-		t.Fatalf("expected diagIdx=1 diagActions=1, got idx=%d actions=%d", diagIdx, diagActions)
-	}
-	tab.Update(keyRune('o'))
-	if len(mgr.getCalls()) != 0 {
-		t.Fatalf("expected no adapter calls when focused on Diagnostics, got %v", mgr.getCalls())
-	}
-
-	// Shift+Tab cycles back cleanly.
-	tab.Update(keyType(tea.KeyTab))
-	if tab.section != sectionPaired {
-		t.Fatalf("expected wrap to Paired, got %d", tab.section)
-	}
-	tab.Update(keyType(tea.KeyShiftTab))
-	if tab.section != sectionDiagnostics {
-		t.Fatalf("expected shift+tab to Diagnostics, got %d", tab.section)
-	}
-
-	// Mouse click on Diagnostics header focuses without collapsing; click on row selects it; wheel wraps.
-	tab.SetContentOrigin(0, 0)
-	tab.View(100, 30)
-	var diagHdr, diagRow0 clickTarget
-	for _, ct := range tab.clickTargets {
-		if ct.section == sectionDiagnostics && ct.index == -1 {
-			diagHdr = ct
-		}
-		if ct.section == sectionDiagnostics && ct.index == 0 {
-			diagRow0 = ct
-		}
-	}
-	tab.section = sectionPaired
-	tab.Update(tea.MouseMsg{X: 5, Y: diagHdr.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	if !tab.showAdvanced || tab.section != sectionDiagnostics {
-		t.Fatalf("expected Diagnostics header click to focus without collapsing, got show=%v sec=%d", tab.showAdvanced, tab.section)
-	}
-	tab.Update(tea.MouseMsg{X: 5, Y: diagRow0.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	if diagIdx != 0 {
-		t.Fatalf("expected click on Diagnostics row 0 to select idx 0, got %d", diagIdx)
-	}
-	tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
-	if diagIdx != 1 {
-		t.Fatalf("expected wheel down in Diagnostics to move to idx 1, got %d", diagIdx)
-	}
-
-	// When Adapters disappears while focused on Adapters and Diagnostics remains visible,
-	// Advanced stays expanded and focus falls back to sectionAdvanced.
-	tab.section = sectionAdvancedAdapters
-	mgr.mu.Lock()
-	mgr.adapters = nil
-	mgr.mu.Unlock()
-	pumpCmd(tab, tab.Refresh())
-	if !tab.showAdvanced || tab.section != sectionAdvanced {
-		t.Fatalf("expected Advanced to stay expanded and focus container header when another subsection remains visible, got show=%v sec=%d",
-			tab.showAdvanced, tab.section)
-	}
-
-	// When Diagnostics also becomes hidden, Advanced collapses and focus returns to Paired.
-	diagVisible = false
-	tab.ensureValidSection()
-	if !tab.hasAdvancedSections() {
-		tab.showAdvanced = false
-	}
-	if tab.showAdvanced || tab.section != sectionPaired {
-		t.Fatalf("expected Advanced collapsed and sectionPaired when no subsections remain visible, got show=%v sec=%d",
-			tab.showAdvanced, tab.section)
-	}
-}
-
-func TestAuthModals(t *testing.T) {
-	t.Parallel()
-
-	t.Run("confirm passkey", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-		reply := make(chan domain.BluetoothAuthResponse, 1)
-		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
-			Kind:    domain.BluetoothAuthConfirmPasskey,
-			Device:  "AA:BB:CC:DD:EE:FF",
-			Passkey: 42,
-			Reply:   reply,
-		}})
-		if !tab.CapturesKeys() || tab.mode != modeAuthConfirm {
-			t.Fatalf("expected modeAuthConfirm")
-		}
-		if view := tab.View(80, 24); !strings.Contains(view, "000042") {
-			t.Fatalf("expected zero-padded passkey, got:\n%s", view)
-		}
-		tab.Update(keyType(tea.KeyEnter)) // default Yes
-		resp := <-reply
-		if !resp.Accepted || resp.Canceled {
-			t.Fatalf("expected accepted, got %+v", resp)
-		}
-	})
-
-	t.Run("enter pin validation and submit", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-		reply := make(chan domain.BluetoothAuthResponse, 1)
-		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
-			Kind:   domain.BluetoothAuthEnterPinCode,
-			Device: "AA:BB:CC:DD:EE:FF",
-			Reply:  reply,
-		}})
-		// Empty error.
-		tab.Update(keyType(tea.KeyEnter))
-		if tab.authErr == "" || tab.mode != modeAuthEnterPin {
-			t.Fatalf("expected validation error for empty PIN")
-		}
-		// Too long error.
-		typeString(tab, "12345678901234567")
-		tab.Update(keyType(tea.KeyEnter))
-		if !strings.Contains(tab.authErr, "16") {
-			t.Fatalf("expected length validation error, got %q", tab.authErr)
-		}
-		tab.Update(keyType(tea.KeyBackspace))
-		tab.Update(keyType(tea.KeyTab)) // focus Submit
-		tab.Update(keyType(tea.KeyEnter))
-		resp := <-reply
-		if !resp.Accepted || resp.PinCode != "1234567890123456" {
-			t.Fatalf("unexpected PIN response: %+v", resp)
-		}
-	})
-
-	t.Run("enter passkey validation and submit", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-		reply := make(chan domain.BluetoothAuthResponse, 1)
-		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
-			Kind:   domain.BluetoothAuthEnterPasskey,
-			Device: "AA:BB:CC:DD:EE:FF",
-			Reply:  reply,
-		}})
-		typeString(tab, "abc")
-		tab.Update(keyType(tea.KeyEnter))
-		if tab.authErr == "" {
-			t.Fatalf("expected validation error for non-numeric passkey")
-		}
-		for range 3 {
-			tab.Update(keyType(tea.KeyBackspace))
-		}
-		typeString(tab, "123456")
-		tab.Update(keyType(tea.KeyEnter))
-		resp := <-reply
-		if !resp.Accepted || resp.Passkey != 123456 {
-			t.Fatalf("unexpected passkey response: %+v", resp)
-		}
-	})
-
-	t.Run("display pin dismiss", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-		reply := make(chan domain.BluetoothAuthResponse, 1)
-		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
-			Kind:    domain.BluetoothAuthDisplayPinCode,
-			Device:  "AA:BB:CC:DD:EE:FF",
-			PinCode: "9876",
-			Reply:   reply,
-		}})
-		if view := tab.View(80, 24); !strings.Contains(view, "9876") {
-			t.Fatalf("expected PIN in view, got:\n%s", view)
-		}
-		tab.Update(keyType(tea.KeyEsc))
-		resp := <-reply
-		if !resp.Canceled || tab.CapturesKeys() {
-			t.Fatalf("expected canceled and modal closed, got %+v", resp)
-		}
-	})
-
-	t.Run("display passkey cancel", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-		reply := make(chan domain.BluetoothAuthResponse, 1)
-		tab.Update(authRequestMsg{req: domain.BluetoothAuthRequest{
-			Kind:    domain.BluetoothAuthDisplayPasskey,
-			Device:  "AA:BB:CC:DD:EE:FF",
-			Passkey: 555,
-			Entered: 3,
-			Reply:   reply,
-		}})
-		view := tab.View(80, 24)
-		if !strings.Contains(view, "000555") || !strings.Contains(view, "3") {
-			t.Fatalf("expected passkey and entered count, got:\n%s", view)
-		}
-		tab.Update(keyType(tea.KeyEsc))
-		resp := <-reply
-		if !resp.Canceled || tab.CapturesKeys() {
-			t.Fatalf("expected canceled and modal closed, got %+v", resp)
 		}
 	})
 }
@@ -1561,11 +1135,12 @@ func TestCloseCleanupAndIdempotence(t *testing.T) {
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)
 	tab := newTestTab(t, mgr, "")
+	closer := tab.(tui.CloserTab)
 
-	if err := tab.Close(); err != nil {
+	if err := closer.Close(); err != nil {
 		t.Fatalf("first Close failed: %v", err)
 	}
-	if err := tab.Close(); err != nil {
+	if err := closer.Close(); err != nil {
 		t.Fatalf("second Close failed: %v", err)
 	}
 
@@ -1585,7 +1160,7 @@ func TestMouseAndViewDimensions(t *testing.T) {
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)
 	tab := newTestTab(t, mgr, "")
-	tab.SetContentOrigin(4, 2)
+	tab.(tui.MouseOriginAware).SetContentOrigin(4, 2)
 
 	// Render at both required sizes and verify clamping.
 	for _, size := range []struct{ w, h int }{{50, 18}, {120, 35}} {
@@ -1614,336 +1189,31 @@ func TestMouseAndViewDimensions(t *testing.T) {
 		}
 	}
 
-	// Left-click second paired device row.
-	if len(tab.clickTargets) < 2 {
-		t.Fatalf("expected click targets populated")
+	// Left-click second paired device row ("Headphones").
+	col, row, ok := findViewText(view, "Headphones")
+	if !ok {
+		t.Fatalf("expected Headphones row in view:\n%s", view)
 	}
-	target := tab.clickTargets[1]
 	tab.Update(tea.MouseMsg{
-		X:      10,
-		Y:      target.y + 2, // + contentOriginY
+		X:      col + 4, // + contentOriginX
+		Y:      row + 2, // + contentOriginY
 		Button: tea.MouseButtonLeft,
 		Action: tea.MouseActionPress,
 	})
-	if tab.section != target.section || tab.pairedIdx != target.index {
-		t.Fatalf("expected mouse click to select section=%d idx=%d, got section=%d idx=%d",
-			target.section, target.index, tab.section, tab.pairedIdx)
+	// Pressing Enter should now connect Headphones (not disconnect Mouse).
+	_, cmd := tab.Update(keyType(tea.KeyEnter))
+	pumpCmd(tab, cmd)
+	if !slices.Contains(mgr.getCalls(), "connect:hci0:BB:BB:BB:BB:BB:BB") {
+		t.Fatalf("expected click on Headphones to select it for connect, got %v", mgr.getCalls())
 	}
 
-	// Wheel down wraps/advances selection.
-	prevIdx := tab.pairedIdx
+	// Wheel down wraps from Headphones (index 1) to Mouse (index 0) -> Enter disconnects Mouse.
 	tab.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
-	if tab.pairedIdx == prevIdx {
-		t.Fatalf("expected wheel down to move selection")
+	_, cmd = tab.Update(keyType(tea.KeyEnter))
+	pumpCmd(tab, cmd)
+	if !slices.Contains(mgr.getCalls(), "disconnect:hci0:AA:AA:AA:AA:AA:AA") {
+		t.Fatalf("expected wheel down to select Mouse, got %v", mgr.getCalls())
 	}
-}
-
-func TestConnectErrorFormatting(t *testing.T) {
-	t.Parallel()
-
-	findNotification := func(msgs []tea.Msg) (tui.Notification, bool) {
-		var found tui.Notification
-		var ok bool
-		for _, m := range msgs {
-			if nm, isNotif := m.(tui.NotificationMsg); isNotif {
-				found = nm.Notification
-				ok = true
-			}
-		}
-		return found, ok
-	}
-
-	cases := []struct {
-		name      string
-		rfkill    domain.BluetoothRFKillState
-		actionErr error
-		wantText  string
-	}{
-		{
-			name:      "page timeout",
-			actionErr: errors.New("br-connection-page-timeout"),
-			wantText:  "couldn't connect to Headphones: device didn't respond (check power and range)",
-		},
-		{
-			name:      "profile unavailable",
-			actionErr: errors.New("br-connection-profile-unavailable"),
-			wantText:  "couldn't connect to Headphones: profile unavailable (check PipeWire/PulseAudio)",
-		},
-		{
-			name:      "adapter off without rfkill",
-			rfkill:    domain.BluetoothRFKillUnblocked,
-			actionErr: domain.ErrBluetoothAdapterOff,
-			wantText:  "couldn't connect to Headphones: bluetooth adapter is turned off",
-		},
-		{
-			name:      "adapter off with soft rfkill",
-			rfkill:    domain.BluetoothRFKillSoftBlocked,
-			actionErr: domain.ErrBluetoothAdapterOff,
-			wantText:  "couldn't connect to Headphones: bluetooth is blocked by rfkill",
-		},
-		{
-			name:      "adapter off with hard rfkill",
-			rfkill:    domain.BluetoothRFKillHardBlocked,
-			actionErr: domain.ErrBluetoothAdapterOff,
-			wantText:  "couldn't connect to Headphones: bluetooth is blocked by rfkill",
-		},
-		{
-			name:      "already connected",
-			actionErr: domain.ErrBluetoothAlreadyConnected,
-			wantText:  "Headphones is already connected",
-		},
-		{
-			name:      "generic connect failed",
-			actionErr: domain.ErrBluetoothConnectFailed,
-			wantText:  "couldn't connect to Headphones — check that it's powered on and in range",
-		},
-		{
-			name:      "multiline bluetoothctl error",
-			actionErr: errors.New("bluetoothctl connect BB:BB:BB:BB:BB:BB: exit status 1: Attempting to connect to BB:BB:BB:BB:BB:BB\nFailed to connect: org.bluez.Error.Failed br-connection-refused"),
-			wantText:  "couldn't connect to Headphones: device refused the connection",
-		},
-		{
-			name:      "context deadline exceeded",
-			actionErr: context.DeadlineExceeded,
-			wantText:  "couldn't connect to Headphones: device didn't respond (check power and range)",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			mgr := newFakeManager(defaultAdapters())
-			mgr.actionErr = tc.actionErr
-			tab := newTestTab(t, mgr, "")
-			if tc.rfkill != "" {
-				tab.rfkill = tc.rfkill
-			}
-
-			// Select Headphones (index 1, disconnected).
-			tab.Update(keyRune('j'))
-			_, cmd := tab.Update(keyType(tea.KeyEnter))
-			msgs := pumpCmd(tab, cmd)
-
-			notif, ok := findNotification(msgs)
-			if !ok {
-				t.Fatalf("expected NotificationMsg, got %v", msgs)
-			}
-			if notif.Kind != tui.NotificationError {
-				t.Fatalf("expected NotificationError, got %+v", notif)
-			}
-			if notif.Text != tc.wantText {
-				t.Fatalf("Notification.Text = %q, want %q", notif.Text, tc.wantText)
-			}
-			if !strings.Contains(notif.Text, "Headphones") {
-				t.Fatalf("expected device alias in notification text, got %q", notif.Text)
-			}
-			if strings.ContainsAny(notif.Text, "\r\n") {
-				t.Fatalf("notification text must be single-line, got %q", notif.Text)
-			}
-		})
-	}
-
-	t.Run("post-pair connect failure", func(t *testing.T) {
-		t.Parallel()
-		adapters := defaultAdapters()
-		adapters[0].Discovering = true
-		mgr := newFakeManager(adapters)
-		mgr.actionErr = errors.New("br-connection-page-timeout")
-		// Let trust succeed only by returning nil for SetDeviceTrusted? Here fakeManager shares
-		// actionErr for trust & connect, so check trust failure separately, and connect failure via custom helper.
-		tab := newTestTab(t, mgr, "")
-		tab.section = sectionDiscovered
-
-		msg := tab.pairDeviceCmd("hci0", tab.discovered[0].BluetoothDevice)()
-		_, next := tab.Update(msg)
-		msgs := pumpCmd(tab, next)
-		notif, ok := findNotification(msgs)
-		if !ok || notif.Kind != tui.NotificationError {
-			t.Fatalf("expected error NotificationMsg, got %+v", msgs)
-		}
-		if !strings.Contains(notif.Text, "paired Alpha Keyboard, but couldn't mark trusted:") {
-			t.Fatalf("unexpected trust-fail notification text: %q", notif.Text)
-		}
-		if tab.section != sectionPaired {
-			t.Fatalf("expected focus moved to sectionPaired, got %d", tab.section)
-		}
-
-		// Directly exercise handlePairDone with post-pair connect error formatting.
-		errText := formatConnectError("Alpha Keyboard", true, domain.BluetoothRFKillUnblocked, errors.New("br-connection-page-timeout"))
-		_, cmd := tab.Update(pairDoneMsg{
-			alias:   "Alpha Keyboard",
-			paired:  true,
-			err:     errors.New("br-connection-page-timeout"),
-			errText: errText,
-		})
-		msgs = pumpCmd(tab, cmd)
-		notif, ok = findNotification(msgs)
-		if !ok || notif.Kind != tui.NotificationError {
-			t.Fatalf("expected error NotificationMsg, got %+v", msgs)
-		}
-		want := "paired Alpha Keyboard, but couldn't connect: device didn't respond (check power and range)"
-		if notif.Text != want {
-			t.Fatalf("Notification.Text = %q, want %q", notif.Text, want)
-		}
-		var sawMutated bool
-		for _, m := range msgs {
-			if mm, ok := m.(tui.MutatedMsg); ok && mm.Action == "pair" {
-				sawMutated = true
-			}
-		}
-		if !sawMutated {
-			t.Fatalf("expected MutatedMsg for pair, got %v", msgs)
-		}
-	})
-}
-
-func TestLoadingStatus(t *testing.T) {
-	t.Parallel()
-
-	findNotification := func(msgs []tea.Msg) (tui.Notification, bool) {
-		var found tui.Notification
-		var ok bool
-		for _, m := range msgs {
-			if nm, isNotif := m.(tui.NotificationMsg); isNotif {
-				found = nm.Notification
-				ok = true
-			}
-		}
-		return found, ok
-	}
-
-	assertNoNotification := func(t *testing.T, cmd tea.Cmd, label string) {
-		t.Helper()
-		for _, sub := range collectMsgs(cmd) {
-			if nm, ok := sub.(tui.NotificationMsg); ok {
-				t.Fatalf("%s: expected no NotificationMsg while loading, got %+v", label, nm)
-			}
-		}
-	}
-
-	t.Run("paired connect spinner duplicate guard and completion", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-
-		// Select Headphones (index 1, disconnected).
-		tab.Update(keyRune('j'))
-		_, cmd := tab.Update(keyType(tea.KeyEnter))
-		if !tab.isBusy() {
-			t.Fatalf("expected tab.isBusy() == true after pressing Enter")
-		}
-		assertNoNotification(t, cmd, "connect start")
-
-		// Inline indicator in View().
-		if view := tab.View(100, 30); !strings.Contains(view, "| Connecting") {
-			t.Fatalf("expected inline '| Connecting' in view:\n%s", view)
-		}
-
-		// Duplicate Enter while busy is ignored.
-		_, dupCmd := tab.Update(keyType(tea.KeyEnter))
-		if dupCmd != nil || len(tab.pendingOps) != 1 {
-			t.Fatalf("expected duplicate Enter ignored while busy, got cmd=%v pending=%d", dupCmd != nil, len(tab.pendingOps))
-		}
-
-		// Spinner tick advances inline frame without emitting a notification.
-		_, tickCmd := tab.Update(spinnerTickMsg{})
-		if view := tab.View(100, 30); !strings.Contains(view, "/ Connecting") {
-			t.Fatalf("expected inline '/ Connecting' after spinner tick:\n%s", view)
-		}
-		assertNoNotification(t, tickCmd, "spinner tick")
-
-		// Completion clears busy state and emits final NotificationSuccess.
-		opID := tab.pendingOps[0].id
-		_, doneCmd := tab.Update(actionDoneMsg{opID: opID, action: "connect", status: "connected Headphones"})
-		if tab.isBusy() {
-			t.Fatalf("expected tab.isBusy() == false after completion")
-		}
-		if view := tab.View(100, 30); strings.Contains(view, "Connecting") {
-			t.Fatalf("expected inline 'Connecting' cleared after completion:\n%s", view)
-		}
-		notif, ok := findNotification(collectMsgs(doneCmd))
-		if !ok || notif.Kind != tui.NotificationSuccess || notif.Text != "connected Headphones" {
-			t.Fatalf("unexpected final NotificationMsg: ok=%v %+v", ok, notif)
-		}
-	})
-
-	t.Run("paired disconnect", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-
-		// Mouse (index 0, connected).
-		_, cmd := tab.Update(keyType(tea.KeyEnter))
-		assertNoNotification(t, cmd, "disconnect start")
-		if view := tab.View(100, 30); !strings.Contains(view, "| Disconnecting") {
-			t.Fatalf("expected inline '| Disconnecting' in view:\n%s", view)
-		}
-
-		opID := tab.pendingOps[0].id
-		tab.Update(actionDoneMsg{opID: opID, action: "disconnect", status: "disconnected Mouse"})
-		if tab.isBusy() {
-			t.Fatalf("expected busy cleared after disconnect")
-		}
-	})
-
-	t.Run("paired unpair", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-
-		tab.Update(keyRune('u'))
-		_, cmd := tab.Update(keyRune('y'))
-		assertNoNotification(t, cmd, "unpair start")
-		if view := tab.View(100, 30); !strings.Contains(view, "| Unpairing") {
-			t.Fatalf("expected inline '| Unpairing' in view:\n%s", view)
-		}
-
-		opID := tab.pendingOps[0].id
-		tab.Update(actionDoneMsg{opID: opID, action: "unpair", status: "unpaired Mouse"})
-		if tab.isBusy() {
-			t.Fatalf("expected busy cleared after unpair")
-		}
-	})
-
-	t.Run("discovered pair", func(t *testing.T) {
-		t.Parallel()
-		adapters := defaultAdapters()
-		adapters[0].Discovering = true
-		mgr := newFakeManager(adapters)
-		tab := newTestTab(t, mgr, "")
-
-		tab.Update(keyType(tea.KeyTab))
-		_, cmd := tab.Update(keyType(tea.KeyEnter))
-		assertNoNotification(t, cmd, "pair start")
-		if view := tab.View(100, 30); !strings.Contains(view, "(| Pairing…)") {
-			t.Fatalf("expected inline '(| Pairing…)' in view:\n%s", view)
-		}
-
-		opID := tab.pendingOps[0].id
-		tab.Update(pairDoneMsg{opID: opID, alias: "Alpha Keyboard", paired: true})
-		if tab.isBusy() {
-			t.Fatalf("expected busy cleared after pair")
-		}
-	})
-
-	t.Run("narrow viewport clamping with disconnecting", func(t *testing.T) {
-		t.Parallel()
-		mgr := newFakeManager(defaultAdapters())
-		tab := newTestTab(t, mgr, "")
-
-		// Mouse (index 0, connected).
-		tab.Update(keyType(tea.KeyEnter))
-		view := tab.View(50, 18)
-		lines := strings.Split(view, "\n")
-		if len(lines) > 18 {
-			t.Fatalf("got %d lines, want <= 18", len(lines))
-		}
-		for i, l := range lines {
-			if w := lipgloss.Width(l); w > 50 {
-				t.Errorf("line %d width %d > 50: %q", i, w, l)
-			}
-		}
-	})
 }
 
 func TestFocusSelectionDimming(t *testing.T) {
@@ -1952,9 +1222,14 @@ func TestFocusSelectionDimming(t *testing.T) {
 	adapters := defaultAdapters()
 	adapters[0].Discovering = true
 	mgr := newFakeManager(adapters)
-	tab := newTestTab(t, mgr, "")
-	tab.palette = colorPal
-	tab.showAdvanced = true
+	tab := newTestTabWithPalette(t, mgr, colorPal, "")
+	focusable := tab.(tui.FocusableTab)
+
+	// Expand Advanced via real keyboard navigation:
+	// Paired -> Discovered -> Advanced (expand with Enter).
+	tab.Update(keyType(tea.KeyTab))
+	tab.Update(keyType(tea.KeyTab))
+	tab.Update(keyType(tea.KeyEnter))
 
 	// Compute padded names matching view.go for width 100 (defaultAdapters has battery column).
 	const viewW = 100
@@ -1965,10 +1240,9 @@ func TestFocusSelectionDimming(t *testing.T) {
 	discAddrCell := tui.PadRight(tui.Truncate("DD:DD:DD:DD:DD:DD", 18), 19)
 	adapterCell := tui.PadRight(tui.Truncate("hci0", 9), 10)
 
-	// 1. focused=true on sectionAdvanced: only Advanced [-] is AccentBold;
+	// 1. focused=true on Advanced: only Advanced [-] is AccentBold;
 	// selected rows in Paired, Discovered, and Adapters use Dim.
-	tab.SetFocused(true)
-	tab.section = sectionAdvanced
+	focusable.SetFocused(true)
 	view := tab.View(viewW, 30)
 
 	if !strings.Contains(view, colorPal.AccentBold("▸ Advanced [-]")) {
@@ -1994,9 +1268,11 @@ func TestFocusSelectionDimming(t *testing.T) {
 		}
 	}
 
-	// 2. focused=true on sectionPaired: Paired Devices header and selected paired device are AccentBold,
+	// 2. focused=true on Paired (Advanced -> Adapters -> Paired):
+	// Paired Devices header and selected paired device are AccentBold,
 	// while inactive Adapters selected row uses Dim.
-	tab.section = sectionPaired
+	tab.Update(keyType(tea.KeyTab))
+	tab.Update(keyType(tea.KeyTab))
 	view = tab.View(viewW, 30)
 	if !strings.Contains(view, colorPal.AccentBold("▸ Paired Devices")) {
 		t.Fatalf("paired focused: expected AccentBold Paired Devices header:\n%s", view)
@@ -2010,8 +1286,7 @@ func TestFocusSelectionDimming(t *testing.T) {
 
 	// 3. focused=false (sidebar active): active section header and all selected rows use Dim,
 	// with no AccentBold or Header on any selection.
-	tab.SetFocused(false)
-	tab.section = sectionPaired
+	focusable.SetFocused(false)
 	view = tab.View(viewW, 30)
 	if !strings.Contains(view, colorPal.Dim("▸ Paired Devices")) {
 		t.Fatalf("unfocused: expected Dim Paired Devices header:\n%s", view)

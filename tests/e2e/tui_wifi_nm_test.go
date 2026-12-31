@@ -278,9 +278,7 @@ func TestTUIWifiNetworkManagerErrorAndEdgeCases(t *testing.T) {
 		waitForWifiCondition(t, "device powered off", defaultTUITimeout, func() bool {
 			return !fakeNM.Powered()
 		})
-		sess.WaitFor("Wireless device is powered off", defaultTUITimeout)
-		sess.PressShiftTab()
-		sess.WaitFor("▸ Advanced [-]", defaultTUITimeout)
+		sess.WaitForAll(defaultTUITimeout, "Wireless device is powered off", "▸ Advanced [-]")
 		sess.PressEnter()
 		sess.WaitForAll(defaultTUITimeout, "Wireless device is powered off", "Advanced [+]")
 		sess.SendText("o")

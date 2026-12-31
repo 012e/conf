@@ -124,6 +124,26 @@ func withoutEnv(keys ...string) envOption {
 	}
 }
 
+func withoutEnvPrefix(prefixes ...string) envOption {
+	return func(env []string) []string {
+		out := make([]string, 0, len(env))
+		for _, entry := range env {
+			k, _, _ := strings.Cut(entry, "=")
+			drop := false
+			for _, p := range prefixes {
+				if strings.HasPrefix(k, p) {
+					drop = true
+					break
+				}
+			}
+			if !drop {
+				out = append(out, entry)
+			}
+		}
+		return out
+	}
+}
+
 // runConf executes the compiled conf binary with args and optional env overrides.
 func runConf(t *testing.T, args []string, opts ...envOption) cmdResult {
 	t.Helper()
@@ -254,33 +274,10 @@ func isolatedConfigOpts(t *testing.T) (xdgConfig string, opts []envOption) {
 		withEnv("XDG_CONFIG_HOME", xdgConfig),
 		withEnv("XDG_STATE_HOME", xdgState),
 		withEnv("AUTORANDR_PROFILE_FOLDER", profileDir),
+		withoutEnvPrefix("CONF_"),
 		withoutEnv(
-			"CONF_BACKENDS_AUDIO",
-			"CONF_BACKENDS_DISPLAY",
-			"CONF_BACKENDS_BACKLIGHT",
-			"CONF_BACKENDS_SESSION",
-			"CONF_BACKENDS_POINTER",
-			"CONF_BACKENDS_KEYBOARD",
-			"CONF_BACKENDS_POWER",
-			"CONF_BACKENDS_BATTERY",
-			"CONF_BACKENDS_BLUETOOTH",
-			"CONF_BACKENDS_WIFI",
-			"CONF_BACKENDS_NOTIFY",
-			"CONF_BACKENDS_DEFAULT_APPS",
-			"CONF_BACKENDS_DEFAULT_DIRS",
-			"CONF_BACKENDS_BACKGROUND",
-			"CONF_BACKENDS_CURSOR",
-			"CONF_DEFAULTS_BACKLIGHT",
 			backlight.EnvBacklightSysfsDir,
-			"CONF_DEFAULTS_BATTERY",
 			battery.EnvBatterySysfsDir,
-			"CONF_DEFAULTS_TOUCHPAD",
-			"CONF_DEFAULTS_BACKGROUND_MODE",
-			"CONF_DEFAULTS_CURSOR_SIZE",
-			"CONF_AUDIT_ENABLED",
-			"CONF_AUDIT_PATH",
-			"CONF_AUDIT_INCLUDE_READS",
-			"CONF_AUDIT_MAX_ENTRIES",
 			"XDG_CURRENT_DESKTOP",
 			"GSETTINGS_BACKEND",
 		),

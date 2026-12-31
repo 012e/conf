@@ -293,6 +293,12 @@ func (b *fakeIWDBus) Powered() bool {
 	return b.powered
 }
 
+func (b *fakeIWDBus) SetPowered(powered bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.powered = powered
+}
+
 func (b *fakeIWDBus) APStarted() (bool, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

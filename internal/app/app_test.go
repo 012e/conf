@@ -3,170 +3,58 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/registry"
 )
 
-func TestCanonicalCommandTree(t *testing.T) {
-	t.Parallel()
-	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
-	root := a.NewRootCmd()
+var updateGolden = flag.Bool("update", false, "update golden files")
 
-	valid := []struct {
-		args []string
-		want string
-	}{
-		{[]string{"audio", "volume", "get"}, "get"},
-		{[]string{"audio", "volume", "set"}, "set"},
-		{[]string{"audio", "volume", "up"}, "up"},
-		{[]string{"audio", "volume", "down"}, "down"},
-		{[]string{"audio", "mute", "toggle"}, "toggle"},
-		{[]string{"audio", "speaker", "list"}, "list"},
-		{[]string{"audio", "speaker", "get"}, "get"},
-		{[]string{"audio", "speaker", "set"}, "set"},
-		{[]string{"audio", "mic", "list"}, "list"},
-		{[]string{"audio", "mic", "get"}, "get"},
-		{[]string{"audio", "mic", "set"}, "set"},
-		{[]string{"display", "monitor", "list"}, "list"},
-		{[]string{"display", "arrange"}, "arrange"},
-		{[]string{"display", "profile", "list"}, "list"},
-		{[]string{"display", "profile", "get"}, "get"},
-		{[]string{"display", "profile", "apply"}, "apply"},
-		{[]string{"display", "profile", "auto"}, "auto"},
-		{[]string{"display", "profile", "save"}, "save"},
-		{[]string{"display", "profile", "remove"}, "remove"},
-		{[]string{"display", "brightness", "get"}, "get"},
-		{[]string{"display", "brightness", "set"}, "set"},
-		{[]string{"display", "brightness", "up"}, "up"},
-		{[]string{"display", "brightness", "down"}, "down"},
-		{[]string{"session", "idle", "get"}, "get"},
-		{[]string{"session", "idle", "on"}, "on"},
-		{[]string{"session", "idle", "off"}, "off"},
-		{[]string{"session", "idle", "toggle"}, "toggle"},
-		{[]string{"session", "idle", "set"}, "set"},
-		{[]string{"session", "screensaver", "get"}, "get"},
-		{[]string{"session", "screensaver", "on"}, "on"},
-		{[]string{"session", "screensaver", "off"}, "off"},
-		{[]string{"session", "screensaver", "toggle"}, "toggle"},
-		{[]string{"session", "screensaver", "set"}, "set"},
-		{[]string{"power", "profile", "list"}, "list"},
-		{[]string{"power", "profile", "get"}, "get"},
-		{[]string{"power", "profile", "set"}, "set"},
-		{[]string{"power", "battery", "get"}, "get"},
-		{[]string{"power", "battery", "list"}, "list"},
-		{[]string{"bluetooth", "get"}, "get"},
-		{[]string{"bluetooth", "on"}, "on"},
-		{[]string{"bluetooth", "off"}, "off"},
-		{[]string{"bluetooth", "toggle"}, "toggle"},
-		{[]string{"notify", "get"}, "get"},
-		{[]string{"notify", "pause"}, "pause"},
-		{[]string{"notify", "resume"}, "resume"},
-		{[]string{"notify", "toggle"}, "toggle"},
-		{[]string{"notify", "clear"}, "clear"},
-		{[]string{"default-apps", "role", "list"}, "list"},
-		{[]string{"default-apps", "role", "get"}, "get"},
-		{[]string{"default-apps", "role", "set"}, "set"},
-		{[]string{"default-apps", "role", "unset"}, "unset"},
-		{[]string{"default-apps", "mime"}, "mime"},
-		{[]string{"default-apps", "mime", "list"}, "list"},
-		{[]string{"default-apps", "mime", "get"}, "get"},
-		{[]string{"default-apps", "mime", "set"}, "set"},
-		{[]string{"default-apps", "mime", "unset"}, "unset"},
-		{[]string{"default-dirs", "list"}, "list"},
-		{[]string{"default-dirs", "get"}, "get"},
-		{[]string{"default-dirs", "set"}, "set"},
-		{[]string{"default-dirs", "unset"}, "unset"},
-		{[]string{"personalization", "background", "get"}, "get"},
-		{[]string{"personalization", "background", "set"}, "set"},
-		{[]string{"personalization", "cursor", "list"}, "list"},
-		{[]string{"personalization", "cursor", "get"}, "get"},
-		{[]string{"personalization", "cursor", "set"}, "set"},
-		{[]string{"audit", "list"}, "list"},
-		{[]string{"audit", "path"}, "path"},
-		{[]string{"audit", "clear"}, "clear"},
-		{[]string{"tui"}, "tui"},
+func assertGolden(t *testing.T, relPath, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", relPath)
+	if *updateGolden {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+		}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatalf("write golden %s: %v", path, err)
+		}
+		return
 	}
-
-	for _, tc := range valid {
-		cmd, _, err := root.Find(tc.args)
-		if err != nil {
-			t.Fatalf("Find(%v) returned error: %v", tc.args, err)
-		}
-		if cmd.Name() != tc.want {
-			t.Errorf("Find(%v) = %q, want %q", tc.args, cmd.Name(), tc.want)
-		}
+	wantBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read golden %s: %v (run with -update to create)", path, err)
+	}
+	want := string(wantBytes)
+	if got != want {
+		t.Errorf("golden mismatch for %s (run with -update if intentional)\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
 	}
 }
 
 func TestLegacyAliasesRemoved(t *testing.T) {
 	t.Parallel()
+	// High-risk legacy/jargon aliases; testdata/command_tree.golden guards the full command surface.
 	removed := [][]string{
 		{"sound"},
-		{"audio", "vol"},
 		{"audio", "sink"},
 		{"audio", "source"},
-		{"audio", "outputs"},
-		{"audio", "sinks"},
-		{"audio", "inputs"},
-		{"audio", "sources"},
-		{"audio", "set-output"},
-		{"audio", "set-sink"},
-		{"audio", "set-input"},
-		{"audio", "set-source"},
-		{"audio", "status"},
-		{"audio", "mute", "status"},
-		{"display", "status"},
-		{"display", "output"},
-		{"display", "monitors"},
-		{"display", "outputs"},
-		{"display", "profiles"},
-		{"display", "profile", "change"},
-		{"display", "sleep"},
 		{"display", "dpms"},
-		{"display", "screensaver"},
-		{"session", "status"},
-		{"session", "sleep"},
-		{"session", "screen-off"},
-		{"input", "list"},
-		{"input", "touchpad"},
-		{"input", "device"},
-		{"input", "keyboard", "get"},
-		{"input", "keyboard", "status"},
-		{"power", "status"},
-		{"power", "profile", "status"},
 		{"network"},
-		{"net"},
 		{"bt"},
-		{"bluetooth", "status"},
-		{"notifications"},
-		{"notify", "status"},
-		{"notify", "paused"},
-		{"notify", "dnd"},
-		{"notify", "pause", "status"},
-		{"notify", "pause", "on"},
-		{"notify", "close"},
-		{"bluetooth", "power"},
-		{"audio", "output"},
-		{"audio", "input"},
-		{"display", "layout"},
 		{"input"},
 		{"pointer"},
-		{"pointer", "list"},
-		{"pointer", "prop"},
 		{"keyboard"},
-		{"keyboard", "layout", "get"},
-		{"keyboard", "options"},
-		{"keyboard", "option", "get"},
 		{"default-apps", "list"},
-		{"default-apps", "get"},
-		{"default-apps", "set"},
-		{"default-apps", "unset"},
+		{"notify", "dnd"},
 	}
 
 	for _, args := range removed {
@@ -183,74 +71,44 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 func TestHelpAvoidsJargon(t *testing.T) {
 	t.Parallel()
 	jargon := []string{"sink", "source", "dpms", "xset", "xkb", "xinput", "autorandr", "daemon"}
-	cmds := [][]string{
-		{"--help"},
-		{"config", "--help"},
-		{"audio", "--help"},
-		{"audio", "volume", "--help"},
-		{"audio", "mute", "--help"},
-		{"audio", "speaker", "--help"},
-		{"audio", "mic", "--help"},
-		{"display", "--help"},
-		{"display", "monitor", "--help"},
-		{"display", "arrange", "--help"},
-		{"display", "profile", "--help"},
-		{"display", "brightness", "--help"},
-		{"session", "--help"},
-		{"session", "idle", "--help"},
-		{"session", "screensaver", "--help"},
-		{"power", "--help"},
-		{"power", "profile", "--help"},
-		{"power", "battery", "--help"},
-		{"notify", "--help"},
-		{"bluetooth", "--help"},
-		{"default-apps", "--help"},
-		{"default-apps", "role", "--help"},
-		{"default-apps", "role", "list", "--help"},
-		{"default-apps", "role", "get", "--help"},
-		{"default-apps", "role", "set", "--help"},
-		{"default-apps", "role", "unset", "--help"},
-		{"default-apps", "mime", "--help"},
-		{"default-apps", "mime", "list", "--help"},
-		{"default-apps", "mime", "get", "--help"},
-		{"default-apps", "mime", "set", "--help"},
-		{"default-apps", "mime", "unset", "--help"},
-		{"default-dirs", "--help"},
-		{"default-dirs", "list", "--help"},
-		{"default-dirs", "get", "--help"},
-		{"default-dirs", "set", "--help"},
-		{"default-dirs", "unset", "--help"},
-		{"personalization", "--help"},
-		{"personalization", "background", "--help"},
-		{"personalization", "background", "get", "--help"},
-		{"personalization", "background", "set", "--help"},
-		{"personalization", "cursor", "--help"},
-		{"personalization", "cursor", "list", "--help"},
-		{"personalization", "cursor", "get", "--help"},
-		{"personalization", "cursor", "set", "--help"},
-		{"audit", "--help"},
-		{"audit", "list", "--help"},
-		{"audit", "path", "--help"},
-		{"audit", "clear", "--help"},
-	}
 
-	for _, args := range cmds {
+	runHelp := func(args ...string) string {
+		t.Helper()
 		var out bytes.Buffer
 		a := New(config.Default(), "", nil, &out, &out)
 		root := a.NewRootCmd()
 		root.SetOut(&out)
 		root.SetErr(&out)
-		root.SetArgs(args)
+		root.SetArgs(append(args, "--help"))
 		if err := root.Execute(); err != nil {
 			t.Fatalf("Execute(%v) failed: %v", args, err)
 		}
-		lower := strings.ToLower(out.String())
+		return out.String()
+	}
+
+	var walk func(cmd *cobra.Command, path []string)
+	walk = func(cmd *cobra.Command, path []string) {
+		helpOut := runHelp(path...)
+		lower := strings.ToLower(helpOut)
 		for _, term := range jargon {
 			if strings.Contains(lower, term) {
-				t.Errorf("help for %v contains jargon %q:\n%s", args, term, out.String())
+				t.Errorf("help for %v contains jargon %q:\n%s", append([]string(nil), path...), term, helpOut)
 			}
 		}
+		for _, sub := range cmd.Commands() {
+			if sub.Hidden {
+				continue
+			}
+			// Skip Cobra auto-generated built-in commands whose boilerplate text is outside conf's control.
+			if len(path) == 0 && (sub.Name() == "help" || sub.Name() == "completion") {
+				continue
+			}
+			walk(sub, append(append([]string(nil), path...), sub.Name()))
+		}
 	}
+
+	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
+	walk(a.NewRootCmd(), nil)
 }
 
 type stubAudioNoSwitch struct {
@@ -1283,7 +1141,7 @@ func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
 	}
 }
 
-func TestHelpCommandOrdering(t *testing.T) {
+func TestCommandTreeAndHelpOrdering(t *testing.T) {
 	t.Parallel()
 	runHelp := func(args ...string) string {
 		t.Helper()
@@ -1327,18 +1185,6 @@ func TestHelpCommandOrdering(t *testing.T) {
 		return cmds
 	}
 
-	assertSliceEqual := func(label string, got, want []string) {
-		t.Helper()
-		if len(got) != len(want) {
-			t.Fatalf("%s: got %v, want %v", label, got, want)
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Fatalf("%s[%d]: got %q, want %q (all got=%v, want=%v)", label, i, got[i], want[i], got, want)
-			}
-		}
-	}
-
 	rootHelp := runHelp()
 	rootSections := []string{"Desktop Settings:", "Configuration & Diagnostics:", "Additional Commands:"}
 	lastIdx := -1
@@ -1352,47 +1198,68 @@ func TestHelpCommandOrdering(t *testing.T) {
 		}
 		lastIdx = idx
 	}
-	wantRootCmds := []string{
-		"audio", "display", "session", "power", "bluetooth", "notify", "default-apps", "default-dirs", "personalization", "tui",
-		"doctor", "config", "audit",
-		"version", "help", "completion",
-	}
-	assertSliceEqual("root", parseSectionCommands(rootHelp, rootSections...), wantRootCmds)
 
-	cases := []struct {
-		args []string
-		want []string
-	}{
-		{[]string{"config"}, []string{"show", "path", "init"}},
-		{[]string{"audio"}, []string{"volume", "mute", "speaker", "mic"}},
-		{[]string{"audio", "volume"}, []string{"get", "set", "up", "down"}},
-		{[]string{"audio", "mute"}, []string{"get", "on", "off", "toggle"}},
-		{[]string{"audio", "speaker"}, []string{"list", "get", "set"}},
-		{[]string{"audio", "mic"}, []string{"list", "get", "set"}},
-		{[]string{"display"}, []string{"monitor", "arrange", "profile", "brightness"}},
-		{[]string{"display", "brightness"}, []string{"get", "set", "up", "down"}},
-		{[]string{"display", "profile"}, []string{"list", "get", "apply", "auto", "save", "remove"}},
-		{[]string{"session"}, []string{"idle", "screensaver"}},
-		{[]string{"session", "idle"}, []string{"get", "on", "off", "toggle", "set"}},
-		{[]string{"session", "screensaver"}, []string{"get", "on", "off", "toggle", "set"}},
-		{[]string{"power"}, []string{"profile", "battery"}},
-		{[]string{"power", "battery"}, []string{"get", "list"}},
-		{[]string{"notify"}, []string{"get", "pause", "resume", "toggle", "clear"}},
-		{[]string{"default-apps"}, []string{"role", "mime"}},
-		{[]string{"default-apps", "role"}, []string{"list", "get", "set", "unset"}},
-		{[]string{"default-apps", "mime"}, []string{"list", "get", "set", "unset"}},
-		{[]string{"default-dirs"}, []string{"list", "get", "set", "unset"}},
-		{[]string{"personalization"}, []string{"background", "cursor"}},
-		{[]string{"personalization", "background"}, []string{"get", "set"}},
-		{[]string{"personalization", "cursor"}, []string{"list", "get", "set"}},
-		{[]string{"audit"}, []string{"list", "path", "clear"}},
+	var b strings.Builder
+	b.WriteString("# root sections\n")
+	for _, sec := range rootSections {
+		cmds := parseSectionCommands(rootHelp, sec)
+		b.WriteString(sec)
+		for _, name := range cmds {
+			b.WriteByte(' ')
+			b.WriteString(name)
+		}
+		b.WriteByte('\n')
 	}
 
-	for _, tc := range cases {
-		helpOut := runHelp(tc.args...)
-		got := parseSectionCommands(helpOut, "Available Commands:")
-		assertSliceEqual(strings.Join(tc.args, " "), got, tc.want)
+	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
+	root := a.NewRootCmd()
+	rootCmds := parseSectionCommands(rootHelp, rootSections...)
+
+	findChild := func(parent *cobra.Command, name string) *cobra.Command {
+		for _, sub := range parent.Commands() {
+			if sub.Name() == name {
+				return sub
+			}
+		}
+		return nil
 	}
+
+	b.WriteString("\n# command tree\n")
+	var walk func(cmd *cobra.Command, path []string)
+	walk = func(cmd *cobra.Command, path []string) {
+		helpOut := runHelp(path...)
+		subOrder := parseSectionCommands(helpOut, "Available Commands:")
+		b.WriteString(strings.Join(path, " "))
+		if len(subOrder) > 0 {
+			b.WriteString(": ")
+			b.WriteString(strings.Join(subOrder, " "))
+		}
+		b.WriteByte('\n')
+		for _, subName := range subOrder {
+			sub := findChild(cmd, subName)
+			if sub == nil {
+				t.Fatalf("command %v listed in help as %q, but not found in Commands()", path, subName)
+			}
+			walk(sub, append(append([]string(nil), path...), subName))
+		}
+	}
+
+	for _, name := range rootCmds {
+		// Cobra lazily adds built-in help/completion commands during Execute();
+		// record their top-level presence without recursing into their subtrees.
+		if name == "help" || name == "completion" {
+			b.WriteString(name)
+			b.WriteByte('\n')
+			continue
+		}
+		sub := findChild(root, name)
+		if sub == nil {
+			t.Fatalf("root command %q listed in help, but not found in root.Commands()", name)
+		}
+		walk(sub, []string{name})
+	}
+
+	assertGolden(t, "command_tree.golden", b.String())
 }
 
 func TestWifiBackendsRegistered(t *testing.T) {
