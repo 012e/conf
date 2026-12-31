@@ -206,6 +206,13 @@ type WifiManager interface {
 	SaveEnterpriseProfile(ctx context.Context, profile WifiEnterpriseProfile) error
 }
 
+// WifiPassphraseConnector is an optional capability interface for backends
+// (such as NetworkManager) that accept a passphrase up front when creating
+// and activating a new PSK connection, avoiding races with desktop secret agents.
+type WifiPassphraseConnector interface {
+	ConnectNetworkWithPassphrase(ctx context.Context, networkPath, passphrase string) error
+}
+
 // WifiAgentHost is an optional capability interface for backends that can host
 // an interactive iwd credential agent.
 type WifiAgentHost interface {

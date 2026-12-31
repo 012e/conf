@@ -158,12 +158,14 @@ type Tab struct {
 
 	eapForm *enterpriseForm
 
-	authReq         *domain.WifiAuthRequest
-	authInput       string
-	authUsername    string
-	authShowSecret  bool
-	authFocus       int // 0 = username, 1 = password, 2 = submit (for user+pass modal)
-	authErr         string
+	authReq            *domain.WifiAuthRequest
+	authInput          string
+	authUsername       string
+	authShowSecret     bool
+	authFocus          int // 0 = username, 1 = password, 2 = submit (for user+pass modal)
+	authErr            string
+	pendingConnectPath string
+	pendingConnectName string
 
 	// Rendered click targets for mouse hit-testing.
 	clickTargets []clickTarget
@@ -727,6 +729,13 @@ func (t *Tab) handleSingleSecretAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			t.authErr = ""
 		}
 	case tea.KeyEnter:
+		if t.pendingConnectPath != "" && t.mode == modeAuthPassphrase {
+			netPath := t.pendingConnectPath
+			netName := t.pendingConnectName
+			psk := t.authInput
+			t.clearAuthModal()
+			return t, t.connectNetworkWithPassphraseCmd(netPath, netName, psk)
+		}
 		resp := domain.WifiAuthResponse{Submitted: true}
 		if t.mode == modeAuthUserPassword {
 			resp.Password = t.authInput
@@ -927,6 +936,24 @@ func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			t.mode = modeEnterpriseConfig
 			return t, nil
 		}
+		if netObj.Type == domain.WifiNetworkPSK {
+			if _, ok := t.manager.(domain.WifiPassphraseConnector); ok {
+				t.pendingConnectPath = netObj.Path
+				t.pendingConnectName = netObj.Name
+				t.authReq = &domain.WifiAuthRequest{
+					Kind:        domain.WifiAuthPassphrase,
+					NetworkPath: netObj.Path,
+					NetworkName: netObj.Name,
+				}
+				t.authInput = ""
+				t.authUsername = ""
+				t.authShowSecret = false
+				t.authFocus = 0
+				t.authErr = ""
+				t.mode = modeAuthPassphrase
+				return t, nil
+			}
+		}
 		return t, t.connectNetworkCmd(netObj.Path, netObj.Name)
 	}
 	return t, nil
@@ -1008,6 +1035,8 @@ func (t *Tab) clearAuthModal() {
 	t.authShowSecret = false
 	t.authFocus = 0
 	t.authErr = ""
+	t.pendingConnectPath = ""
+	t.pendingConnectName = ""
 }
 
 func (t *Tab) handleMouse(msg tea.MouseMsg) (tui.Tab, tea.Cmd) {
@@ -1766,6 +1795,21 @@ func (t *Tab) connectNetworkCmd(netPath, name string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 		defer cancel()
 		if err := mgr.ConnectNetwork(ctx, netPath); err != nil {
+			return actionDoneMsg{err: err}
+		}
+		return actionDoneMsg{action: "connect", status: "connected to " + name}
+	}
+}
+
+func (t *Tab) connectNetworkWithPassphraseCmd(netPath, name, passphrase string) tea.Cmd {
+	connector, ok := t.manager.(domain.WifiPassphraseConnector)
+	if !ok {
+		return t.connectNetworkCmd(netPath, name)
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
+		defer cancel()
+		if err := connector.ConnectNetworkWithPassphrase(ctx, netPath, passphrase); err != nil {
 			return actionDoneMsg{err: err}
 		}
 		return actionDoneMsg{action: "connect", status: "connected to " + name}

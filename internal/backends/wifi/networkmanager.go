@@ -133,6 +133,7 @@ func newNMBackend(conn *dbus.Conn) *nmBackend {
 
 type nmCachedAP struct {
 	devicePath string
+	ifaceName  string
 	ssid       string
 	secType    domain.WifiNetworkType
 	flags      uint32
@@ -143,9 +144,11 @@ type nmCachedAP struct {
 type nmSavedProfile struct {
 	path              string
 	ssid              string
+	interfaceName     string
 	secType           domain.WifiNetworkType
 	hidden            bool
 	autoConnect       bool
+	timestamp         uint64
 	lastConnectedTime string
 	mode              string
 }
@@ -178,11 +181,12 @@ type nmBackend struct {
 }
 
 var (
-	_ domain.Wifi          = (*nmBackend)(nil)
-	_ domain.WifiManager   = (*nmBackend)(nil)
-	_ domain.WifiAgentHost = (*nmBackend)(nil)
-	_ domain.WifiWatcher   = (*nmBackend)(nil)
-	_ domain.WifiCloser    = (*nmBackend)(nil)
+	_ domain.Wifi                    = (*nmBackend)(nil)
+	_ domain.WifiManager             = (*nmBackend)(nil)
+	_ domain.WifiPassphraseConnector = (*nmBackend)(nil)
+	_ domain.WifiAgentHost           = (*nmBackend)(nil)
+	_ domain.WifiWatcher             = (*nmBackend)(nil)
+	_ domain.WifiCloser              = (*nmBackend)(nil)
 )
 
 func (b *nmBackend) getConn() (*dbus.Conn, error) {
@@ -441,6 +445,7 @@ func (b *nmBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, error
 				if snap.ssid != "" {
 					newAPMeta[snap.path] = nmCachedAP{
 						devicePath: devPathStr,
+						ifaceName:  ifaceName,
 						ssid:       snap.ssid,
 						secType:    snap.secType,
 						flags:      snap.flags,
@@ -455,7 +460,8 @@ func (b *nmBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, error
 				}
 			}
 
-			known, unavail, newNets, hidden := classifyNMAPsAndProfiles(aps, profiles, state == nmDeviceStateActive)
+			devProfiles := compatibleProfilesForInterface(profiles, ifaceName)
+			known, unavail, newNets, hidden := classifyNMAPsAndProfiles(aps, devProfiles, state == nmDeviceStateActive)
 			st.KnownNetworks = known
 			st.UnavailableKnownNetworks = unavail
 			st.NewNetworks = newNets
@@ -473,7 +479,7 @@ func (b *nmBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, error
 				}
 			}
 		} else {
-			st.UnavailableKnownNetworks = unavailableFromProfiles(profiles)
+			st.UnavailableKnownNetworks = unavailableFromProfiles(compatibleProfilesForInterface(profiles, ifaceName))
 		}
 
 		dev.Station = st
@@ -601,7 +607,8 @@ func parseNMSavedProfile(path string, settings map[string]map[string]dbus.Varian
 	}
 
 	var lastConnected string
-	if ts := variantUint64(connSec, "timestamp"); ts > 0 {
+	ts := variantUint64(connSec, "timestamp")
+	if ts > 0 {
 		lastConnected = time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
 	}
 
@@ -609,12 +616,51 @@ func parseNMSavedProfile(path string, settings map[string]map[string]dbus.Varian
 	return nmSavedProfile{
 		path:              path,
 		ssid:              ssid,
+		interfaceName:     strings.TrimSpace(variantString(connSec, "interface-name")),
 		secType:           secType,
 		hidden:            variantBool(wifiSec, "hidden"),
 		autoConnect:       autoConnect,
+		timestamp:         ts,
 		lastConnectedTime: lastConnected,
 		mode:              mode,
 	}, true
+}
+
+func nmProfileCompatibleWithInterface(prof nmSavedProfile, ifaceName string) bool {
+	return prof.interfaceName == "" || ifaceName == "" || prof.interfaceName == ifaceName
+}
+
+func betterNMProfile(candidate, current nmSavedProfile, ifaceName string) bool {
+	if ifaceName != "" {
+		candExact := candidate.interfaceName == ifaceName
+		curExact := current.interfaceName == ifaceName
+		if candExact != curExact {
+			return candExact
+		}
+	}
+	return candidate.timestamp > current.timestamp
+}
+
+// compatibleProfilesForInterface filters profiles to those usable on ifaceName
+// and keeps the single best profile per SSID (preferring exact interface-name
+// matches over unbound profiles, then the most recent timestamp).
+func compatibleProfilesForInterface(profiles []nmSavedProfile, ifaceName string) []nmSavedProfile {
+	bestIdx := make(map[string]int, len(profiles))
+	out := make([]nmSavedProfile, 0, len(profiles))
+	for _, prof := range profiles {
+		if !nmProfileCompatibleWithInterface(prof, ifaceName) {
+			continue
+		}
+		if idx, exists := bestIdx[prof.ssid]; exists {
+			if betterNMProfile(prof, out[idx], ifaceName) {
+				out[idx] = prof
+			}
+			continue
+		}
+		bestIdx[prof.ssid] = len(out)
+		out = append(out, prof)
+	}
+	return out
 }
 
 func nmProfileSecurityType(sec map[string]dbus.Variant) domain.WifiNetworkType {
@@ -815,6 +861,7 @@ func (b *nmBackend) findAPInfo(ctx context.Context, conn *dbus.Conn, apPath dbus
 			}
 			return nmCachedAP{
 				devicePath: string(devPath),
+				ifaceName:  variantString(devProps, "Interface"),
 				ssid:       snap.ssid,
 				secType:    snap.secType,
 				flags:      snap.flags,
@@ -826,17 +873,41 @@ func (b *nmBackend) findAPInfo(ctx context.Context, conn *dbus.Conn, apPath dbus
 	return nmCachedAP{}, fmt.Errorf("access point not found: %s", apPath)
 }
 
+func (b *nmBackend) readNMDeviceInterface(ctx context.Context, conn *dbus.Conn, devPath dbus.ObjectPath) string {
+	var v dbus.Variant
+	if err := conn.Object(nmBusName, devPath).CallWithContext(
+		ctx, dbusPropertiesGet, 0, nmDeviceIface, "Interface",
+	).Store(&v); err != nil {
+		return ""
+	}
+	if s, ok := v.Value().(string); ok {
+		return s
+	}
+	return ""
+}
+
 func (b *nmBackend) findSavedConnectionBySSID(ctx context.Context, conn *dbus.Conn, ssid string) (dbus.ObjectPath, bool) {
+	return b.findSavedConnectionBySSIDForDevice(ctx, conn, ssid, "")
+}
+
+func (b *nmBackend) findSavedConnectionBySSIDForDevice(ctx context.Context, conn *dbus.Conn, ssid, ifaceName string) (dbus.ObjectPath, bool) {
 	profiles, err := b.listSavedProfiles(ctx, conn)
 	if err != nil {
 		return "", false
 	}
-	for _, prof := range profiles {
+	var best nmSavedProfile
+	found := false
+	for _, prof := range compatibleProfilesForInterface(profiles, ifaceName) {
 		if prof.ssid == ssid {
-			return dbus.ObjectPath(prof.path), true
+			best = prof
+			found = true
+			break
 		}
 	}
-	return "", false
+	if !found {
+		return "", false
+	}
+	return dbus.ObjectPath(best.path), true
 }
 
 func (b *nmBackend) waitForActiveConnection(ctx context.Context, conn *dbus.Conn, acPath dbus.ObjectPath) error {
@@ -869,6 +940,14 @@ func (b *nmBackend) waitForActiveConnection(ctx context.Context, conn *dbus.Conn
 }
 
 func (b *nmBackend) ConnectNetwork(ctx context.Context, networkPath string) error {
+	return b.connectNetwork(ctx, networkPath, "")
+}
+
+func (b *nmBackend) ConnectNetworkWithPassphrase(ctx context.Context, networkPath, passphrase string) error {
+	return b.connectNetwork(ctx, networkPath, passphrase)
+}
+
+func (b *nmBackend) connectNetwork(ctx context.Context, networkPath, passphrase string) error {
 	apPath, err := validateNMAPPath(networkPath)
 	if err != nil {
 		return err
@@ -885,7 +964,7 @@ func (b *nmBackend) ConnectNetwork(ctx context.Context, networkPath string) erro
 	devPath := dbus.ObjectPath(info.devicePath)
 
 	var activeConnPath dbus.ObjectPath
-	if savedPath, ok := b.findSavedConnectionBySSID(ctx, conn, info.ssid); ok {
+	if savedPath, ok := b.findSavedConnectionBySSIDForDevice(ctx, conn, info.ssid, info.ifaceName); ok {
 		if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 			ctx, nmIface+".ActivateConnection", 0, savedPath, devPath, apPath,
 		).Store(&activeConnPath); err != nil {
@@ -894,7 +973,7 @@ func (b *nmBackend) ConnectNetwork(ctx context.Context, networkPath string) erro
 		return b.waitForActiveConnection(ctx, conn, activeConnPath)
 	}
 
-	settings := buildMinimalConnectionSettings(info.ssid, info.secType, false)
+	settings := buildMinimalConnectionSettings(info.ssid, info.secType, false, passphrase)
 	var newConnPath dbus.ObjectPath
 	if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 		ctx, nmIface+".AddAndActivateConnection", 0, settings, devPath, apPath,
@@ -904,7 +983,7 @@ func (b *nmBackend) ConnectNetwork(ctx context.Context, networkPath string) erro
 	return b.waitForActiveConnection(ctx, conn, activeConnPath)
 }
 
-func buildMinimalConnectionSettings(ssid string, secType domain.WifiNetworkType, hidden bool) map[string]map[string]dbus.Variant {
+func buildMinimalConnectionSettings(ssid string, secType domain.WifiNetworkType, hidden bool, passphrase string) map[string]map[string]dbus.Variant {
 	settings := map[string]map[string]dbus.Variant{
 		"connection": {
 			"id":   dbus.MakeVariant(ssid),
@@ -920,9 +999,13 @@ func buildMinimalConnectionSettings(ssid string, secType domain.WifiNetworkType,
 	}
 	switch secType {
 	case domain.WifiNetworkPSK:
-		settings["802-11-wireless-security"] = map[string]dbus.Variant{
+		sec := map[string]dbus.Variant{
 			"key-mgmt": dbus.MakeVariant("wpa-psk"),
 		}
+		if passphrase != "" {
+			sec["psk"] = dbus.MakeVariant(passphrase)
+		}
+		settings["802-11-wireless-security"] = sec
 	case domain.WifiNetworkWEP:
 		settings["802-11-wireless-security"] = map[string]dbus.Variant{
 			"key-mgmt": dbus.MakeVariant("none"),
@@ -958,8 +1041,9 @@ func (b *nmBackend) ConnectHiddenNetwork(ctx context.Context, devicePath, ssid s
 		return err
 	}
 
+	ifaceName := b.readNMDeviceInterface(ctx, conn, devPath)
 	var activeConnPath dbus.ObjectPath
-	if savedPath, ok := b.findSavedConnectionBySSID(ctx, conn, ssid); ok {
+	if savedPath, ok := b.findSavedConnectionBySSIDForDevice(ctx, conn, ssid, ifaceName); ok {
 		if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 			ctx, nmIface+".ActivateConnection", 0, savedPath, devPath, dbus.ObjectPath("/"),
 		).Store(&activeConnPath); err != nil {
@@ -968,7 +1052,7 @@ func (b *nmBackend) ConnectHiddenNetwork(ctx context.Context, devicePath, ssid s
 		return b.waitForActiveConnection(ctx, conn, activeConnPath)
 	}
 
-	settings := buildMinimalConnectionSettings(ssid, domain.WifiNetworkOpen, true)
+	settings := buildMinimalConnectionSettings(ssid, domain.WifiNetworkOpen, true, "")
 	var newConnPath dbus.ObjectPath
 	if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 		ctx, nmIface+".AddAndActivateConnection", 0, settings, devPath, dbus.ObjectPath("/"),

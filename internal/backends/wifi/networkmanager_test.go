@@ -190,9 +190,10 @@ func TestParseNMSavedProfile(t *testing.T) {
 	ts := uint64(1700000000)
 	prof, ok := parseNMSavedProfile("/org/freedesktop/NetworkManager/Settings/1", map[string]map[string]dbus.Variant{
 		"connection": {
-			"type":      dbus.MakeVariant("802-11-wireless"),
-			"id":        dbus.MakeVariant("Home Profile"),
-			"timestamp": dbus.MakeVariant(ts),
+			"type":           dbus.MakeVariant("802-11-wireless"),
+			"id":             dbus.MakeVariant("Home Profile"),
+			"interface-name": dbus.MakeVariant("wlan0"),
+			"timestamp":      dbus.MakeVariant(ts),
 		},
 		"802-11-wireless": {
 			"ssid":   dbus.MakeVariant([]byte("HomeSSID")),
@@ -207,6 +208,12 @@ func TestParseNMSavedProfile(t *testing.T) {
 	}
 	if prof.ssid != "HomeSSID" {
 		t.Errorf("ssid = %q, want HomeSSID", prof.ssid)
+	}
+	if prof.interfaceName != "wlan0" {
+		t.Errorf("interfaceName = %q, want wlan0", prof.interfaceName)
+	}
+	if prof.timestamp != ts {
+		t.Errorf("timestamp = %d, want %d", prof.timestamp, ts)
 	}
 	if !prof.autoConnect {
 		t.Error("expected omitted autoconnect to default to true")
@@ -296,6 +303,69 @@ func TestClassifyNMAPsAndProfiles(t *testing.T) {
 
 	if len(hidden) != 2 {
 		t.Errorf("len(hidden) = %d, want 2", len(hidden))
+	}
+}
+
+func TestCompatibleProfilesForInterface(t *testing.T) {
+	profiles := []nmSavedProfile{
+		{path: "/conn/old-wlp", ssid: "Danh_Viettel", interfaceName: "wlp0s20f3", timestamp: 100},
+		{path: "/conn/new-wlan0", ssid: "Danh_Viettel", interfaceName: "wlan0", timestamp: 200},
+		{path: "/conn/only-wlp", ssid: "OnlyOld", interfaceName: "wlp0s20f3", timestamp: 150},
+		{path: "/conn/unbound-new", ssid: "Shared", interfaceName: "", timestamp: 300},
+		{path: "/conn/exact-old", ssid: "Shared", interfaceName: "wlan0", timestamp: 50},
+		{path: "/conn/dup-a", ssid: "Dup", interfaceName: "wlan0", timestamp: 10},
+		{path: "/conn/dup-b", ssid: "Dup", interfaceName: "wlan0", timestamp: 99},
+	}
+
+	got := compatibleProfilesForInterface(profiles, "wlan0")
+	bySSID := make(map[string]string, len(got))
+	for _, p := range got {
+		bySSID[p.ssid] = p.path
+	}
+
+	if _, ok := bySSID["OnlyOld"]; ok {
+		t.Errorf("expected OnlyOld (wlp0s20f3) to be excluded on wlan0, got %+v", bySSID)
+	}
+	if bySSID["Danh_Viettel"] != "/conn/new-wlan0" {
+		t.Errorf("Danh_Viettel = %q, want /conn/new-wlan0", bySSID["Danh_Viettel"])
+	}
+	if bySSID["Shared"] != "/conn/exact-old" {
+		t.Errorf("Shared = %q, want /conn/exact-old (exact iface match beats newer unbound)", bySSID["Shared"])
+	}
+	if bySSID["Dup"] != "/conn/dup-b" {
+		t.Errorf("Dup = %q, want /conn/dup-b (newer timestamp)", bySSID["Dup"])
+	}
+
+	// Empty ifaceName keeps incompatible profiles and prefers newest timestamp.
+	all := compatibleProfilesForInterface(profiles, "")
+	allBySSID := make(map[string]string, len(all))
+	for _, p := range all {
+		allBySSID[p.ssid] = p.path
+	}
+	if allBySSID["OnlyOld"] != "/conn/only-wlp" {
+		t.Errorf("empty iface OnlyOld = %q, want /conn/only-wlp", allBySSID["OnlyOld"])
+	}
+	if allBySSID["Shared"] != "/conn/unbound-new" {
+		t.Errorf("empty iface Shared = %q, want /conn/unbound-new", allBySSID["Shared"])
+	}
+}
+
+func TestBuildMinimalConnectionSettingsWithPassphrase(t *testing.T) {
+	s := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, false, "supersecret")
+	sec := s["802-11-wireless-security"]
+	if sec["key-mgmt"].Value() != "wpa-psk" {
+		t.Errorf("key-mgmt = %#v, want wpa-psk", sec["key-mgmt"].Value())
+	}
+	if sec["psk"].Value() != "supersecret" {
+		t.Errorf("psk = %#v, want supersecret", sec["psk"].Value())
+	}
+	if _, hasIface := s["connection"]["interface-name"]; hasIface {
+		t.Errorf("expected interface-name to be omitted from new connection settings")
+	}
+
+	sEmpty := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, false, "")
+	if _, hasPSK := sEmpty["802-11-wireless-security"]["psk"]; hasPSK {
+		t.Errorf("expected empty passphrase to omit psk")
 	}
 }
 
