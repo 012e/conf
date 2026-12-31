@@ -3,6 +3,7 @@ package wifi
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,11 @@ const (
 	defaultRefreshInterval = time.Second
 	watchedRefreshInterval = 5 * time.Second
 	defaultSpinnerInterval = 250 * time.Millisecond
+
+	keyLeft  = "left"
+	keyRight = "right"
+	keyDown  = "down"
+	keyEnter = "enter"
 	actionTimeout          = 20 * time.Second
 	connectTimeout         = 60 * time.Second
 
@@ -485,10 +491,10 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	}
 
 	switch msg.String() {
-	case "tab", "l", "right":
+	case "tab", "l", keyRight:
 		t.cycleSection(1)
 		return t, nil
-	case "shift+tab", "h", "left":
+	case "shift+tab", "h", keyLeft:
 		t.cycleSection(-1)
 		return t, nil
 	case "ctrl+r":
@@ -539,7 +545,7 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleAdvancedKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "enter", " ":
+	case keyEnter, " ":
 		if t.hasAdvancedSections() {
 			t.showAdvanced = !t.showAdvanced
 			t.clampSection()
@@ -561,13 +567,13 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		switch msg.String() {
 		case "esc":
 			t.mode = modeNormal
-		case "j", "down", "k", "up", "tab", "shift+tab":
+		case "j", keyDown, "k", "up", "tab", "shift+tab":
 			if t.switchSelectedMode == domain.WifiModeStation {
 				t.switchSelectedMode = domain.WifiModeAP
 			} else {
 				t.switchSelectedMode = domain.WifiModeStation
 			}
-		case "enter":
+		case keyEnter:
 			d, ok := t.currentDevice()
 			target := t.switchSelectedMode
 			t.mode = modeNormal
@@ -622,7 +628,7 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 	case modeShareNetwork:
 		switch msg.String() {
-		case "esc", "enter", "q":
+		case "esc", keyEnter, "q":
 			t.mode = modeNormal
 			t.shareSSID = ""
 			t.sharePassphrase = ""
@@ -797,17 +803,19 @@ func (t *Tab) handleUserPassAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		})
 		t.clearAuthModal()
 	case tea.KeySpace:
-		if t.authFocus == 0 {
+		switch t.authFocus {
+		case 0:
 			t.authUsername += " "
-		} else if t.authFocus == 1 {
+		case 1:
 			t.authInput += " "
 		}
 	case tea.KeyRunes:
 		for _, r := range msg.Runes {
 			if unicode.IsPrint(r) {
-				if t.authFocus == 0 {
+				switch t.authFocus {
+				case 0:
 					t.authUsername += string(r)
-				} else if t.authFocus == 1 {
+				case 1:
 					t.authInput += string(r)
 				}
 			}
@@ -825,14 +833,14 @@ func (t *Tab) handleKnownKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	total := t.knownRowCount(st)
 
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		t.knownIdx = wrapIndex(t.knownIdx+1, total)
 	case "k", "up":
 		t.knownIdx = wrapIndex(t.knownIdx-1, total)
 	case "a":
 		t.showAllKnown = !t.showAllKnown
 		t.knownIdx = clampIndex(t.knownIdx, t.knownRowCount(st))
-	case "enter", " ":
+	case keyEnter, " ":
 		if total == 0 || t.manager == nil {
 			return t, nil
 		}
@@ -912,7 +920,7 @@ func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	total := t.newRowCount(st)
 
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		t.newIdx = wrapIndex(t.newIdx+1, total)
 	case "k", "up":
 		t.newIdx = wrapIndex(t.newIdx-1, total)
@@ -923,7 +931,7 @@ func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		t.hiddenSSID = ""
 		t.hiddenErr = ""
 		t.mode = modeConnectHidden
-	case "enter", " ":
+	case keyEnter, " ":
 		if total == 0 || t.manager == nil {
 			return t, nil
 		}
@@ -990,7 +998,7 @@ func (t *Tab) handleAPClientsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		return t, nil
 	}
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		t.apClientIdx = wrapIndex(t.apClientIdx+1, len(d.AP.ConnectedDevices))
 	case "k", "up":
 		t.apClientIdx = wrapIndex(t.apClientIdx-1, len(d.AP.ConnectedDevices))
@@ -1000,7 +1008,7 @@ func (t *Tab) handleAPClientsKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 
 func (t *Tab) handleDeviceKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 	switch msg.String() {
-	case "j", "down":
+	case "j", keyDown:
 		if len(t.devices) > 0 {
 			t.selectedDevice = wrapIndex(t.selectedDevice+1, len(t.devices))
 			t.knownIdx = 0
@@ -1487,10 +1495,8 @@ func (t *Tab) clampSection() {
 		t.section = sectionKnown
 		return
 	}
-	for _, s := range secs {
-		if s == t.section {
-			return
-		}
+	if slices.Contains(secs, t.section) {
+		return
 	}
 	if t.isAdvancedSubsection(t.section) && t.hasAdvancedSections() {
 		t.section = sectionAdvanced

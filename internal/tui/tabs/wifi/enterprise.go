@@ -11,6 +11,24 @@ import (
 	"conf/internal/domain"
 )
 
+const (
+	labelCACert         = "CA Cert"
+	labelIdentity       = "Identity"
+	labelClientCert     = "Client Cert"
+	labelClientKey      = "Client Key"
+	labelKeyPassphrase  = "Key Passphrase"
+	labelPhase2Identity = "Phase2 Identity"
+	labelPhase2Password = "Phase2 Password"
+
+	eapKeyCACert         = "ca_cert"
+	eapKeyIdentity       = "identity"
+	eapKeyClientCert     = "client_cert"
+	eapKeyClientKey      = "client_key"
+	eapKeyKeyPassphrase  = "key_passphrase"
+	eapKeyPhase2Identity = "phase2_identity"
+	eapKeyPhase2Password = "phase2_password"
+)
+
 var (
 	eapMethods = []domain.WifiEAPMethod{
 		domain.WifiEAPTLS,
@@ -85,46 +103,46 @@ func (f *enterpriseForm) rebuildFields() {
 	switch f.method() {
 	case domain.WifiEAPTLS:
 		f.fields = []eapField{
-			{key: "ca_cert", label: "CA Cert", required: true, isPath: true},
-			{key: "identity", label: "Identity", required: true},
-			{key: "client_cert", label: "Client Cert", required: true, isPath: true},
-			{key: "client_key", label: "Client Key", required: true, isPath: true},
-			{key: "key_passphrase", label: "Key Passphrase", secret: true},
+			{key: eapKeyCACert, label: labelCACert, required: true, isPath: true},
+			{key: eapKeyIdentity, label: labelIdentity, required: true},
+			{key: eapKeyClientCert, label: labelClientCert, required: true, isPath: true},
+			{key: eapKeyClientKey, label: labelClientKey, required: true, isPath: true},
+			{key: eapKeyKeyPassphrase, label: labelKeyPassphrase, secret: true},
 		}
 	case domain.WifiEAPTTLS:
 		f.fields = []eapField{
-			{key: "identity", label: "Identity", required: true},
+			{key: eapKeyIdentity, label: labelIdentity, required: true},
 			{key: "server_domain_mask", label: "Server Domain"},
-			{key: "ca_cert", label: "CA Cert", isPath: true},
-			{key: "client_cert", label: "Client Cert", isPath: true},
-			{key: "client_key", label: "Client Key", isPath: true},
-			{key: "key_passphrase", label: "Key Passphrase", secret: true},
+			{key: eapKeyCACert, label: labelCACert, isPath: true},
+			{key: eapKeyClientCert, label: labelClientCert, isPath: true},
+			{key: eapKeyClientKey, label: labelClientKey, isPath: true},
+			{key: eapKeyKeyPassphrase, label: labelKeyPassphrase, secret: true},
 			{key: "phase2_method", label: "Phase2 Method", value: ttlsPhase2Methods[0], choices: ttlsPhase2Methods},
-			{key: "phase2_identity", label: "Phase2 Identity", required: true},
-			{key: "phase2_password", label: "Phase2 Password", required: true, secret: true},
+			{key: eapKeyPhase2Identity, label: labelPhase2Identity, required: true},
+			{key: eapKeyPhase2Password, label: labelPhase2Password, required: true, secret: true},
 		}
 	case domain.WifiEAPPEAP:
 		f.fields = []eapField{
-			{key: "identity", label: "Identity", required: true},
+			{key: eapKeyIdentity, label: labelIdentity, required: true},
 			{key: "server_domain_mask", label: "Server Domain"},
-			{key: "ca_cert", label: "CA Cert", isPath: true},
-			{key: "client_cert", label: "Client Cert", isPath: true},
-			{key: "client_key", label: "Client Key", isPath: true},
-			{key: "key_passphrase", label: "Key Passphrase", secret: true},
+			{key: eapKeyCACert, label: labelCACert, isPath: true},
+			{key: eapKeyClientCert, label: labelClientCert, isPath: true},
+			{key: eapKeyClientKey, label: labelClientKey, isPath: true},
+			{key: eapKeyKeyPassphrase, label: labelKeyPassphrase, secret: true},
 			{key: "phase2_method", label: "Phase2 Method", value: peapPhase2Methods[0], choices: peapPhase2Methods},
-			{key: "phase2_identity", label: "Phase2 Identity", required: true},
-			{key: "phase2_password", label: "Phase2 Password", required: true, secret: true},
+			{key: eapKeyPhase2Identity, label: labelPhase2Identity, required: true},
+			{key: eapKeyPhase2Password, label: labelPhase2Password, required: true, secret: true},
 		}
 	case domain.WifiEAPPWD:
 		f.fields = []eapField{
-			{key: "identity", label: "Identity", required: true},
+			{key: eapKeyIdentity, label: labelIdentity, required: true},
 			{key: "password", label: "Password", required: true, secret: true},
 		}
 	case domain.WifiEAPEduroam:
 		f.fields = []eapField{
-			{key: "identity", label: "Identity", required: true},
-			{key: "phase2_identity", label: "Phase2 Identity", required: true},
-			{key: "phase2_password", label: "Phase2 Password", required: true, secret: true},
+			{key: eapKeyIdentity, label: labelIdentity, required: true},
+			{key: eapKeyPhase2Identity, label: labelPhase2Identity, required: true},
+			{key: eapKeyPhase2Password, label: labelPhase2Password, required: true, secret: true},
 		}
 	}
 	if f.focus > len(f.fields) {
@@ -191,16 +209,16 @@ func (f *enterpriseForm) toProfile() domain.WifiEnterpriseProfile {
 	return domain.WifiEnterpriseProfile{
 		SSID:             f.ssid,
 		Method:           f.method(),
-		Identity:         f.fieldValue("identity"),
+		Identity:         f.fieldValue(eapKeyIdentity),
 		Password:         f.fieldValue("password"),
 		ServerDomainMask: f.fieldValue("server_domain_mask"),
-		CACert:           f.fieldValue("ca_cert"),
-		ClientCert:       f.fieldValue("client_cert"),
-		ClientKey:        f.fieldValue("client_key"),
-		KeyPassphrase:    f.fieldValue("key_passphrase"),
+		CACert:           f.fieldValue(eapKeyCACert),
+		ClientCert:       f.fieldValue(eapKeyClientCert),
+		ClientKey:        f.fieldValue(eapKeyClientKey),
+		KeyPassphrase:    f.fieldValue(eapKeyKeyPassphrase),
 		Phase2Method:     f.fieldValue("phase2_method"),
-		Phase2Identity:   f.fieldValue("phase2_identity"),
-		Phase2Password:   f.fieldValue("phase2_password"),
+		Phase2Identity:   f.fieldValue(eapKeyPhase2Identity),
+		Phase2Password:   f.fieldValue(eapKeyPhase2Password),
 	}
 }
 
@@ -235,10 +253,10 @@ func (f *enterpriseForm) handleKey(msg tea.KeyMsg) (submit, cancel bool) {
 
 	if f.focus == -1 {
 		switch msg.String() {
-		case "l", "right":
+		case "l", keyRight:
 			f.methodIdx = wrapIndex(f.methodIdx+1, len(eapMethods))
 			f.rebuildFields()
-		case "h", "left":
+		case "h", keyLeft:
 			f.methodIdx = wrapIndex(f.methodIdx-1, len(eapMethods))
 			f.rebuildFields()
 		}
@@ -259,9 +277,9 @@ func (f *enterpriseForm) handleKey(msg tea.KeyMsg) (submit, cancel bool) {
 			}
 		}
 		switch msg.String() {
-		case "l", "right":
+		case "l", keyRight:
 			fld.value = fld.choices[wrapIndex(cur+1, len(fld.choices))]
-		case "h", "left":
+		case "h", keyLeft:
 			fld.value = fld.choices[wrapIndex(cur-1, len(fld.choices))]
 		}
 		return false, false

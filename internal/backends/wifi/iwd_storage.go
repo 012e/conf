@@ -12,6 +12,13 @@ import (
 	"conf/internal/domain"
 )
 
+const (
+	iwdSectionSecurity = "[Security]"
+	eapFieldIdentity   = "identity"
+	eapFieldPassword   = "password"
+	eapPhase2MSCHAPV2  = "MSCHAPV2"
+)
+
 func iwdNetworkFilename(ssid string) (string, error) {
 	if ssid == "" {
 		return "", errors.New("SSID cannot be empty")
@@ -56,7 +63,7 @@ func (b *iwdBackend) ReadNetworkPassphrase(_ context.Context, ssid string) (stri
 		}
 		return "", fmt.Errorf("read %s: %w", p, err)
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if after, ok := strings.CutPrefix(line, "Passphrase="); ok {
 			return after, nil
@@ -122,8 +129,8 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 		label string
 		val   string
 	}{
-		{"identity", profile.Identity},
-		{"password", profile.Password},
+		{eapFieldIdentity, profile.Identity},
+		{eapFieldPassword, profile.Password},
 		{"server domain mask", profile.ServerDomainMask},
 		{"key passphrase", profile.KeyPassphrase},
 		{"phase2 identity", profile.Phase2Identity},
@@ -150,7 +157,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 			return "", err
 		}
 		lines = []string{
-			"[Security]",
+			iwdSectionSecurity,
 			"EAP-Method=TLS",
 			"EAP-TLS-CACert=" + profile.CACert,
 			"EAP-Identity=" + profile.Identity,
@@ -176,7 +183,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 		}
 		p2m := profile.Phase2Method
 		if p2m == "" {
-			p2m = "MSCHAPV2"
+			p2m = eapPhase2MSCHAPV2
 		}
 		if !isValidTTLSPhase2(p2m) {
 			return "", fmt.Errorf("unsupported TTLS phase2 method: %q", p2m)
@@ -188,7 +195,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 			return "", errors.New("phase2 password is required")
 		}
 		lines = []string{
-			"[Security]",
+			iwdSectionSecurity,
 			"EAP-Method=TTLS",
 			"EAP-Identity=" + profile.Identity,
 		}
@@ -228,7 +235,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 		}
 		p2m := profile.Phase2Method
 		if p2m == "" {
-			p2m = "MSCHAPV2"
+			p2m = eapPhase2MSCHAPV2
 		}
 		if !isValidPEAPPhase2(p2m) {
 			return "", fmt.Errorf("unsupported PEAP phase2 method: %q", p2m)
@@ -240,7 +247,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 			return "", errors.New("phase2 password is required")
 		}
 		lines = []string{
-			"[Security]",
+			iwdSectionSecurity,
 			"EAP-Method=PEAP",
 			"EAP-Identity=" + profile.Identity,
 		}
@@ -273,7 +280,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 			return "", errors.New("password is required")
 		}
 		lines = []string{
-			"[Security]",
+			iwdSectionSecurity,
 			"EAP-Method=PWD",
 			"EAP-Identity=" + profile.Identity,
 			"EAP-Password=" + profile.Password,
@@ -290,7 +297,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 			return "", errors.New("phase2 password is required")
 		}
 		lines = []string{
-			"[Security]",
+			iwdSectionSecurity,
 			"EAP-Method=PEAP",
 			"EAP-Identity=" + profile.Identity,
 			"EAP-PEAP-Phase2-Method=MSCHAPV2",
@@ -308,7 +315,7 @@ func FormatEnterpriseProfile(profile domain.WifiEnterpriseProfile, statFn func(s
 
 func isValidTTLSPhase2(method string) bool {
 	switch method {
-	case "MSCHAPV2", "Tunneled-CHAP", "Tunneled-MSCHAP", "Tunneled-MSCHAPv2", "Tunneled-PAP":
+	case eapPhase2MSCHAPV2, "Tunneled-CHAP", "Tunneled-MSCHAP", "Tunneled-MSCHAPv2", "Tunneled-PAP":
 		return true
 	default:
 		return false
@@ -317,7 +324,7 @@ func isValidTTLSPhase2(method string) bool {
 
 func isValidPEAPPhase2(method string) bool {
 	switch method {
-	case "MSCHAPV2", "SIM", "GTC":
+	case eapPhase2MSCHAPV2, "SIM", "GTC":
 		return true
 	default:
 		return false

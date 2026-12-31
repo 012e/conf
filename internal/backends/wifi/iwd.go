@@ -619,8 +619,7 @@ func formatIWDError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var derr dbus.Error
-	if errors.As(err, &derr) {
+	if derr, ok := errors.AsType[dbus.Error](err); ok {
 		switch derr.Name {
 		case "org.freedesktop.DBus.Error.AccessDenied":
 			return errors.New("insufficient permissions for iwd (join the network/wheel/netdev group or run with sudo)")

@@ -30,7 +30,7 @@ func waitForWifiCondition(t *testing.T, desc string, timeout time.Duration, pred
 func waitForCursorLine(sess *tuiSession, substr string, timeout time.Duration) {
 	sess.t.Helper()
 	sess.WaitForFunc("cursor on "+substr, timeout, func(screen string) bool {
-		for _, line := range strings.Split(screen, "\n") {
+		for line := range strings.SplitSeq(screen, "\n") {
 			if strings.Contains(line, "▸") && strings.Contains(line, substr) {
 				return true
 			}

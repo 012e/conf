@@ -19,6 +19,15 @@ const (
 	nmBackendName = "networkmanager"
 	nmBusName     = "org.freedesktop.NetworkManager"
 
+	nmSecConnection       = "connection"
+	nmSecWireless         = "802-11-wireless"
+	nmSecWirelessSecurity = "802-11-wireless-security"
+	nmSec8021x            = "802-1x"
+	nmKeyType             = "type"
+	nmKeySSID             = "ssid"
+	nmKeyMode             = "mode"
+	nmKeyMgmt             = "key-mgmt"
+
 	nmRootPath         = dbus.ObjectPath("/org/freedesktop/NetworkManager")
 	nmSettingsPath     = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings")
 	nmAgentManagerPath = dbus.ObjectPath("/org/freedesktop/NetworkManager/AgentManager")
@@ -589,16 +598,16 @@ func (b *nmBackend) listSavedProfiles(ctx context.Context, conn *dbus.Conn) ([]n
 }
 
 func parseNMSavedProfile(path string, settings map[string]map[string]dbus.Variant) (nmSavedProfile, bool) {
-	connSec := settings["connection"]
-	if variantString(connSec, "type") != "802-11-wireless" {
+	connSec := settings[nmSecConnection]
+	if variantString(connSec, nmKeyType) != nmSecWireless {
 		return nmSavedProfile{}, false
 	}
-	wifiSec := settings["802-11-wireless"]
-	mode := variantString(wifiSec, "mode")
+	wifiSec := settings[nmSecWireless]
+	mode := variantString(wifiSec, nmKeyMode)
 	if mode == "ap" {
 		return nmSavedProfile{}, false
 	}
-	ssid := decodeNMSSID(variantBytes(wifiSec, "ssid"))
+	ssid := decodeNMSSID(variantBytes(wifiSec, nmKeySSID))
 	if ssid == "" {
 		ssid = variantString(connSec, "id")
 	}
@@ -617,7 +626,7 @@ func parseNMSavedProfile(path string, settings map[string]map[string]dbus.Varian
 		lastConnected = time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
 	}
 
-	secType := nmProfileSecurityType(settings["802-11-wireless-security"])
+	secType := nmProfileSecurityType(settings[nmSecWirelessSecurity])
 	return nmSavedProfile{
 		path:              path,
 		ssid:              ssid,
@@ -672,7 +681,7 @@ func nmProfileSecurityType(sec map[string]dbus.Variant) domain.WifiNetworkType {
 	if len(sec) == 0 {
 		return domain.WifiNetworkOpen
 	}
-	switch strings.ToLower(strings.TrimSpace(variantString(sec, "key-mgmt"))) {
+	switch strings.ToLower(strings.TrimSpace(variantString(sec, nmKeyMgmt))) {
 	case "wpa-eap", "wpa-eap-suite-b-192":
 		return domain.WifiNetworkEAP
 	case "wpa-psk", "sae":
@@ -1067,42 +1076,42 @@ func (b *nmBackend) updateConnectionPSK(ctx context.Context, conn *dbus.Conn, co
 }
 
 func mergeConnectionPSK(settings map[string]map[string]dbus.Variant, passphrase string) {
-	if settings["802-11-wireless-security"] == nil {
-		settings["802-11-wireless-security"] = make(map[string]dbus.Variant)
+	if settings[nmSecWirelessSecurity] == nil {
+		settings[nmSecWirelessSecurity] = make(map[string]dbus.Variant)
 	}
-	sec := settings["802-11-wireless-security"]
-	if strings.TrimSpace(variantString(sec, "key-mgmt")) == "" {
-		sec["key-mgmt"] = dbus.MakeVariant("wpa-psk")
+	sec := settings[nmSecWirelessSecurity]
+	if strings.TrimSpace(variantString(sec, nmKeyMgmt)) == "" {
+		sec[nmKeyMgmt] = dbus.MakeVariant("wpa-psk")
 	}
 	sec["psk"] = dbus.MakeVariant(passphrase)
 }
 
 func buildMinimalConnectionSettings(ssid string, secType domain.WifiNetworkType, hidden bool, passphrase string) map[string]map[string]dbus.Variant {
 	settings := map[string]map[string]dbus.Variant{
-		"connection": {
-			"id":   dbus.MakeVariant(ssid),
-			"type": dbus.MakeVariant("802-11-wireless"),
+		nmSecConnection: {
+			"id":      dbus.MakeVariant(ssid),
+			nmKeyType: dbus.MakeVariant(nmSecWireless),
 		},
-		"802-11-wireless": {
-			"ssid": dbus.MakeVariant([]byte(ssid)),
-			"mode": dbus.MakeVariant("infrastructure"),
+		nmSecWireless: {
+			nmKeySSID: dbus.MakeVariant([]byte(ssid)),
+			nmKeyMode: dbus.MakeVariant("infrastructure"),
 		},
 	}
 	if hidden {
-		settings["802-11-wireless"]["hidden"] = dbus.MakeVariant(true)
+		settings[nmSecWireless]["hidden"] = dbus.MakeVariant(true)
 	}
 	switch secType {
 	case domain.WifiNetworkPSK:
 		sec := map[string]dbus.Variant{
-			"key-mgmt": dbus.MakeVariant("wpa-psk"),
+			nmKeyMgmt: dbus.MakeVariant("wpa-psk"),
 		}
 		if passphrase != "" {
 			sec["psk"] = dbus.MakeVariant(passphrase)
 		}
-		settings["802-11-wireless-security"] = sec
+		settings[nmSecWirelessSecurity] = sec
 	case domain.WifiNetworkWEP:
-		settings["802-11-wireless-security"] = map[string]dbus.Variant{
-			"key-mgmt": dbus.MakeVariant("none"),
+		settings[nmSecWirelessSecurity] = map[string]dbus.Variant{
+			nmKeyMgmt: dbus.MakeVariant("none"),
 		}
 	}
 	return settings
@@ -1180,10 +1189,10 @@ func (b *nmBackend) SetKnownNetworkAutoConnect(ctx context.Context, knownPath st
 	).Store(&settings); err != nil {
 		return formatNMError(err)
 	}
-	if settings["connection"] == nil {
-		settings["connection"] = make(map[string]dbus.Variant)
+	if settings[nmSecConnection] == nil {
+		settings[nmSecConnection] = make(map[string]dbus.Variant)
 	}
-	settings["connection"]["autoconnect"] = dbus.MakeVariant(autoConnect)
+	settings[nmSecConnection]["autoconnect"] = dbus.MakeVariant(autoConnect)
 
 	return formatNMError(conn.Object(nmBusName, p).CallWithContext(
 		ctx, nmConnectionIface+".Update", 0, settings,
@@ -1204,11 +1213,11 @@ func (b *nmBackend) ReadNetworkPassphrase(ctx context.Context, ssid string) (str
 	}
 	var secrets map[string]map[string]dbus.Variant
 	if err := conn.Object(nmBusName, savedPath).CallWithContext(
-		ctx, nmConnectionIface+".GetSecrets", 0, "802-11-wireless-security",
+		ctx, nmConnectionIface+".GetSecrets", 0, nmSecWirelessSecurity,
 	).Store(&secrets); err != nil {
 		return "", formatNMError(err)
 	}
-	psk := variantString(secrets["802-11-wireless-security"], "psk")
+	psk := variantString(secrets[nmSecWirelessSecurity], "psk")
 	if psk == "" {
 		return "", fmt.Errorf("no passphrase found for %q", ssid)
 	}
@@ -1276,15 +1285,15 @@ func (b *nmBackend) StartAP(ctx context.Context, devicePath, ssid, passphrase st
 	}
 
 	settings := map[string]map[string]dbus.Variant{
-		"connection": {
+		nmSecConnection: {
 			"id":          dbus.MakeVariant(ssid),
-			"type":        dbus.MakeVariant("802-11-wireless"),
+			nmKeyType:     dbus.MakeVariant(nmSecWireless),
 			"autoconnect": dbus.MakeVariant(false),
 		},
-		"802-11-wireless": {
-			"ssid": dbus.MakeVariant([]byte(ssid)),
-			"mode": dbus.MakeVariant("ap"),
-			"band": dbus.MakeVariant("bg"),
+		nmSecWireless: {
+			nmKeySSID: dbus.MakeVariant([]byte(ssid)),
+			nmKeyMode: dbus.MakeVariant("ap"),
+			"band":    dbus.MakeVariant("bg"),
 		},
 		"ipv4": {
 			"method": dbus.MakeVariant("shared"),
@@ -1294,9 +1303,9 @@ func (b *nmBackend) StartAP(ctx context.Context, devicePath, ssid, passphrase st
 		},
 	}
 	if passphrase != "" {
-		settings["802-11-wireless-security"] = map[string]dbus.Variant{
-			"key-mgmt": dbus.MakeVariant("wpa-psk"),
-			"psk":      dbus.MakeVariant(passphrase),
+		settings[nmSecWirelessSecurity] = map[string]dbus.Variant{
+			nmKeyMgmt: dbus.MakeVariant("wpa-psk"),
+			"psk":     dbus.MakeVariant(passphrase),
 		}
 	}
 
@@ -1509,8 +1518,7 @@ func formatNMError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var derr dbus.Error
-	if errors.As(err, &derr) {
+	if derr, ok := errors.AsType[dbus.Error](err); ok {
 		switch derr.Name {
 		case "org.freedesktop.DBus.Error.AccessDenied",
 			"org.freedesktop.NetworkManager.PermissionDenied":

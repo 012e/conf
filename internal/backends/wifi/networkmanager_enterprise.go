@@ -40,7 +40,7 @@ func nmCertFileURI(path string) []byte {
 
 func nmPhase2Auth(method string) string {
 	switch method {
-	case "MSCHAPV2", "Tunneled-MSCHAPv2":
+	case eapPhase2MSCHAPV2, "Tunneled-MSCHAPv2":
 		return "mschapv2"
 	case "Tunneled-MSCHAP":
 		return "mschap"
@@ -71,8 +71,8 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 		val   string
 	}{
 		{"SSID", profile.SSID},
-		{"identity", profile.Identity},
-		{"password", profile.Password},
+		{eapFieldIdentity, profile.Identity},
+		{eapFieldPassword, profile.Password},
 		{"server domain mask", profile.ServerDomainMask},
 		{"key passphrase", profile.KeyPassphrase},
 		{"phase2 identity", profile.Phase2Identity},
@@ -99,7 +99,7 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 			return nil, err
 		}
 		eapSec["eap"] = dbus.MakeVariant([]string{"tls"})
-		eapSec["identity"] = dbus.MakeVariant(profile.Identity)
+		eapSec[eapFieldIdentity] = dbus.MakeVariant(profile.Identity)
 		eapSec["ca-cert"] = dbus.MakeVariant(nmCertFileURI(profile.CACert))
 		eapSec["client-cert"] = dbus.MakeVariant(nmCertFileURI(profile.ClientCert))
 		eapSec["private-key"] = dbus.MakeVariant(nmCertFileURI(profile.ClientKey))
@@ -122,7 +122,7 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 		}
 		p2m := profile.Phase2Method
 		if p2m == "" {
-			p2m = "MSCHAPV2"
+			p2m = eapPhase2MSCHAPV2
 		}
 		if !isValidTTLSPhase2(p2m) {
 			return nil, fmt.Errorf("unsupported TTLS phase2 method: %q", p2m)
@@ -135,8 +135,8 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 		}
 		eapSec["eap"] = dbus.MakeVariant([]string{"ttls"})
 		eapSec["anonymous-identity"] = dbus.MakeVariant(profile.Identity)
-		eapSec["identity"] = dbus.MakeVariant(profile.Phase2Identity)
-		eapSec["password"] = dbus.MakeVariant(profile.Phase2Password)
+		eapSec[eapFieldIdentity] = dbus.MakeVariant(profile.Phase2Identity)
+		eapSec[eapFieldPassword] = dbus.MakeVariant(profile.Phase2Password)
 		eapSec["phase2-auth"] = dbus.MakeVariant(nmPhase2Auth(p2m))
 		if profile.ServerDomainMask != "" {
 			eapSec["domain-suffix-match"] = dbus.MakeVariant(profile.ServerDomainMask)
@@ -169,7 +169,7 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 		}
 		p2m := profile.Phase2Method
 		if p2m == "" {
-			p2m = "MSCHAPV2"
+			p2m = eapPhase2MSCHAPV2
 		}
 		if !isValidPEAPPhase2(p2m) {
 			return nil, fmt.Errorf("unsupported PEAP phase2 method: %q", p2m)
@@ -182,8 +182,8 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 		}
 		eapSec["eap"] = dbus.MakeVariant([]string{"peap"})
 		eapSec["anonymous-identity"] = dbus.MakeVariant(profile.Identity)
-		eapSec["identity"] = dbus.MakeVariant(profile.Phase2Identity)
-		eapSec["password"] = dbus.MakeVariant(profile.Phase2Password)
+		eapSec[eapFieldIdentity] = dbus.MakeVariant(profile.Phase2Identity)
+		eapSec[eapFieldPassword] = dbus.MakeVariant(profile.Phase2Password)
 		eapSec["phase2-auth"] = dbus.MakeVariant(nmPhase2Auth(p2m))
 		if profile.ServerDomainMask != "" {
 			eapSec["domain-suffix-match"] = dbus.MakeVariant(profile.ServerDomainMask)
@@ -209,8 +209,8 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 			return nil, errors.New("password is required")
 		}
 		eapSec["eap"] = dbus.MakeVariant([]string{"pwd"})
-		eapSec["identity"] = dbus.MakeVariant(profile.Identity)
-		eapSec["password"] = dbus.MakeVariant(profile.Password)
+		eapSec[eapFieldIdentity] = dbus.MakeVariant(profile.Identity)
+		eapSec[eapFieldPassword] = dbus.MakeVariant(profile.Password)
 
 	case domain.WifiEAPEduroam:
 		if strings.TrimSpace(profile.Identity) == "" {
@@ -224,8 +224,8 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 		}
 		eapSec["eap"] = dbus.MakeVariant([]string{"peap"})
 		eapSec["anonymous-identity"] = dbus.MakeVariant(profile.Identity)
-		eapSec["identity"] = dbus.MakeVariant(profile.Phase2Identity)
-		eapSec["password"] = dbus.MakeVariant(profile.Phase2Password)
+		eapSec[eapFieldIdentity] = dbus.MakeVariant(profile.Phase2Identity)
+		eapSec[eapFieldPassword] = dbus.MakeVariant(profile.Phase2Password)
 		eapSec["phase2-auth"] = dbus.MakeVariant("mschapv2")
 
 	default:
@@ -233,18 +233,18 @@ func BuildNMEnterpriseSettings(profile domain.WifiEnterpriseProfile, statFn func
 	}
 
 	return map[string]map[string]dbus.Variant{
-		"connection": {
+		nmSecConnection: {
 			"id":          dbus.MakeVariant(profile.SSID),
-			"type":        dbus.MakeVariant("802-11-wireless"),
+			nmKeyType:     dbus.MakeVariant(nmSecWireless),
 			"autoconnect": dbus.MakeVariant(true),
 		},
-		"802-11-wireless": {
-			"ssid": dbus.MakeVariant([]byte(profile.SSID)),
-			"mode": dbus.MakeVariant("infrastructure"),
+		nmSecWireless: {
+			nmKeySSID: dbus.MakeVariant([]byte(profile.SSID)),
+			nmKeyMode: dbus.MakeVariant("infrastructure"),
 		},
-		"802-11-wireless-security": {
-			"key-mgmt": dbus.MakeVariant("wpa-eap"),
+		nmSecWirelessSecurity: {
+			nmKeyMgmt: dbus.MakeVariant("wpa-eap"),
 		},
-		"802-1x": eapSec,
+		nmSec8021x: eapSec,
 	}, nil
 }

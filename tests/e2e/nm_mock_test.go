@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -1012,9 +1013,7 @@ func (p *fakeNMActiveConnProps) GetAll(iface string) (map[string]dbus.Variant, *
 
 func cloneVariantMap(in map[string]dbus.Variant) map[string]dbus.Variant {
 	out := make(map[string]dbus.Variant, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }
 

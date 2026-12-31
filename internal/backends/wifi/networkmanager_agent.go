@@ -16,6 +16,8 @@ import (
 const (
 	nmSecretAgentIdentifier  = "org.conf.wifi"
 	nmErrSecretAgentCanceled = "org.freedesktop.NetworkManager.SecretAgent.UserCanceled"
+	dbusArgConnectionPath    = "connection_path"
+	dbusSigNestedDict        = "a{sa{sv}}"
 )
 
 func (b *nmBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthRequest, func(), error) {
@@ -48,7 +50,7 @@ func (b *nmBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthReque
 	stop := func() {
 		once.Do(func() {
 			agent.close()
-			unregCtx, cancel := context.WithTimeout(context.Background(), nmCloseTimeout)
+			unregCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nmCloseTimeout)
 			defer cancel()
 			_ = conn.Object(nmBusName, nmAgentManagerPath).CallWithContext(
 				unregCtx, nmAgentManagerIface+".Unregister", 0,
@@ -140,12 +142,12 @@ func (a *nmSecretAgent) prompt(req domain.WifiAuthRequest) (domain.WifiAuthRespo
 }
 
 func nmConnectionName(connection map[string]map[string]dbus.Variant) string {
-	if wifiSec := connection["802-11-wireless"]; wifiSec != nil {
-		if ssid := decodeNMSSID(variantBytes(wifiSec, "ssid")); ssid != "" {
+	if wifiSec := connection[nmSecWireless]; wifiSec != nil {
+		if ssid := decodeNMSSID(variantBytes(wifiSec, nmKeySSID)); ssid != "" {
 			return ssid
 		}
 	}
-	if connSec := connection["connection"]; connSec != nil {
+	if connSec := connection[nmSecConnection]; connSec != nil {
 		return variantString(connSec, "id")
 	}
 	return ""
@@ -162,7 +164,7 @@ func (a *nmSecretAgent) GetSecrets(
 	netPath := string(connectionPath)
 
 	switch settingName {
-	case "802-11-wireless-security":
+	case nmSecWirelessSecurity:
 		resp, err := a.prompt(domain.WifiAuthRequest{
 			Kind:        domain.WifiAuthPassphrase,
 			NetworkPath: netPath,
@@ -172,12 +174,12 @@ func (a *nmSecretAgent) GetSecrets(
 			return nil, err
 		}
 		return map[string]map[string]dbus.Variant{
-			"802-11-wireless-security": {
+			nmSecWirelessSecurity: {
 				"psk": dbus.MakeVariant(resp.Passphrase),
 			},
 		}, nil
 
-	case "802-1x":
+	case nmSec8021x:
 		if slices.Contains(hints, "private-key-password") {
 			resp, err := a.prompt(domain.WifiAuthRequest{
 				Kind:        domain.WifiAuthPrivateKeyPassphrase,
@@ -188,15 +190,15 @@ func (a *nmSecretAgent) GetSecrets(
 				return nil, err
 			}
 			return map[string]map[string]dbus.Variant{
-				"802-1x": {
+				nmSec8021x: {
 					"private-key-password": dbus.MakeVariant(resp.Passphrase),
 				},
 			}, nil
 		}
 
 		identity := ""
-		if sec := connection["802-1x"]; sec != nil {
-			identity = variantString(sec, "identity")
+		if sec := connection[nmSec8021x]; sec != nil {
+			identity = variantString(sec, eapFieldIdentity)
 		}
 		if identity != "" {
 			resp, err := a.prompt(domain.WifiAuthRequest{
@@ -209,8 +211,8 @@ func (a *nmSecretAgent) GetSecrets(
 				return nil, err
 			}
 			return map[string]map[string]dbus.Variant{
-				"802-1x": {
-					"password": dbus.MakeVariant(resp.Password),
+				nmSec8021x: {
+					eapFieldPassword: dbus.MakeVariant(resp.Password),
 				},
 			}, nil
 		}
@@ -224,9 +226,9 @@ func (a *nmSecretAgent) GetSecrets(
 			return nil, err
 		}
 		return map[string]map[string]dbus.Variant{
-			"802-1x": {
-				"identity": dbus.MakeVariant(resp.Username),
-				"password": dbus.MakeVariant(resp.Password),
+			nmSec8021x: {
+				eapFieldIdentity: dbus.MakeVariant(resp.Username),
+				eapFieldPassword: dbus.MakeVariant(resp.Password),
 			},
 		}, nil
 
@@ -265,33 +267,33 @@ func nmAgentIntrospectNode() *introspect.Node {
 					{
 						Name: "GetSecrets",
 						Args: []introspect.Arg{
-							{Name: "connection", Type: "a{sa{sv}}", Direction: "in"},
-							{Name: "connection_path", Type: "o", Direction: "in"},
+							{Name: nmSecConnection, Type: dbusSigNestedDict, Direction: "in"},
+							{Name: dbusArgConnectionPath, Type: "o", Direction: "in"},
 							{Name: "setting_name", Type: "s", Direction: "in"},
 							{Name: "hints", Type: "as", Direction: "in"},
 							{Name: "flags", Type: "u", Direction: "in"},
-							{Name: "secrets", Type: "a{sa{sv}}", Direction: "out"},
+							{Name: "secrets", Type: dbusSigNestedDict, Direction: dbusDirOut},
 						},
 					},
 					{
 						Name: "CancelGetSecrets",
 						Args: []introspect.Arg{
-							{Name: "connection_path", Type: "o", Direction: "in"},
+							{Name: dbusArgConnectionPath, Type: "o", Direction: "in"},
 							{Name: "setting_name", Type: "s", Direction: "in"},
 						},
 					},
 					{
 						Name: "SaveSecrets",
 						Args: []introspect.Arg{
-							{Name: "connection", Type: "a{sa{sv}}", Direction: "in"},
-							{Name: "connection_path", Type: "o", Direction: "in"},
+							{Name: nmSecConnection, Type: dbusSigNestedDict, Direction: "in"},
+							{Name: dbusArgConnectionPath, Type: "o", Direction: "in"},
 						},
 					},
 					{
 						Name: "DeleteSecrets",
 						Args: []introspect.Arg{
-							{Name: "connection", Type: "a{sa{sv}}", Direction: "in"},
-							{Name: "connection_path", Type: "o", Direction: "in"},
+							{Name: nmSecConnection, Type: dbusSigNestedDict, Direction: "in"},
+							{Name: dbusArgConnectionPath, Type: "o", Direction: "in"},
 						},
 					},
 				},

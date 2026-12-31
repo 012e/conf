@@ -21,7 +21,7 @@ func renderQRCode(payload string, ascii bool) ([]string, error) {
 
 	if ascii {
 		lines := make([]string, 0, size)
-		for y := 0; y < size; y++ {
+		for y := range size {
 			var b strings.Builder
 			for x := 0; x < len(bitmap[y]); x++ {
 				if bitmap[y][x] {

@@ -15,7 +15,11 @@ import (
 	"conf/internal/domain"
 )
 
-const iwdErrCanceled = "net.connman.iwd.Agent.Error.Canceled"
+const (
+	iwdErrCanceled = "net.connman.iwd.Agent.Error.Canceled"
+	dbusArgNetwork = "network"
+	dbusDirOut     = "out"
+)
 
 var agentSeq atomic.Uint64
 
@@ -27,7 +31,7 @@ func (b *iwdBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthRequ
 
 	agentPath := dbus.ObjectPath(fmt.Sprintf("/org/conf/iwd/agent/%d_%d", os.Getpid(), agentSeq.Add(1)))
 	agent := newIWDAgent(func(netPath dbus.ObjectPath) string {
-		lookupCtx, cancel := context.WithTimeout(context.Background(), iwdCallTimeout)
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), iwdCallTimeout)
 		defer cancel()
 		var v dbus.Variant
 		if err := conn.Object(iwdBusName, netPath).CallWithContext(
@@ -63,7 +67,7 @@ func (b *iwdBackend) StartAgent(ctx context.Context) (<-chan domain.WifiAuthRequ
 	stop := func() {
 		once.Do(func() {
 			agent.close()
-			unregCtx, cancel := context.WithTimeout(context.Background(), iwdCloseTimeout)
+			unregCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), iwdCloseTimeout)
 			defer cancel()
 			_ = conn.Object(iwdBusName, iwdBasePath).CallWithContext(
 				unregCtx, iwdAgentManagerIface+".UnregisterAgent", 0, agentPath,
@@ -139,13 +143,13 @@ func (a *iwdAgent) prompt(req domain.WifiAuthRequest) (domain.WifiAuthResponse, 
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
-		return domain.WifiAuthResponse{}, iwdCanceledError("canceled")
+		return domain.WifiAuthResponse{}, iwdCanceledError()
 	}
 	select {
 	case a.reqCh <- req:
 	default:
 		a.mu.Unlock()
-		return domain.WifiAuthResponse{}, iwdCanceledError("canceled")
+		return domain.WifiAuthResponse{}, iwdCanceledError()
 	}
 	cancelCh := a.cancelCh
 	a.mu.Unlock()
@@ -153,11 +157,11 @@ func (a *iwdAgent) prompt(req domain.WifiAuthRequest) (domain.WifiAuthResponse, 
 	select {
 	case resp := <-replyCh:
 		if resp.Canceled || !resp.Submitted {
-			return resp, iwdCanceledError("canceled")
+			return resp, iwdCanceledError()
 		}
 		return resp, nil
 	case <-cancelCh:
-		return domain.WifiAuthResponse{}, iwdCanceledError("canceled")
+		return domain.WifiAuthResponse{}, iwdCanceledError()
 	}
 }
 
@@ -220,10 +224,10 @@ func (a *iwdAgent) Release() *dbus.Error {
 	return nil
 }
 
-func iwdCanceledError(msg string) *dbus.Error {
+func iwdCanceledError() *dbus.Error {
 	return &dbus.Error{
 		Name: iwdErrCanceled,
-		Body: []any{msg},
+		Body: []any{"canceled"},
 	}
 }
 
@@ -238,31 +242,31 @@ func agentIntrospectNode() *introspect.Node {
 					{
 						Name: "RequestPassphrase",
 						Args: []introspect.Arg{
-							{Name: "network", Type: "o", Direction: "in"},
-							{Name: "passphrase", Type: "s", Direction: "out"},
+							{Name: dbusArgNetwork, Type: "o", Direction: "in"},
+							{Name: "passphrase", Type: "s", Direction: dbusDirOut},
 						},
 					},
 					{
 						Name: "RequestPrivateKeyPassphrase",
 						Args: []introspect.Arg{
-							{Name: "network", Type: "o", Direction: "in"},
-							{Name: "passphrase", Type: "s", Direction: "out"},
+							{Name: dbusArgNetwork, Type: "o", Direction: "in"},
+							{Name: "passphrase", Type: "s", Direction: dbusDirOut},
 						},
 					},
 					{
 						Name: "RequestUserNameAndPassword",
 						Args: []introspect.Arg{
-							{Name: "network", Type: "o", Direction: "in"},
-							{Name: "username", Type: "s", Direction: "out"},
-							{Name: "password", Type: "s", Direction: "out"},
+							{Name: dbusArgNetwork, Type: "o", Direction: "in"},
+							{Name: "username", Type: "s", Direction: dbusDirOut},
+							{Name: "password", Type: "s", Direction: dbusDirOut},
 						},
 					},
 					{
 						Name: "RequestUserPassword",
 						Args: []introspect.Arg{
-							{Name: "network", Type: "o", Direction: "in"},
+							{Name: dbusArgNetwork, Type: "o", Direction: "in"},
 							{Name: "user", Type: "s", Direction: "in"},
-							{Name: "password", Type: "s", Direction: "out"},
+							{Name: "password", Type: "s", Direction: dbusDirOut},
 						},
 					},
 					{

@@ -191,7 +191,7 @@ func TestFormatNMError(t *testing.T) {
 		t.Fatal("expected raw UnknownObject message to match isNMObjectMissingError")
 	}
 	raw := errors.New("boom")
-	if got := formatNMError(raw); got != raw {
+	if got := formatNMError(raw); !errors.Is(got, raw) {
 		t.Fatalf("expected passthrough error, got %v", got)
 	}
 }

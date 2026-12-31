@@ -419,15 +419,13 @@ func TestIWDAgent(t *testing.T) {
 
 	t.Run("RequestPassphrase submit", func(t *testing.T) {
 		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			req := <-a.reqCh
 			if req.Kind != domain.WifiAuthPassphrase || req.NetworkName != "Home" {
 				t.Errorf("unexpected req: %+v", req)
 			}
 			req.Reply <- domain.WifiAuthResponse{Submitted: true, Passphrase: "secret"}
-		}()
+		})
 		got, derr := a.RequestPassphrase("/net/connman/iwd/0/1/home")
 		wg.Wait()
 		if derr != nil || got != "secret" {
@@ -484,7 +482,9 @@ func TestIWDAgent(t *testing.T) {
 			done <- derr
 		}()
 		<-a.reqCh
-		a.Cancel("user-canceled")
+		if derr := a.Cancel("user-canceled"); derr != nil {
+			t.Fatalf("Cancel: %v", derr)
+		}
 		select {
 		case derr := <-done:
 			if derr == nil || derr.Name != iwdErrCanceled {
@@ -502,7 +502,9 @@ func TestIWDAgent(t *testing.T) {
 			done <- derr
 		}()
 		<-a.reqCh
-		a.Release()
+		if derr := a.Release(); derr != nil {
+			t.Fatalf("Release: %v", derr)
+		}
 		select {
 		case derr := <-done:
 			if derr == nil || derr.Name != iwdErrCanceled {

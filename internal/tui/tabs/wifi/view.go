@@ -136,6 +136,8 @@ func (t *Tab) sectionHeader(sec int, title string) string {
 	return tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
 }
 
+const boolYes = "Yes"
+
 func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]string, []clickTarget) {
 	p := t.palette
 	title := "Known Networks"
@@ -187,10 +189,10 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		auto := "No"
 		if n.Known != nil {
 			if n.Known.Hidden {
-				hidden = "Yes"
+				hidden = boolYes
 			}
 			if n.Known.AutoConnect {
-				auto = "Yes"
+				auto = boolYes
 			}
 		}
 
@@ -204,7 +206,7 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		secCell := tui.PadRight(tui.Truncate(string(n.Type), secW-1), secW)
 		hidCell := tui.PadRight(hidden, hidW)
 		autoCell := tui.PadRight(auto, autoW)
-		if auto == "Yes" {
+		if auto == boolYes {
 			autoCell = p.OK(autoCell)
 		}
 		sigCell := tui.PadRight(formatSignal(n.SignalStrength, t.isASCII()), sigW)
@@ -390,7 +392,7 @@ func (t *Tab) renderStationDeviceSection(width, startY int) ([]string, []clickTa
 				state = d.Station.State
 			}
 			if d.Station.Scanning {
-				scanning = "Yes"
+				scanning = boolYes
 			} else {
 				scanning = "No"
 			}
@@ -440,7 +442,7 @@ func (t *Tab) renderAPSection(width int, ap *domain.WifiAccessPoint) []string {
 	cipher := "-"
 	scanning := "-"
 	if ap != nil && ap.Started {
-		started = "Yes"
+		started = boolYes
 		if ap.Name != "" {
 			ssid = ap.Name
 		}
@@ -452,7 +454,7 @@ func (t *Tab) renderAPSection(width int, ap *domain.WifiAccessPoint) []string {
 		}
 		if ap.Scanning != nil {
 			if *ap.Scanning {
-				scanning = "Yes"
+				scanning = boolYes
 			} else {
 				scanning = "No"
 			}
@@ -461,7 +463,7 @@ func (t *Tab) renderAPSection(width int, ap *domain.WifiAccessPoint) []string {
 
 	focused := t.focused && t.section == sectionAP
 	startedCell := tui.PadRight(started, startedW)
-	if started == "Yes" {
+	if started == boolYes {
 		startedCell = p.OKBold(startedCell)
 	}
 	ssidCell := tui.StyleSelected(tui.PadRight(tui.Truncate(ssid, ssidW-1), ssidW), true, focused, p)
@@ -688,11 +690,12 @@ func (t *Tab) renderModal(width, height int) string {
 
 	case modeShareNetwork:
 		title = "Share " + t.shareSSID
-		if t.shareErr != "" {
+		switch {
+		case t.shareErr != "":
 			body = append(body, p.Err("QR unavailable: "+t.shareErr))
-		} else if len(t.shareQRLines) > 0 && (height <= 0 || len(t.shareQRLines)+6 <= height) {
+		case len(t.shareQRLines) > 0 && (height <= 0 || len(t.shareQRLines)+6 <= height):
 			body = append(body, t.shareQRLines...)
-		} else {
+		default:
 			body = append(body, p.Dim("(terminal too small to display QR code)"))
 		}
 		body = append(body, "", "Passphrase: "+p.AccentBold(t.sharePassphrase), p.Dim("[Enter/Esc/q] Close"))
