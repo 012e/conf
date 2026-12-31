@@ -256,11 +256,12 @@ func (b *bluezBackend) ConnectDevice(ctx context.Context, adapter, address strin
 	}
 	conn, err := b.getConn()
 	if err != nil {
-		return err
+		return classifyBluezConnectError(err)
 	}
-	return conn.Object(bluezBusName, p).CallWithContext(
+	err = conn.Object(bluezBusName, p).CallWithContext(
 		ctx, bluezDeviceIface+".Connect", 0,
 	).Err
+	return classifyBluezConnectError(err)
 }
 
 func (b *bluezBackend) DisconnectDevice(ctx context.Context, adapter, address string) error {

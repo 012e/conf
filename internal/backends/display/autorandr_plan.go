@@ -136,7 +136,7 @@ func PrepareTargetConfig(current, target map[string]*XrandrOutput) map[string]*X
 	cfg := cloneConfig(target)
 	for name, cur := range current {
 		if _, exists := cfg[name]; !exists {
-			cfg[name] = NewXrandrOutput(name, cur.EDID, map[string]string{"off": ""})
+			cfg[name] = NewXrandrOutput(name, cur.EDID, map[string]string{xrandrOptOff: ""})
 		}
 	}
 	for name, cur := range current {

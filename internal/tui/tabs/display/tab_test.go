@@ -2,11 +2,13 @@ package display
 
 import (
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/termenv"
 
 	"conf/internal/cli"
 	"conf/internal/domain"
@@ -283,9 +285,14 @@ func TestAsyncLoadSuccessAndView(t *testing.T) {
 	}
 
 	view := tab.View(80, 40)
-	for _, want := range []string{"Brightness", "50%", "500/1000", "intel_backlight", "Monitors & Layout", "eDP-1*", "DP-1", "Profiles", "desk", "(active)", "(match)", "mobile"} {
+	for _, want := range []string{"Brightness", "50%", "Monitors & Layout", "eDP-1*", "DP-1", "Profiles", "desk", "(active)", "(match)", "mobile"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
+		}
+	}
+	for _, unwanted := range []string{"500/1000", "intel_backlight", "brightnessctl", "xrandr"} {
+		if strings.Contains(view, unwanted) {
+			t.Errorf("view unexpectedly contains %q:\n%s", unwanted, view)
 		}
 	}
 }
@@ -376,8 +383,8 @@ func TestBrightnessAdjustments(t *testing.T) {
 				if mm.Domain == domain.DomainBacklight && mm.Action == "brightness" {
 					gotMutated = true
 				}
-			case tui.StatusMsg:
-				if !mm.IsErr && strings.Contains(mm.Text, "brightness:") {
+			case tui.NotificationMsg:
+				if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, "brightness:") {
 					gotStatus = true
 				}
 			}
@@ -386,7 +393,7 @@ func TestBrightnessAdjustments(t *testing.T) {
 			t.Errorf("key %q: expected MutatedMsg for backlight brightness", tc.key.String())
 		}
 		if !gotStatus {
-			t.Errorf("key %q: expected StatusMsg for brightness", tc.key.String())
+			t.Errorf("key %q: expected NotificationMsg for brightness", tc.key.String())
 		}
 		if tab.brightness.Percent != tc.wantPct {
 			t.Errorf("key %q: got percent %d, want %d", tc.key.String(), tab.brightness.Percent, tc.wantPct)
@@ -499,12 +506,12 @@ func TestProfileOperations(t *testing.T) {
 		}
 		var gotErr bool
 		for _, m := range msgs {
-			if sm, ok := m.(tui.StatusMsg); ok && sm.IsErr {
+			if nm, ok := m.(tui.NotificationMsg); ok && nm.Notification.Kind == tui.NotificationError {
 				gotErr = true
 			}
 		}
 		if !gotErr {
-			t.Errorf("expected error StatusMsg for empty profile name")
+			t.Errorf("expected error NotificationMsg for empty profile name")
 		}
 	})
 
@@ -625,13 +632,66 @@ func TestEmbeddedArrangeMode(t *testing.T) {
 			if mm.Domain == domain.DomainDisplay && mm.Action == "arrange" {
 				mutated = true
 			}
-		case tui.StatusMsg:
-			if !mm.IsErr && strings.Contains(mm.Text, "applied display layout") {
+		case tui.NotificationMsg:
+			if mm.Notification.Kind == tui.NotificationSuccess && strings.Contains(mm.Notification.Text, "applied display layout") {
 				status = true
 			}
 		}
 	}
 	if !mutated || !status {
-		t.Fatalf("expected MutatedMsg and StatusMsg on AppliedMsg, got mutated=%v status=%v", mutated, status)
+		t.Fatalf("expected MutatedMsg and NotificationMsg on AppliedMsg, got mutated=%v status=%v", mutated, status)
+	}
+}
+
+func TestFocusSelectionDimming(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	env := &cli.Env{
+		Display:   makeDisplayReg(defaultFakeDisplay(), false),
+		Backlight: makeBacklightReg(defaultFakeBacklight(), false),
+	}
+	tab := New(env, colorPal).(*Tab)
+	pumpCmd(tab, tab.Init())
+
+	// 1. focused=true on sectionProfiles: Profiles header and selected profile are AccentBold.
+	tab.SetFocused(true)
+	tab.section = sectionProfiles
+	view := tab.View(80, 24)
+	if !strings.Contains(view, colorPal.AccentBold("▸ Profiles")) {
+		t.Fatalf("profiles focused: expected AccentBold Profiles header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.AccentBold("▸ desk")) {
+		t.Fatalf("profiles focused: expected AccentBold selected profile:\n%s", view)
+	}
+
+	// 2. focused=true on sectionBrightness: Brightness header is AccentBold;
+	// selected profile uses Dim("▸ desk") (no Header or AccentBold).
+	tab.section = sectionBrightness
+	view = tab.View(80, 24)
+	if !strings.Contains(view, colorPal.AccentBold("▸ Brightness")) {
+		t.Fatalf("brightness focused: expected AccentBold Brightness header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ desk")) {
+		t.Fatalf("brightness focused: expected dimmed selected profile:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.Header("desk")) || strings.Contains(view, colorPal.AccentBold("desk")) {
+		t.Fatalf("brightness focused: unexpected bright highlight on profile desk:\n%s", view)
+	}
+
+	// 3. focused=false (sidebar active): active section header and selected profile are Dim.
+	tab.SetFocused(false)
+	tab.section = sectionProfiles
+	view = tab.View(80, 24)
+	if !strings.Contains(view, colorPal.Dim("▸ Profiles")) {
+		t.Fatalf("unfocused: expected Dim Profiles header:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.AccentBold("▸ Profiles")) {
+		t.Fatalf("unfocused: unexpected AccentBold Profiles header:\n%s", view)
+	}
+	if !strings.Contains(view, colorPal.Dim("▸ desk")) {
+		t.Fatalf("unfocused: expected dimmed selected profile:\n%s", view)
+	}
+	if strings.Contains(view, colorPal.Header("desk")) || strings.Contains(view, colorPal.AccentBold("desk")) {
+		t.Fatalf("unfocused: unexpected bright highlight on profile desk:\n%s", view)
 	}
 }

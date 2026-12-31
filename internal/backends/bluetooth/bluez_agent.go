@@ -269,6 +269,10 @@ func bluezError(name, msg string) *dbus.Error {
 }
 
 func agentIntrospectNode() *introspect.Node {
+	const (
+		argDevice  = "device"
+		argPasskey = "passkey"
+	)
 	return &introspect.Node{
 		Interfaces: []introspect.Interface{
 			introspect.IntrospectData,
@@ -279,49 +283,49 @@ func agentIntrospectNode() *introspect.Node {
 					{
 						Name: "RequestPinCode",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
+							{Name: argDevice, Type: "o", Direction: "in"},
 							{Name: "pincode", Type: "s", Direction: "out"},
 						},
 					},
 					{
 						Name: "DisplayPinCode",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
+							{Name: argDevice, Type: "o", Direction: "in"},
 							{Name: "pincode", Type: "s", Direction: "in"},
 						},
 					},
 					{
 						Name: "RequestPasskey",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
-							{Name: "passkey", Type: "u", Direction: "out"},
+							{Name: argDevice, Type: "o", Direction: "in"},
+							{Name: argPasskey, Type: "u", Direction: "out"},
 						},
 					},
 					{
 						Name: "DisplayPasskey",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
-							{Name: "passkey", Type: "u", Direction: "in"},
+							{Name: argDevice, Type: "o", Direction: "in"},
+							{Name: argPasskey, Type: "u", Direction: "in"},
 							{Name: "entered", Type: "q", Direction: "in"},
 						},
 					},
 					{
 						Name: "RequestConfirmation",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
-							{Name: "passkey", Type: "u", Direction: "in"},
+							{Name: argDevice, Type: "o", Direction: "in"},
+							{Name: argPasskey, Type: "u", Direction: "in"},
 						},
 					},
 					{
 						Name: "RequestAuthorization",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
+							{Name: argDevice, Type: "o", Direction: "in"},
 						},
 					},
 					{
 						Name: "AuthorizeService",
 						Args: []introspect.Arg{
-							{Name: "device", Type: "o", Direction: "in"},
+							{Name: argDevice, Type: "o", Direction: "in"},
 							{Name: "uuid", Type: "s", Direction: "in"},
 						},
 					},

@@ -41,12 +41,14 @@ func New(env *cli.Env) *cobra.Command {
 		return err
 	}
 
+	const subcmdGet = "get"
+
 	volCmd := &cobra.Command{
 		Use:   "volume",
 		Short: "Get, set, or adjust the volume",
 	}
 	volGetCmd := &cobra.Command{
-		Use:   "get",
+		Use:   subcmdGet,
 		Short: "Get the current volume",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -200,7 +202,7 @@ func New(env *cli.Env) *cobra.Command {
 			},
 		},
 		&cobra.Command{
-			Use:   "get",
+			Use:   subcmdGet,
 			Short: "Show the default speaker/headphone device",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
@@ -270,7 +272,7 @@ func New(env *cli.Env) *cobra.Command {
 			},
 		},
 		&cobra.Command{
-			Use:   "get",
+			Use:   subcmdGet,
 			Short: "Show the default microphone device",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {

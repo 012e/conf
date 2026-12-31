@@ -32,6 +32,11 @@ var supportedProps = []string{
 	"scaling mode",
 }
 
+const (
+	xrandrOptOff = "off"
+	xrandrNormal = "normal"
+)
+
 var (
 	propKeyToName = func() map[string]string {
 		m := make(map[string]string, len(supportedProps))
@@ -44,8 +49,8 @@ var (
 	defaultXrandrOptions = map[string]string{
 		"transform": "1,0,0,0,1,0,0,0,1",
 		"panning":   "0x0",
-		"reflect":   "normal",
-		"rotate":    "normal",
+		"reflect":   xrandrNormal,
+		"rotate":    xrandrNormal,
 		"gamma":     "1.0:1.0:1.0",
 	}
 
@@ -85,8 +90,8 @@ func NewXrandrOutput(name, edid string, opts map[string]string) *XrandrOutput {
 }
 
 func (o *XrandrOutput) normalizeDefaults() {
-	if _, off := o.Options["off"]; off {
-		o.Options = map[string]string{"off": ""}
+	if _, off := o.Options[xrandrOptOff]; off {
+		o.Options = map[string]string{xrandrOptOff: ""}
 		return
 	}
 	for k, def := range defaultXrandrOptions {
@@ -97,7 +102,7 @@ func (o *XrandrOutput) normalizeDefaults() {
 }
 
 func (o *XrandrOutput) isOff() bool {
-	_, off := o.Options["off"]
+	_, off := o.Options[xrandrOptOff]
 	return off
 }
 
@@ -181,7 +186,7 @@ func (o *XrandrOutput) filteredOptions(skip map[string]bool) map[string]string {
 
 func (o *XrandrOutput) optionsWithDefaults(skip map[string]bool) map[string]string {
 	if o.isOff() {
-		return map[string]string{"off": ""}
+		return map[string]string{xrandrOptOff: ""}
 	}
 	out := make(map[string]string, len(defaultXrandrOptions)+len(o.Options))
 	maps.Copy(out, defaultXrandrOptions)

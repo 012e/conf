@@ -33,14 +33,7 @@ func (t *Tab) View(width, height int) string {
 }
 
 func (t *Tab) sectionHeader(sec int, title string) string {
-	p := t.palette
-	if t.focused && t.section == sec {
-		return p.AccentBold("▸ " + title)
-	}
-	if t.section == sec {
-		return p.Header("  " + title)
-	}
-	return p.Dim("  " + title)
+	return tui.RenderSectionHeader(title, t.section == sec, t.focused, t.palette)
 }
 
 func (t *Tab) renderBrightnessSection(width int) []string {
@@ -63,22 +56,7 @@ func (t *Tab) renderBrightnessSection(width int) []string {
 	barW := min(max(width-24, 10), 32)
 	bar := tui.RenderProgressBar(st.Percent, barW, p)
 	pct := fmt.Sprintf("%3d%%", st.Percent)
-	if st.Max > 0 {
-		lines = append(lines, fmt.Sprintf("  %s  %s  %s", bar, p.AccentBold(pct), p.Dim(fmt.Sprintf("%d/%d", st.Raw, st.Max))))
-	} else {
-		lines = append(lines, fmt.Sprintf("  %s  %s", bar, p.AccentBold(pct)))
-	}
-
-	var meta []string
-	if st.Device != "" {
-		meta = append(meta, st.Device)
-	}
-	if st.Backend != "" {
-		meta = append(meta, st.Backend)
-	}
-	if len(meta) > 0 {
-		lines = append(lines, p.Dim("  "+strings.Join(meta, " · ")))
-	}
+	lines = append(lines, fmt.Sprintf("  %s  %s", bar, p.AccentBold(pct)))
 	if t.backlightErr != nil {
 		lines = append(lines, p.Err("  "+t.backlightErr.Error()))
 	}
@@ -87,11 +65,7 @@ func (t *Tab) renderBrightnessSection(width int) []string {
 
 func (t *Tab) renderMonitorsSection(width int) []string {
 	p := t.palette
-	title := "Monitors & Layout"
-	if t.status.Backend != "" {
-		title += " (" + t.status.Backend + ")"
-	}
-	lines := []string{t.sectionHeader(sectionMonitors, title)}
+	lines := []string{t.sectionHeader(sectionMonitors, "Monitors & Layout")}
 
 	switch {
 	case t.displayLoading && t.display == nil:
@@ -163,18 +137,8 @@ func (t *Tab) renderProfilesSection() []string {
 	if len(t.profiles) == 0 {
 		lines = append(lines, p.Dim("  no saved profiles"))
 	} else {
+		focused := t.focused && t.section == sectionProfiles
 		for i, name := range t.profiles {
-			cursor := "  "
-			label := name
-			if i == t.profileIdx {
-				cursor = "▸ "
-				if t.focused && t.section == sectionProfiles {
-					label = p.AccentBold(name)
-				} else {
-					label = p.Header(name)
-				}
-			}
-
 			var tags []string
 			if name == t.status.ActiveProfile {
 				tags = append(tags, p.OK("(active)"))
@@ -183,7 +147,7 @@ func (t *Tab) renderProfilesSection() []string {
 				tags = append(tags, p.Key("(match)"))
 			}
 
-			line := "  " + cursor + label
+			line := "  " + tui.RenderSelectable(name, i == t.profileIdx, focused, p)
 			if len(tags) > 0 {
 				line += "  " + strings.Join(tags, " ")
 			}

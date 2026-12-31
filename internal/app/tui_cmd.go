@@ -33,8 +33,6 @@ func (a *App) newTUICmd() *cobra.Command {
 
 			p := a.Palette(a.Stdout)
 			cfg := tui.Config{
-				Title:      "conf",
-				Subtitle:   Version,
 				Palette:    p,
 				Tabs:       a.buildTUITabs(p),
 				InitialTab: initialTab,

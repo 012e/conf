@@ -11,6 +11,8 @@ import (
 	"conf/internal/domain"
 )
 
+const colHeaderStatus = "STATUS"
+
 type optionReplacement struct {
 	Old      string
 	New      string
@@ -98,7 +100,7 @@ func printKeyboardLayoutsTable(env *cli.Env, layouts []domain.KeyboardLayout, sh
 				rows = append(rows, []string{vStatus, l.Name, v.Name, vDesc})
 			}
 		}
-		_, err := fmt.Fprintln(env.Stdout, p.Table([]string{"STATUS", "LAYOUT", "VARIANT", "DESCRIPTION"}, rows, cli.TableOpts(env.Stdout)...))
+		_, err := fmt.Fprintln(env.Stdout, p.Table([]string{colHeaderStatus, "LAYOUT", "VARIANT", "DESCRIPTION"}, rows, cli.TableOpts(env.Stdout)...))
 		return err
 	}
 
@@ -130,7 +132,7 @@ func printKeyboardLayoutsTable(env *cli.Env, layouts []domain.KeyboardLayout, sh
 			rows = append(rows, []string{status, l.Name, desc})
 		}
 	}
-	headers := []string{"STATUS", "LAYOUT", "DESCRIPTION"}
+	headers := []string{colHeaderStatus, "LAYOUT", "DESCRIPTION"}
 	if hasAnyVariants {
 		headers = append(headers, "VARIANTS")
 	}
@@ -241,7 +243,7 @@ func printKeyboardOptionsTable(env *cli.Env, opts []domain.KeyboardOption, showS
 	}
 	headers := []string{"OPTION", "CATEGORY", "EFFECT"}
 	if showStatus {
-		headers = []string{"STATUS", "OPTION", "CATEGORY", "EFFECT"}
+		headers = []string{colHeaderStatus, "OPTION", "CATEGORY", "EFFECT"}
 	}
 	_, err := fmt.Fprintln(env.Stdout, p.Table(headers, rows, cli.TableOpts(env.Stdout)...))
 	return err

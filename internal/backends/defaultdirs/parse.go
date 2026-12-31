@@ -114,8 +114,10 @@ func escapeShellDoubleQuoted(s string) string {
 	return b.String()
 }
 
+const homeToken = "$HOME"
+
 func expandUserDirValue(raw, homeDir string) (string, error) {
-	if raw == "$HOME" {
+	if raw == homeToken {
 		return filepath.Clean(homeDir), nil
 	}
 	if strings.HasPrefix(raw, "$HOME/") {
@@ -134,7 +136,7 @@ func formatUserDirRaw(absPath, homeDir string) string {
 	if homeDir != "" {
 		cleanHome := filepath.Clean(homeDir)
 		if cleanAbs == cleanHome {
-			return "$HOME"
+			return homeToken
 		}
 		rel, err := filepath.Rel(cleanHome, cleanAbs)
 		if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {

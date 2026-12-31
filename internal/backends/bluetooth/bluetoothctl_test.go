@@ -480,3 +480,51 @@ func TestBluetoothctlSetDeviceAliasError(t *testing.T) {
 		t.Fatalf("SetDeviceAlias must not invoke bluetoothctl")
 	}
 }
+
+func TestBluetoothctlConnectDeviceErrors(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		runErr error
+		want   error
+	}{
+		{
+			name:   "page timeout",
+			runErr: errors.New("bluetoothctl connect 11:22:33:44:55:66: exit status 1: Attempting to connect to 11:22:33:44:55:66\nFailed to connect: org.bluez.Error.Failed br-connection-page-timeout"),
+			want:   domain.ErrBluetoothDeviceUnreachable,
+		},
+		{
+			name:   "profile unavailable",
+			runErr: errors.New("bluetoothctl connect 11:22:33:44:55:66: exit status 1: Failed to connect: org.bluez.Error.Failed br-connection-profile-unavailable"),
+			want:   domain.ErrBluetoothProfileUnavailable,
+		},
+		{
+			name:   "device not available",
+			runErr: errors.New("bluetoothctl connect 11:22:33:44:55:66: exit status 1: Device 11:22:33:44:55:66 not available"),
+			want:   domain.ErrBluetoothDeviceNotFound,
+		},
+		{
+			name:   "command timed out",
+			runErr: errors.New("command timed out after 3s: bluetoothctl connect 11:22:33:44:55:66"),
+			want:   domain.ErrBluetoothDeviceUnreachable,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := &fakeRunner{
+				bins: map[string]bool{"bluetoothctl": true},
+				runFn: func(_ string, _ ...string) (string, error) {
+					return "", tc.runErr
+				},
+			}
+			mgr := newManager(t, r)
+			err := mgr.ConnectDevice(context.Background(), "", "11:22:33:44:55:66")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("ConnectDevice() error = %q, want sentinel %q", err, tc.want)
+			}
+		})
+	}
+}

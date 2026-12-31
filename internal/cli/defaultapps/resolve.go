@@ -13,6 +13,12 @@ import (
 	"conf/internal/domain"
 )
 
+const (
+	targetKindMIME     = "mime"
+	colHeaderApp       = "APP"
+	colHeaderDesktopID = "DESKTOP ID"
+)
+
 type resolvedTarget struct {
 	Raw   string
 	Kind  string // "role", "scheme", "extension", "wildcard", "mime"
@@ -141,7 +147,7 @@ func resolveMimeTarget(b domain.DefaultApps, raw string, cmdHint string) (resolv
 		lower := strings.ToLower(q)
 		return resolvedTarget{
 			Raw:   lower,
-			Kind:  "mime",
+			Kind:  targetKindMIME,
 			Mimes: []string{lower},
 		}, nil
 	}

@@ -149,10 +149,12 @@ func (b *fehBackend) SetBackground(opts domain.BackgroundSetOptions) (domain.Bac
 	}, nil
 }
 
+const fehFlagBgFill = "--bg-fill"
+
 func fehArgsForMode(mode domain.BackgroundMode) ([]string, error) {
 	switch mode {
 	case domain.BackgroundModeFill:
-		return []string{"--bg-fill"}, nil
+		return []string{fehFlagBgFill}, nil
 	case domain.BackgroundModeFit:
 		return []string{"--bg-max"}, nil
 	case domain.BackgroundModeStretch:
@@ -162,7 +164,7 @@ func fehArgsForMode(mode domain.BackgroundMode) ([]string, error) {
 	case domain.BackgroundModeTile:
 		return []string{"--bg-tile"}, nil
 	case domain.BackgroundModeSpan:
-		return []string{"--no-xinerama", "--bg-fill"}, nil
+		return []string{"--no-xinerama", fehFlagBgFill}, nil
 	default:
 		return nil, fmt.Errorf("invalid argument: unknown background mode %q", mode)
 	}
@@ -189,7 +191,7 @@ func ParseFehbg(content string) []domain.BackgroundEntry {
 		for i := 1; i < len(tokens); i++ {
 			tok := tokens[i]
 			switch tok {
-			case "--bg-fill":
+			case fehFlagBgFill:
 				mode = domain.BackgroundModeFill
 			case "--bg-max":
 				mode = domain.BackgroundModeFit

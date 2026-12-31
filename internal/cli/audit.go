@@ -7,6 +7,8 @@ const (
 	MutatingAnnotation = "conf/mutating"
 	// SkipAuditAnnotation marks Cobra commands (and their subtrees) that must never be audit-logged.
 	SkipAuditAnnotation = "conf/skip-audit"
+
+	annotationTrue = "true"
 )
 
 // MarkMutating marks cmd as a state-mutating command for audit logging.
@@ -17,7 +19,7 @@ func MarkMutating(cmd *cobra.Command) *cobra.Command {
 	if cmd.Annotations == nil {
 		cmd.Annotations = map[string]string{}
 	}
-	cmd.Annotations[MutatingAnnotation] = "true"
+	cmd.Annotations[MutatingAnnotation] = annotationTrue
 	return cmd
 }
 
@@ -29,7 +31,7 @@ func MarkSkipAudit(cmd *cobra.Command) *cobra.Command {
 	if cmd.Annotations == nil {
 		cmd.Annotations = map[string]string{}
 	}
-	cmd.Annotations[SkipAuditAnnotation] = "true"
+	cmd.Annotations[SkipAuditAnnotation] = annotationTrue
 	return cmd
 }
 
@@ -38,7 +40,7 @@ func IsMutatingCommand(cmd *cobra.Command) bool {
 	if cmd == nil {
 		return false
 	}
-	return cmd.Annotations[MutatingAnnotation] == "true"
+	return cmd.Annotations[MutatingAnnotation] == annotationTrue
 }
 
 // ShouldSkipAudit reports whether cmd or any of its ancestors should be excluded from audit logging.
@@ -48,7 +50,7 @@ func ShouldSkipAudit(cmd *cobra.Command) bool {
 	}
 	root := cmd.Root()
 	for c := cmd; c != nil; c = c.Parent() {
-		if c.Annotations[SkipAuditAnnotation] == "true" {
+		if c.Annotations[SkipAuditAnnotation] == annotationTrue {
 			return true
 		}
 		if c.Parent() == root {

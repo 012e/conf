@@ -118,14 +118,14 @@ func (a *App) newAuditCmd() *cobra.Command {
 	listCmd.Flags().BoolVar(&oldest, "oldest", false, "Show oldest matching entries first")
 
 	pathCmd := &cobra.Command{
-		Use:   "path",
+		Use:   pathKey,
 		Short: "Print active audit log file path",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			resolved := audit.ResolvePath(a.Config.Audit.Path)
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]any{
-					"path":    resolved,
+					pathKey:   resolved,
 					"enabled": a.Config.Audit.Enabled,
 				})
 			}
@@ -146,7 +146,7 @@ func (a *App) newAuditCmd() *cobra.Command {
 			}
 			if a.JSONOutput {
 				return a.EmitJSON(map[string]any{
-					"path":    resolved,
+					pathKey:   resolved,
 					"cleared": n,
 				})
 			}

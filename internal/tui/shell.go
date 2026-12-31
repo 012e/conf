@@ -16,13 +16,10 @@ const (
 	wideSidebarW   = 20
 	narrowSidebarW = 14
 	narrowCutoff   = 64
-	headerRows     = 2
 )
 
 // Config configures a reusable left-sidebar TUI shell.
 type Config struct {
-	Title      string
-	Subtitle   string
 	Palette    term.Palette
 	Tabs       []Tab
 	InitialTab string
@@ -31,8 +28,6 @@ type Config struct {
 
 // Model is the Bubble Tea model for the left-sidebar TUI shell.
 type Model struct {
-	title       string
-	subtitle    string
 	styles      styles
 	tabs        []Tab
 	initialized []bool
@@ -40,9 +35,8 @@ type Model struct {
 	focus       Focus
 	width       int
 	height      int
-	status      string
-	statusIsErr bool
-	mutated     bool
+	notification Notification
+	mutated      bool
 	onMutate    func(MutatedMsg)
 }
 
@@ -83,19 +77,12 @@ func New(cfg Config) (Model, error) {
 		initialIdx = 0
 	}
 
-	title := cfg.Title
-	if title == "" {
-		title = "conf"
-	}
-
 	focus := FocusSidebar
 	if len(tabs) == 1 || cfg.InitialTab != "" {
 		focus = FocusContent
 	}
 
 	m := Model{
-		title:       title,
-		subtitle:    cfg.Subtitle,
 		styles:      newStyles(cfg.Palette),
 		tabs:        tabs,
 		initialized: make([]bool, len(tabs)),
@@ -186,7 +173,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = max(1, msg.Width)
 		m.height = max(1, msg.Height)
 		m.syncMouseOrigins()
-		_, _, contentW, contentH := m.contentRect()
+		_, contentW, contentH := m.contentRect()
 		return m, m.broadcastWindowSize(contentW, contentH)
 
 	case MutatedMsg:
@@ -196,13 +183,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case StatusMsg:
-		hadStatus := m.status != ""
-		m.status = msg.Text
-		m.statusIsErr = msg.IsErr
-		if hadStatus != (m.status != "") {
+	case NotificationMsg:
+		had := m.notification.Text != ""
+		m.notification = msg.Notification
+		if had != (m.notification.Text != "") {
 			m.syncMouseOrigins()
-			_, _, contentW, contentH := m.contentRect()
+			_, contentW, contentH := m.contentRect()
 			return m, m.broadcastWindowSize(contentW, contentH)
 		}
 		return m, nil
@@ -275,12 +261,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	sidebarW := m.sidebarWidth()
-	originX, originY, _, contentH := m.contentRect()
+	originX, _, contentH := m.contentRect()
 
 	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
 		// Click inside sidebar.
-		if msg.X >= 0 && msg.X < sidebarW && msg.Y >= originY && msg.Y < originY+contentH {
-			idx := msg.Y - originY
+		if msg.X >= 0 && msg.X < sidebarW && msg.Y >= 0 && msg.Y < contentH {
+			idx := msg.Y
 			if idx >= 0 && idx < len(m.tabs) {
 				if idx == m.active {
 					m.setFocus(FocusContent)
@@ -293,7 +279,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Click inside content pane.
-		if msg.X >= originX && msg.Y >= originY && msg.Y < originY+contentH {
+		if msg.X >= originX && msg.Y >= 0 && msg.Y < contentH {
 			if !m.activeIsModal() {
 				m.setFocus(FocusContent)
 			}
@@ -343,10 +329,10 @@ func (m *Model) syncFocus() {
 }
 
 func (m *Model) syncMouseOrigins() {
-	originX, originY, _, _ := m.contentRect()
+	originX, _, _ := m.contentRect()
 	for _, tab := range m.tabs {
 		if mo, ok := tab.(MouseOriginAware); ok {
-			mo.SetContentOrigin(originX, originY)
+			mo.SetContentOrigin(originX, 0)
 		}
 	}
 }
@@ -399,31 +385,26 @@ func (m Model) sidebarWidth() int {
 }
 
 func (m Model) footerRows() int {
-	if m.status != "" {
+	if m.notification.Text != "" {
 		return 3
 	}
 	return 2
 }
 
-func (m Model) contentRect() (originX, originY, width, height int) {
+func (m Model) contentRect() (originX, width, height int) {
 	sidebarW := m.sidebarWidth()
 	originX = sidebarW + 2
-	originY = headerRows
 	width = max(1, m.width-sidebarW-2)
-	height = max(1, m.height-headerRows-m.footerRows())
-	return originX, originY, width, height
+	height = max(1, m.height-m.footerRows())
+	return originX, width, height
 }
 
 // View implements tea.Model.
 func (m Model) View() string {
 	sidebarW := m.sidebarWidth()
-	_, _, contentW, contentH := m.contentRect()
+	_, contentW, contentH := m.contentRect()
 
 	lines := make([]string, 0, m.height)
-
-	// Header: row 0 title, row 1 divider.
-	lines = append(lines, m.styles.header(m.title, m.subtitle, m.width))
-	lines = append(lines, m.styles.divider(m.width))
 
 	// Body: sidebar | space + content.
 	contentView := m.tabs[m.active].View(contentW, contentH)
@@ -449,12 +430,16 @@ func (m Model) View() string {
 		lines = append(lines, Truncate(line, m.width))
 	}
 
-	// Footer: optional status line, divider, help line.
-	if m.status != "" {
-		lines = append(lines, m.styles.statusLine(m.status, m.statusIsErr, m.width))
+	// Footer: optional notification line, divider, help line.
+	if m.notification.Text != "" {
+		lines = append(lines, m.styles.notificationLine(m.notification, m.width))
 	}
 	lines = append(lines, m.styles.divider(m.width))
-	lines = append(lines, m.styles.helpLine(m.helpText(), m.width))
+	if hints := m.helpText(); hints != "" {
+		lines = append(lines, m.styles.helpLine(hints, m.width))
+	} else {
+		lines = append(lines, m.styles.dimLine("modal active", m.width))
+	}
 
 	return strings.Join(lines, "\n")
 }
@@ -464,7 +449,7 @@ func (m Model) helpText() string {
 		if h := m.tabs[m.active].ShortHelp(); h != "" {
 			return h
 		}
-		return "modal active"
+		return ""
 	}
 
 	if m.focus == FocusSidebar {

@@ -183,8 +183,13 @@ func (b *setxkbmapBackend) SetKeyboardOptions(options []string) ([]string, error
 	return b.GetKeyboardOptions()
 }
 
+const (
+	optCtrlNoCaps   = "ctrl:nocaps"
+	optCtrlSwapCaps = "ctrl:swapcaps"
+)
+
 func isCapsLockOption(opt string) bool {
-	return strings.HasPrefix(opt, "caps:") || opt == "ctrl:nocaps" || opt == "ctrl:swapcaps"
+	return strings.HasPrefix(opt, "caps:") || opt == optCtrlNoCaps || opt == optCtrlSwapCaps
 }
 
 func capsLockModeFromOptions(opts []string) domain.CapsLockMode {
@@ -194,9 +199,9 @@ func capsLockModeFromOptions(opts []string) domain.CapsLockMode {
 			return domain.CapsLockSwapEscape
 		case "caps:escape":
 			return domain.CapsLockEscape
-		case "ctrl:nocaps", "caps:ctrl_modifier":
+		case optCtrlNoCaps, "caps:ctrl_modifier":
 			return domain.CapsLockCtrl
-		case "ctrl:swapcaps":
+		case optCtrlSwapCaps:
 			return domain.CapsLockSwapCtrl
 		case "caps:none":
 			return domain.CapsLockDisabled
@@ -226,9 +231,9 @@ func (b *setxkbmapBackend) SetCapsLock(mode domain.CapsLockMode) (domain.Keyboar
 	case domain.CapsLockSwapEscape:
 		targetOpt = "caps:swapescape"
 	case domain.CapsLockCtrl:
-		targetOpt = "ctrl:nocaps"
+		targetOpt = optCtrlNoCaps
 	case domain.CapsLockSwapCtrl:
-		targetOpt = "ctrl:swapcaps"
+		targetOpt = optCtrlSwapCaps
 	case domain.CapsLockDisabled:
 		targetOpt = "caps:none"
 	default:

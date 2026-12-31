@@ -1,10 +1,12 @@
 package layoutcanvas
 
 import (
+	"io"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/termenv"
 
 	"conf/internal/domain"
 	"conf/internal/term"
@@ -315,5 +317,24 @@ func TestEmbeddedSetOriginMouseOffset(t *testing.T) {
 	m = updated.(Model)
 	if m.selected != 2 {
 		t.Fatalf("expected HDMI-1 (idx 2) selected from offset off tray, got %d", m.selected)
+	}
+}
+
+func TestViewColorsHelpLineKeys(t *testing.T) {
+	t.Parallel()
+	colorPal := term.NewPaletteWithProfile(io.Discard, termenv.TrueColor)
+	arr := &fakeArranger{screens: sampleScreens()}
+	m := New(arr, arr.screens, colorPal, Options{ShowHeader: true, ShowHelp: true})
+
+	view := m.View()
+	for _, key := range []string{"drag/hjkl", "tab", "r", "p", "space", "enter", "q"} {
+		if want := colorPal.Accent(key); !strings.Contains(view, want) {
+			t.Fatalf("expected Accent-styled key %q in view:\n%s", key, view)
+		}
+	}
+	for _, desc := range []string{" move", " quit"} {
+		if want := colorPal.Dim(desc); !strings.Contains(view, want) {
+			t.Fatalf("expected Dim-styled desc %q in view:\n%s", desc, view)
+		}
 	}
 }

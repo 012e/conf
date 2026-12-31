@@ -4,207 +4,279 @@ threshold:
   compliance: 100
   coverage: 100
 
+# All patterns are anchored Go RE2 regexes without '*' so arch-go's
+# PreparePackageRegexp passes them through verbatim. Each rule uses only one of
+# shouldOnlyDependsOn or shouldNotDependsOn for validator compatibility.
+# Note: arch-go classifies golang.org/x/... as standard, so it is blocked under
+# shouldNotDependsOn.standard alongside os/exec (per rule, avoiding a catch-all
+# that would defeat coverage: 100).
 dependenciesRules:
   # Entrypoint: delegates directly to the composition root.
-  - package: "^conf$"
+  - package: '^conf$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/app"
+        - '^conf/internal/app$'
       standard:
-        - "os"
+        - '^os$'
 
-  # Pure core packages: standard library only.
-  - package: "conf/internal/domain"
+  - package: '^conf$'
     shouldNotDependsOn:
-      internal:
-        - "conf.**"
       external:
-        - '^[\w.-]+/.+$'
+        - '^.+$'
 
-  - package: "conf/internal/registry"
+  # Pure core packages: standard library only (no os/exec or golang.org/x).
+  - package: '^conf/internal/domain$'
     shouldNotDependsOn:
       internal:
-        - "conf.**"
+        - '^conf(/.+)?$'
       external:
-        - '^[\w.-]+/.+$'
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
-  - package: "conf/internal/execx"
+  - package: '^conf/internal/registry$'
     shouldNotDependsOn:
       internal:
-        - "conf.**"
+        - '^conf(/.+)?$'
       external:
-        - '^[\w.-]+/.+$'
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
-  # Leaf infrastructure packages: no internal dependencies.
-  - package: "conf/internal/term"
+  # Command runner: standard library only (the sole package allowed to import os/exec).
+  - package: '^conf/internal/execx$'
     shouldNotDependsOn:
       internal:
-        - "conf.**"
+        - '^conf(/.+)?$'
+      external:
+        - '^.+$'
+      standard:
+        - '^golang\.org/x/.+$'
+
+  # Leaf infrastructure packages: no internal dependencies, no os/exec or golang.org/x.
+  - package: '^conf/internal/term$'
     shouldOnlyDependsOn:
       external:
-        - "github.com/charmbracelet/lipgloss.**"
-        - "github.com/charmbracelet/x/ansi.**"
-        - "github.com/charmbracelet/x/term.**"
-        - "github.com/muesli/termenv.**"
+        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^github\.com/charmbracelet/x/ansi(/.+)?$'
+        - '^github\.com/charmbracelet/x/term(/.+)?$'
+        - '^github\.com/muesli/termenv(/.+)?$'
 
-  - package: "conf/internal/audit"
+  - package: '^conf/internal/term$'
     shouldNotDependsOn:
       internal:
-        - "conf.**"
+        - '^conf(/.+)?$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  - package: '^conf/internal/audit$'
     shouldOnlyDependsOn:
       external:
-        - "github.com/gofrs/flock"
+        - '^github\.com/gofrs/flock$'
+
+  - package: '^conf/internal/audit$'
+    shouldNotDependsOn:
+      internal:
+        - '^conf(/.+)?$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
   # Config depends only on domain and viper.
-  - package: "conf/internal/config"
+  - package: '^conf/internal/config$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/domain"
+        - '^conf/internal/domain$'
       external:
-        - "github.com/spf13/viper"
+        - '^github\.com/spf13/viper$'
+
+  - package: '^conf/internal/config$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
   # Backends implement domain interfaces, use execx for external commands (never os/exec),
   # and register via registry. No cross-backend or CLI dependencies, no external libraries.
-  - package: "^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$"
+  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/domain"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
+        - '^conf/internal/domain$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/registry$'
+
+  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$'
     shouldNotDependsOn:
-      standard:
-        - "os/exec"
       external:
-        - '^[\w.-]+/.+$'
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
   # Bluetooth backend may additionally use pure-Go godbus/dbus for native BlueZ D-Bus access.
-  - package: "^conf/internal/backends/bluetooth$"
+  - package: '^conf/internal/backends/bluetooth$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/domain"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
+        - '^conf/internal/domain$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/registry$'
       external:
-        - "github.com/godbus/dbus/v5"
-        - "github.com/godbus/dbus/v5.**"
+        - '^github\.com/godbus/dbus/v5(/.+)?$'
+
+  - package: '^conf/internal/backends/bluetooth$'
     shouldNotDependsOn:
       standard:
-        - "os/exec"
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
   # Shared CLI helpers: may coordinate config/domain/execx/registry/term,
   # but never import app or concrete backends.
-  - package: "^conf/internal/cli$"
+  - package: '^conf/internal/cli$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/config"
-        - "conf/internal/domain"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
-        - "conf/internal/term"
+        - '^conf/internal/config$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/registry$'
+        - '^conf/internal/term$'
       external:
-        - "github.com/spf13/cobra"
-        - "github.com/spf13/pflag"
-    shouldNotDependsOn:
-      internal:
-        - "conf/internal/app"
-        - "conf/internal/backends.**"
-      standard:
-        - "os/exec"
+        - '^github\.com/spf13/cobra$'
+        - '^github\.com/spf13/pflag$'
 
-  # CLI subcommand groups: must not import app, backends, execx, registry, or os/exec.
-  - package: "^conf/internal/cli/.+$"
+  - package: '^conf/internal/cli$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Standard CLI subcommand groups: no sibling CLI imports, no TUI/bubbletea,
+  # no app/backends/execx/registry/os/exec.
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|keyboard|notify|personalization|pointer|power|session)$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/cli"
-        - "conf/internal/config"
-        - "conf/internal/domain"
-        - "conf/internal/term"
-        - "conf/internal/tui/layoutcanvas"
+        - '^conf/internal/cli$'
+        - '^conf/internal/config$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
       external:
-        - "github.com/spf13/cobra"
-        - "github.com/charmbracelet/bubbletea"
+        - '^github\.com/spf13/cobra$'
+
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|keyboard|notify|personalization|pointer|power|session)$'
     shouldNotDependsOn:
-      internal:
-        - "conf/internal/app"
-        - "conf/internal/backends.**"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
       standard:
-        - "os/exec"
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Display CLI group additionally hosts interactive `display arrange` via layoutcanvas/bubbletea.
+  - package: '^conf/internal/cli/display$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/cli$'
+        - '^conf/internal/config$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
+        - '^conf/internal/tui/layoutcanvas$'
+      external:
+        - '^github\.com/spf13/cobra$'
+        - '^github\.com/charmbracelet/bubbletea$'
+
+  - package: '^conf/internal/cli/display$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
   # Interactive layout canvas: pure domain + term + bubbletea.
-  - package: "^conf/internal/tui/layoutcanvas$"
+  - package: '^conf/internal/tui/layoutcanvas$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/domain"
-        - "conf/internal/term"
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
       external:
-        - "github.com/charmbracelet/bubbletea"
-    shouldNotDependsOn:
-      standard:
-        - "os/exec"
+        - '^github\.com/charmbracelet/bubbletea$'
 
-  # TUI shell: must not import app, backends, execx, registry, or os/exec.
-  - package: "^conf/internal/tui$"
-    shouldOnlyDependsOn:
-      internal:
-        - "conf/internal/cli"
-        - "conf/internal/config"
-        - "conf/internal/domain"
-        - "conf/internal/term"
-      external:
-        - "github.com/charmbracelet/bubbletea"
-        - "github.com/charmbracelet/lipgloss.**"
-        - "github.com/charmbracelet/x/ansi.**"
-        - "github.com/muesli/termenv.**"
+  - package: '^conf/internal/tui/layoutcanvas$'
     shouldNotDependsOn:
-      internal:
-        - "conf/internal/app"
-        - "conf/internal/backends.**"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
       standard:
-        - "os/exec"
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
-  # TUI tabs: must not import app, backends, execx, registry, or os/exec.
-  - package: "^conf/internal/tui/tabs/.+$"
+  # TUI shell: domain-agnostic sidebar shell depending internally only on term.
+  - package: '^conf/internal/tui$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/cli"
-        - "conf/internal/config"
-        - "conf/internal/domain"
-        - "conf/internal/term"
-        - "conf/internal/tui"
-        - "conf/internal/tui/layoutcanvas"
+        - '^conf/internal/term$'
       external:
-        - "github.com/charmbracelet/bubbletea"
-        - "github.com/charmbracelet/lipgloss.**"
-        - "github.com/charmbracelet/x/ansi.**"
-        - "github.com/muesli/termenv.**"
+        - '^github\.com/charmbracelet/bubbletea$'
+        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+        - '^github\.com/charmbracelet/x/ansi(/.+)?$'
+        - '^github\.com/muesli/termenv(/.+)?$'
+
+  - package: '^conf/internal/tui$'
     shouldNotDependsOn:
-      internal:
-        - "conf/internal/app"
-        - "conf/internal/backends.**"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
       standard:
-        - "os/exec"
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # TUI tabs: no sibling tab imports, no CLI subcommand imports,
+  # no app/backends/execx/registry/os/exec.
+  - package: '^conf/internal/tui/tabs/bluetooth$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/cli$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
+        - '^conf/internal/tui$'
+      external:
+        - '^github\.com/charmbracelet/bubbletea$'
+        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+
+  - package: '^conf/internal/tui/tabs/bluetooth$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Display TUI tab additionally embeds the interactive layout canvas.
+  - package: '^conf/internal/tui/tabs/display$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/cli$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
+        - '^conf/internal/tui$'
+        - '^conf/internal/tui/layoutcanvas$'
+      external:
+        - '^github\.com/charmbracelet/bubbletea$'
+        - '^github\.com/charmbracelet/lipgloss(/.+)?$'
+
+  - package: '^conf/internal/tui/tabs/display$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
 
   # Composition root: wires backends, CLI groups, TUI, config, audit, execx, registry, and term.
-  - package: "conf/internal/app"
+  - package: '^conf/internal/app$'
     shouldOnlyDependsOn:
       internal:
-        - "conf/internal/audit"
-        - "conf/internal/backends.**"
-        - "conf/internal/cli.**"
-        - "conf/internal/config"
-        - "conf/internal/domain"
-        - "conf/internal/execx"
-        - "conf/internal/registry"
-        - "conf/internal/term"
-        - "conf/internal/tui.**"
+        - '^conf/internal/audit$'
+        - '^conf/internal/backends/.+$'
+        - '^conf/internal/cli(/.+)?$'
+        - '^conf/internal/config$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/registry$'
+        - '^conf/internal/term$'
+        - '^conf/internal/tui(/.+)?$'
       external:
-        - "github.com/spf13/cobra"
+        - '^github\.com/spf13/cobra$'
+
+  - package: '^conf/internal/app$'
     shouldNotDependsOn:
       standard:
-        - "os/exec"
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'

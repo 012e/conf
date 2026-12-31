@@ -32,36 +32,40 @@ func TestTUIBluetoothDegradedBluetoothctl(t *testing.T) {
 	_, base := isolatedConfigOpts(t)
 	binDir := t.TempDir()
 	xdgData := t.TempDir()
-	stateFile := filepath.Join(t.TempDir(), "bt-powered")
-	if err := os.WriteFile(stateFile, []byte("yes\n"), 0o600); err != nil {
+	stateFile := filepath.Join(t.TempDir(), "bt-connected")
+	if err := os.WriteFile(stateFile, []byte("no\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	writeShim(t, binDir, "bluetoothctl", `#!/bin/sh
 state_file="${BT_STATE_FILE:?}"
-powered="yes"
+connected="no"
 if [ -r "$state_file" ]; then
-  IFS= read -r powered < "$state_file" || true
+  IFS= read -r connected < "$state_file" || true
 fi
 case "${1:-}" in
   show)
     printf 'Controller AA:BB:CC:DD:EE:FF (public)\n'
     printf '\tName: E2E-Host\n'
-    printf '\tPowered: %s\n' "$powered"
+    printf '\tPowered: yes\n'
     ;;
-  power)
-    case "${2:-}" in
-      on)
-        printf 'yes\n' > "$state_file"
-        ;;
-      off)
-        printf 'no\n' > "$state_file"
-        ;;
-      *)
-        printf 'invalid power arg: %s\n' "${2:-}" >&2
-        exit 1
-        ;;
-    esac
+  devices)
+    printf 'Device 11:22:33:44:55:66 E2E Headphones\n'
+    ;;
+  info)
+    printf 'Device 11:22:33:44:55:66 (public)\n'
+    printf '\tName: E2E Headphones\n'
+    printf '\tAlias: E2E Headphones\n'
+    printf '\tIcon: audio-headphones\n'
+    printf '\tPaired: yes\n'
+    printf '\tTrusted: yes\n'
+    printf '\tConnected: %s\n' "$connected"
+    ;;
+  connect)
+    printf 'yes\n' > "$state_file"
+    ;;
+  disconnect)
+    printf 'no\n' > "$state_file"
     ;;
   *)
     printf 'unexpected command: %s\n' "${1:-}" >&2
@@ -78,15 +82,24 @@ esac
 	)
 
 	sess := startTUI(t, []string{"tui", "--tab", "bluetooth"}, withTUIEnv(envOpts...))
-	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "Adapter", "E2E-Host")
+	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "E2E Headphones", "Advanced [+]")
 
-	// Move from Paired Devices to Adapter and toggle power off.
+	screen := sess.Screen()
+	if strings.Contains(screen, "Adapter") || strings.Contains(screen, "E2E-Host") {
+		t.Fatalf("unexpected adapter info in screen:\n%s", screen)
+	}
+
+	// Connect paired device with Enter.
+	sess.PressEnter()
+	sess.WaitFor("connected E2E Headphones", defaultTUITimeout)
+
+	// Expand and collapse Advanced section to verify adapter info is available there.
 	sess.PressTab()
-	sess.WaitFor("▸ Adapter", defaultTUITimeout)
-	sess.SendText("o")
-	sess.WaitForFunc("bluetooth adapter powered off", defaultTUITimeout, func(screen string) bool {
-		return strings.Contains(screen, "Off")
-	})
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Adapters", "E2E-Host")
+	sess.PressEnter()
+	sess.WaitForAbsent("E2E-Host", defaultTUITimeout)
+	sess.WaitFor("Advanced [+]", defaultTUITimeout)
 
 	sess.SendText("q")
 	sess.MustExitZero(defaultTUITimeout)
@@ -95,8 +108,8 @@ esac
 	if err != nil {
 		t.Fatalf("read state file: %v", err)
 	}
-	if got := strings.TrimSpace(string(raw)); got != "no" {
-		t.Fatalf("bluetooth state file = %q, want %q", got, "no")
+	if got := strings.TrimSpace(string(raw)); got != "yes" {
+		t.Fatalf("bluetooth state file = %q, want %q", got, "yes")
 	}
 }
 
@@ -160,7 +173,13 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	)
 
 	sess := startTUI(t, []string{"tui", "--tab", "bluetooth"}, withTUIEnv(envOpts...))
-	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "WH-1000XM5", "85%", "MX Master 3", "hci0")
+	sess.WaitForAll(defaultTUITimeout, "Paired Devices", "WH-1000XM5", "85%", "MX Master 3", "Advanced [+]")
+	screen := sess.Screen()
+	for _, unwanted := range []string{"Adapter", "hci0", "E2E-Adapter", "Fav", "[hp]", "[ms]"} {
+		if strings.Contains(screen, unwanted) {
+			t.Fatalf("unexpected %q in screen:\n%s", unwanted, screen)
+		}
+	}
 
 	// Paired device actions on MX Master 3 (sorted second by address ascending).
 	sess.SendText("j")
@@ -177,14 +196,6 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 	waitForBluezCondition(t, "MX Master 3 trusted", defaultTUITimeout, func() bool {
 		d, ok := fakeBluez.Device("hci0", "AA:BB:CC:DD:EE:02")
 		return ok && d.Trusted
-	})
-
-	// Favorite
-	favPath := filepath.Join(xdgData, "conf", "bluetooth-favorites.txt")
-	sess.SendText("f")
-	waitForBluezCondition(t, "favorites file contains AA:BB:CC:DD:EE:02", defaultTUITimeout, func() bool {
-		data, err := os.ReadFile(favPath)
-		return err == nil && strings.Contains(string(data), "AA:BB:CC:DD:EE:02")
 	})
 
 	// Rename
@@ -225,7 +236,10 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 		return !ok
 	})
 
-	// Adapter actions (Tab from Paired -> Adapter while not scanning).
+	// Advanced adapter section (focus with Tab, expand with Enter, enter Adapters with Tab, toggle controls, collapse with Shift+Tab + Enter).
+	sess.PressTab()
+	sess.PressEnter()
+	sess.WaitForAll(defaultTUITimeout, "Advanced [-]", "Adapters", "hci0", "E2E-Adapter")
 	sess.PressTab()
 
 	sess.SendText("p")
@@ -247,12 +261,18 @@ func TestTUIBluetoothBluezFullLifecycle(t *testing.T) {
 		return fakeBluez.Adapter("hci0").Powered
 	})
 
-	// Discovery and interactive pairing agent.
+	sess.PressShiftTab()
+	sess.PressEnter()
+	sess.WaitForAbsent("E2E-Adapter", defaultTUITimeout)
+	sess.WaitFor("Advanced [+]", defaultTUITimeout)
+	sess.PressTab() // Return focus to Paired Devices before scanning.
+
+	// Discovery and interactive pairing agent (confirms focus remained in content pane).
 	sess.SendText("s")
 	sess.WaitForAll(defaultTUITimeout, "Scanning", "Keychron K2")
 
-	// Navigate from Adapter -> Scanning (Shift+Tab) and pair Keychron K2 (confirm passkey).
-	sess.PressShiftTab()
+	// Navigate from Paired Devices -> Scanning (Tab) and pair Keychron K2 (confirm passkey).
+	sess.PressTab()
 	sess.PressEnter()
 	sess.WaitForAll(defaultTUITimeout, "Confirm Passkey", "123456")
 	sess.SendText("y")

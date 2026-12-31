@@ -54,3 +54,49 @@ func PadRight(s string, width int) string {
 	}
 	return s + strings.Repeat(" ", width-w)
 }
+
+// StyleFocus renders text in AccentBold when focused and Dim otherwise.
+func StyleFocus(text string, focused bool, p term.Palette) string {
+	if p.Renderer == nil {
+		p = term.Plain()
+	}
+	if focused {
+		return p.AccentBold(text)
+	}
+	return p.Dim(text)
+}
+
+// SelectionCursor returns the selection marker for a row, styled by focus.
+func SelectionCursor(selected, focused bool, p term.Palette) string {
+	if !selected {
+		return "  "
+	}
+	return StyleFocus("▸ ", focused, p)
+}
+
+// StyleSelected styles text according to focus when selected, leaving unselected text as-is.
+func StyleSelected(text string, selected, focused bool, p term.Palette) string {
+	if !selected {
+		return text
+	}
+	return StyleFocus(text, focused, p)
+}
+
+// RenderSelectable prefixes label with a selection marker and styles it by focus when selected.
+func RenderSelectable(label string, selected, focused bool, p term.Palette) string {
+	if !selected {
+		return "  " + label
+	}
+	return StyleFocus("▸ "+label, focused, p)
+}
+
+// RenderSectionHeader renders a section header with an active marker styled by focus.
+func RenderSectionHeader(title string, active, focused bool, p term.Palette) string {
+	if p.Renderer == nil {
+		p = term.Plain()
+	}
+	if active {
+		return StyleFocus("▸ "+title, focused, p)
+	}
+	return p.Dim("  " + title)
+}
