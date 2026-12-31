@@ -31,8 +31,10 @@ const (
 	actionTimeout          = 20 * time.Second
 	connectTimeout         = 60 * time.Second
 
-	actionScan   = "scan"
-	actionAPScan = "ap-scan"
+	actionScan          = "scan"
+	actionAPScan        = "ap-scan"
+	actionConnect       = "connect"
+	actionConnectHidden = "connect-hidden"
 )
 
 type tabMode int
@@ -127,6 +129,8 @@ type Tab struct {
 	refreshQueued     bool
 	refreshTickActive bool
 	scanPending       bool
+	connectingPath    string
+	connectingName    string
 	spinnerIdx        int
 	spinnerActive     bool
 
@@ -392,7 +396,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 
 	case spinnerTickMsg:
 		t.spinnerActive = false
-		if t.closed || !t.isScanning() {
+		if t.closed || !t.isBusy() {
 			return t, nil
 		}
 		t.spinnerIdx = (t.spinnerIdx + 1) % len(spinnerFrames)
@@ -431,8 +435,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 			t.Refresh(),
 		}
 		if netPath, ok := t.findNetworkPathByName(msg.ssid); ok && t.manager != nil {
-			t.section = sectionKnown
-			cmds = append(cmds, t.connectNetworkCmd(netPath, msg.ssid))
+			cmds = append(cmds, t.beginConnect(netPath, msg.ssid, t.connectNetworkCmd(netPath, msg.ssid)))
 		}
 		return t, tea.Batch(cmds...)
 
@@ -603,7 +606,7 @@ func (t *Tab) handleModalKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			if !ok || t.manager == nil {
 				return t, nil
 			}
-			return t, t.connectHiddenCmd(d.Path, ssid)
+			return t, t.beginConnect("", ssid, t.connectHiddenCmd(d.Path, ssid))
 		case tea.KeySpace:
 			t.hiddenSSID += " "
 			t.hiddenErr = ""
@@ -734,7 +737,7 @@ func (t *Tab) handleSingleSecretAuthKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			netName := t.pendingConnectName
 			psk := t.authInput
 			t.clearAuthModal()
-			return t, t.connectNetworkWithPassphraseCmd(netPath, netName, psk)
+			return t, t.beginConnect(netPath, netName, t.connectNetworkWithPassphraseCmd(netPath, netName, psk))
 		}
 		resp := domain.WifiAuthResponse{Submitted: true}
 		if t.mode == modeAuthUserPassword {
@@ -841,9 +844,9 @@ func (t *Tab) handleKnownKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 			return t, t.disconnectStationCmd(d.Path, netObj.Name)
 		}
 		if st.ConnectedNetworkPath != "" {
-			return t, t.switchNetworkCmd(d.Path, netObj.Path, netObj.Name)
+			return t, t.beginConnect(netObj.Path, netObj.Name, t.switchNetworkCmd(d.Path, netObj.Path, netObj.Name))
 		}
-		return t, t.connectNetworkCmd(netObj.Path, netObj.Name)
+		return t, t.beginConnect(netObj.Path, netObj.Name, t.connectNetworkCmd(netObj.Path, netObj.Name))
 	case "d":
 		if total == 0 || t.manager == nil {
 			return t, nil
@@ -954,7 +957,7 @@ func (t *Tab) handleNewKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 				return t, nil
 			}
 		}
-		return t, t.connectNetworkCmd(netObj.Path, netObj.Name)
+		return t, t.beginConnect(netObj.Path, netObj.Name, t.connectNetworkCmd(netObj.Path, netObj.Name))
 	}
 	return t, nil
 }
@@ -1193,9 +1196,16 @@ func (t *Tab) requestRefresh() tea.Cmd {
 }
 
 func (t *Tab) handleActionDone(msg actionDoneMsg) (tui.Tab, tea.Cmd) {
+	if msg.action == actionConnect || msg.action == actionConnectHidden {
+		t.connectingPath = ""
+		t.connectingName = ""
+	}
 	if msg.err != nil {
 		if msg.action == actionScan || msg.action == actionAPScan {
 			t.scanPending = false
+		}
+		if msg.action == actionConnect || msg.action == actionConnectHidden {
+			return t, tea.Batch(tui.NotifyError(msg.err.Error()), t.requestRefresh())
 		}
 		return t, tui.NotifyError(msg.err.Error())
 	}
@@ -1367,6 +1377,38 @@ func (t *Tab) currentDevice() (domain.WifiDevice, bool) {
 
 func (t *Tab) isScanning() bool {
 	return t.scanPending || t.backendScanning()
+}
+
+func (t *Tab) isConnecting() bool {
+	return t.connectingPath != "" || t.connectingName != ""
+}
+
+func (t *Tab) isBusy() bool {
+	return t.isScanning() || t.isConnecting()
+}
+
+func (t *Tab) isConnectingNetwork(n domain.WifiNetwork) bool {
+	if t.connectingPath != "" && n.Path == t.connectingPath {
+		return true
+	}
+	if t.connectingName != "" && n.Name == t.connectingName {
+		return true
+	}
+	return false
+}
+
+func (t *Tab) beginConnect(netPath, name string, cmd tea.Cmd) tea.Cmd {
+	t.connectingPath = netPath
+	t.connectingName = name
+	cmds := []tea.Cmd{
+		tui.NotifyInfo("connecting to " + name + "…"),
+		cmd,
+	}
+	if t.opts.spinnerInterval > 0 && !t.spinnerActive && !t.closed {
+		t.spinnerActive = true
+		cmds = append(cmds, t.scheduleSpinnerTickCmd())
+	}
+	return tea.Batch(cmds...)
 }
 
 func (t *Tab) backendScanning() bool {
@@ -1795,9 +1837,9 @@ func (t *Tab) connectNetworkCmd(netPath, name string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 		defer cancel()
 		if err := mgr.ConnectNetwork(ctx, netPath); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionConnect, err: err}
 		}
-		return actionDoneMsg{action: "connect", status: "connected to " + name}
+		return actionDoneMsg{action: actionConnect, status: "connected to " + name}
 	}
 }
 
@@ -1810,9 +1852,9 @@ func (t *Tab) connectNetworkWithPassphraseCmd(netPath, name, passphrase string) 
 		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 		defer cancel()
 		if err := connector.ConnectNetworkWithPassphrase(ctx, netPath, passphrase); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionConnect, err: err}
 		}
-		return actionDoneMsg{action: "connect", status: "connected to " + name}
+		return actionDoneMsg{action: actionConnect, status: "connected to " + name}
 	}
 }
 
@@ -1835,14 +1877,14 @@ func (t *Tab) switchNetworkCmd(devicePath, netPath, name string) tea.Cmd {
 		err := mgr.DisconnectStation(dCtx, devicePath)
 		dCancel()
 		if err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionConnect, err: err}
 		}
 		cCtx, cCancel := context.WithTimeout(context.Background(), connectTimeout)
 		defer cCancel()
 		if err := mgr.ConnectNetwork(cCtx, netPath); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionConnect, err: err}
 		}
-		return actionDoneMsg{action: "connect", status: "connected to " + name}
+		return actionDoneMsg{action: actionConnect, status: "connected to " + name}
 	}
 }
 
@@ -1852,9 +1894,9 @@ func (t *Tab) connectHiddenCmd(devicePath, ssid string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 		defer cancel()
 		if err := mgr.ConnectHiddenNetwork(ctx, devicePath, ssid); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionConnectHidden, err: err}
 		}
-		return actionDoneMsg{action: "connect-hidden", status: "connected to " + ssid}
+		return actionDoneMsg{action: actionConnectHidden, status: "connected to " + ssid}
 	}
 }
 

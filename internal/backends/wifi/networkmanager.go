@@ -128,6 +128,7 @@ func newNMBackend(conn *dbus.Conn) *nmBackend {
 		scanUntil:    make(map[string]time.Time),
 		lastScanAt:   make(map[string]int64),
 		activeAPConn: make(map[string]dbus.ObjectPath),
+		pendingConns: make(map[string]struct{}),
 	}
 }
 
@@ -178,6 +179,7 @@ type nmBackend struct {
 	scanUntil    map[string]time.Time
 	lastScanAt   map[string]int64
 	activeAPConn map[string]dbus.ObjectPath
+	pendingConns map[string]struct{}
 }
 
 var (
@@ -568,6 +570,9 @@ func (b *nmBackend) listSavedProfiles(ctx context.Context, conn *dbus.Conn) ([]n
 
 	profiles := make([]nmSavedProfile, 0, len(connPaths))
 	for _, p := range connPaths {
+		if b.isPendingConn(string(p)) {
+			continue
+		}
 		var settings map[string]map[string]dbus.Variant
 		if err := conn.Object(nmBusName, p).CallWithContext(
 			ctx, nmConnectionIface+".GetSettings", 0,
@@ -922,6 +927,9 @@ func (b *nmBackend) waitForActiveConnection(ctx context.Context, conn *dbus.Conn
 		if err := conn.Object(nmBusName, acPath).CallWithContext(
 			ctx, dbusPropertiesGet, 0, nmActiveConnIface, "State",
 		).Store(&v); err != nil {
+			if isNMObjectMissingError(err) {
+				return errors.New("connection failed: check passphrase or signal and try again")
+			}
 			return formatNMError(err)
 		}
 		state, _ := v.Value().(uint32)
@@ -965,6 +973,11 @@ func (b *nmBackend) connectNetwork(ctx context.Context, networkPath, passphrase 
 
 	var activeConnPath dbus.ObjectPath
 	if savedPath, ok := b.findSavedConnectionBySSIDForDevice(ctx, conn, info.ssid, info.ifaceName); ok {
+		if passphrase != "" && info.secType == domain.WifiNetworkPSK {
+			if err := b.updateConnectionPSK(ctx, conn, savedPath, passphrase); err != nil {
+				return err
+			}
+		}
 		if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 			ctx, nmIface+".ActivateConnection", 0, savedPath, devPath, apPath,
 		).Store(&activeConnPath); err != nil {
@@ -974,13 +987,94 @@ func (b *nmBackend) connectNetwork(ctx context.Context, networkPath, passphrase 
 	}
 
 	settings := buildMinimalConnectionSettings(info.ssid, info.secType, false, passphrase)
+	return b.activateNewConnection(ctx, conn, settings, devPath, apPath)
+}
+
+func (b *nmBackend) addPendingConn(path dbus.ObjectPath) {
+	if path == "" || path == "/" {
+		return
+	}
+	b.mu.Lock()
+	if b.pendingConns == nil {
+		b.pendingConns = make(map[string]struct{})
+	}
+	b.pendingConns[string(path)] = struct{}{}
+	b.mu.Unlock()
+}
+
+func (b *nmBackend) removePendingConn(path dbus.ObjectPath) {
+	if path == "" || path == "/" {
+		return
+	}
+	b.mu.Lock()
+	delete(b.pendingConns, string(path))
+	b.mu.Unlock()
+}
+
+func (b *nmBackend) isPendingConn(path string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, ok := b.pendingConns[path]
+	return ok
+}
+
+func (b *nmBackend) activateNewConnection(
+	ctx context.Context,
+	conn *dbus.Conn,
+	settings map[string]map[string]dbus.Variant,
+	devPath dbus.ObjectPath,
+	apPath dbus.ObjectPath,
+) error {
 	var newConnPath dbus.ObjectPath
+	var activeConnPath dbus.ObjectPath
 	if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 		ctx, nmIface+".AddAndActivateConnection", 0, settings, devPath, apPath,
 	).Store(&newConnPath, &activeConnPath); err != nil {
 		return formatNMError(err)
 	}
-	return b.waitForActiveConnection(ctx, conn, activeConnPath)
+	b.addPendingConn(newConnPath)
+	defer b.removePendingConn(newConnPath)
+
+	if err := b.waitForActiveConnection(ctx, conn, activeConnPath); err != nil {
+		b.deleteConnectionBestEffort(ctx, conn, newConnPath)
+		return err
+	}
+	return nil
+}
+
+func (b *nmBackend) deleteConnectionBestEffort(ctx context.Context, conn *dbus.Conn, connPath dbus.ObjectPath) {
+	if connPath == "" || connPath == "/" {
+		return
+	}
+	delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nmCallTimeout)
+	defer cancel()
+	_ = conn.Object(nmBusName, connPath).CallWithContext(
+		delCtx, nmConnectionIface+".Delete", 0,
+	).Err
+}
+
+func (b *nmBackend) updateConnectionPSK(ctx context.Context, conn *dbus.Conn, connPath dbus.ObjectPath, passphrase string) error {
+	var settings map[string]map[string]dbus.Variant
+	if err := conn.Object(nmBusName, connPath).CallWithContext(
+		ctx, nmConnectionIface+".GetSettings", 0,
+	).Store(&settings); err != nil {
+		return formatNMError(err)
+	}
+	mergeConnectionPSK(settings, passphrase)
+	return formatNMError(conn.Object(nmBusName, connPath).CallWithContext(
+		ctx, nmConnectionIface+".Update", 0, settings,
+	).Err)
+}
+
+func mergeConnectionPSK(settings map[string]map[string]dbus.Variant, passphrase string) {
+	if settings["802-11-wireless-security"] == nil {
+		settings["802-11-wireless-security"] = make(map[string]dbus.Variant)
+	}
+	sec := settings["802-11-wireless-security"]
+	if strings.TrimSpace(variantString(sec, "key-mgmt")) == "" {
+		sec["key-mgmt"] = dbus.MakeVariant("wpa-psk")
+	}
+	sec["psk"] = dbus.MakeVariant(passphrase)
 }
 
 func buildMinimalConnectionSettings(ssid string, secType domain.WifiNetworkType, hidden bool, passphrase string) map[string]map[string]dbus.Variant {
@@ -1053,13 +1147,7 @@ func (b *nmBackend) ConnectHiddenNetwork(ctx context.Context, devicePath, ssid s
 	}
 
 	settings := buildMinimalConnectionSettings(ssid, domain.WifiNetworkOpen, true, "")
-	var newConnPath dbus.ObjectPath
-	if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
-		ctx, nmIface+".AddAndActivateConnection", 0, settings, devPath, dbus.ObjectPath("/"),
-	).Store(&newConnPath, &activeConnPath); err != nil {
-		return formatNMError(err)
-	}
-	return b.waitForActiveConnection(ctx, conn, activeConnPath)
+	return b.activateNewConnection(ctx, conn, settings, devPath, dbus.ObjectPath("/"))
 }
 
 func (b *nmBackend) ForgetKnownNetwork(ctx context.Context, knownPath string) error {
@@ -1406,6 +1494,17 @@ func validateNMSettingsPath(raw string) (dbus.ObjectPath, error) {
 	return validateNMPathWithPrefix(raw, nmSettingsPathPrefix, "NetworkManager connection")
 }
 
+func isNMObjectMissingError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var derr dbus.Error
+	if errors.As(err, &derr) && derr.Name == "org.freedesktop.DBus.Error.UnknownObject" {
+		return true
+	}
+	return strings.Contains(err.Error(), "Object does not exist at path")
+}
+
 func formatNMError(err error) error {
 	if err == nil {
 		return nil
@@ -1419,6 +1518,8 @@ func formatNMError(err error) error {
 		case "org.freedesktop.DBus.Error.ServiceUnknown",
 			"org.freedesktop.DBus.Error.NameHasNoOwner":
 			return errors.New("NetworkManager D-Bus service is not running")
+		case "org.freedesktop.DBus.Error.UnknownObject":
+			return errors.New("connection failed or network is no longer available")
 		case "org.freedesktop.NetworkManager.Connection.NotFound",
 			"org.freedesktop.NetworkManager.Settings.InvalidConnection":
 			return errors.New("connection profile not found or invalid")
@@ -1433,6 +1534,9 @@ func formatNMError(err error) error {
 	if strings.Contains(err.Error(), "org.freedesktop.DBus.Error.AccessDenied") ||
 		strings.Contains(err.Error(), "org.freedesktop.NetworkManager.PermissionDenied") {
 		return errors.New("insufficient permissions for NetworkManager (check PolicyKit rules or run with sudo)")
+	}
+	if strings.Contains(err.Error(), "Object does not exist at path") {
+		return errors.New("connection failed or network is no longer available")
 	}
 	return err
 }

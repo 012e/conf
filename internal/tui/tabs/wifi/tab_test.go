@@ -1280,3 +1280,93 @@ func TestWifiWatcherEventsAndImmediateSpinner(t *testing.T) {
 		t.Fatal("expected watcher stop func to be called on Close")
 	}
 }
+
+func TestEnterpriseSavedDoesNotSwitchToKnownBeforeConnect(t *testing.T) {
+	dev := sampleStationDevice()
+	dev.Station.NewNetworks = []domain.WifiNetwork{
+		{Path: "/net/corp", Name: "Corp", Type: domain.WifiNetworkEAP, SignalStrength: -6000},
+	}
+	mgr := newFakeWifiManager(dev)
+	tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+		refreshInterval: 0,
+		spinnerInterval: 0,
+		statFn:          func(string) (os.FileInfo, error) { return nil, nil },
+	})
+	_, _ = tab.Update(loadedMsg{backend: mgr, manager: mgr, devices: []domain.WifiDevice{dev}})
+	tab.section = sectionNew
+	tab.eapForm = newEnterpriseForm("Corp", tab.opts.statFn)
+	tab.mode = modeEnterpriseConfig
+
+	_, _ = tab.Update(enterpriseSavedMsg{ssid: "Corp"})
+	if tab.mode != modeNormal {
+		t.Fatalf("expected modeNormal after enterprise save, got %v", tab.mode)
+	}
+	if tab.section != sectionNew {
+		t.Fatalf("expected section to remain sectionNew (%d) before connect succeeds, got %d", sectionNew, tab.section)
+	}
+}
+
+func TestConnectingStatusRenderedAndCleared(t *testing.T) {
+	dev := sampleStationDevice()
+	dev.Station.KnownNetworks = []domain.WifiNetwork{
+		{Path: "/net/home", Name: "Home", Type: domain.WifiNetworkPSK, SignalStrength: -5500, Known: &domain.WifiKnownNetwork{Path: "/known/home", Name: "Home"}},
+	}
+	dev.Station.NewNetworks = []domain.WifiNetwork{
+		{Path: "/net/cafe", Name: "Cafe", Type: domain.WifiNetworkPSK, SignalStrength: -7000},
+	}
+	mgr := newFakeWifiManager(dev)
+	tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+		refreshInterval: 0,
+		spinnerInterval: 0,
+	})
+	_, _ = tab.Update(loadedMsg{backend: mgr, manager: mgr, devices: []domain.WifiDevice{dev}})
+
+	// Start connecting to a new network.
+	tab.section = sectionNew
+	tab.newIdx = 0
+	_, cmd := tab.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("expected connect command")
+	}
+	if !tab.isConnecting() {
+		t.Fatal("expected tab to be in connecting state")
+	}
+	view := tab.View(100, 30)
+	if !strings.Contains(view, "Cafe |") || !strings.Contains(view, "connecting…") {
+		t.Fatalf("expected connecting indicator on New network row, got:\n%s", view)
+	}
+
+	// Failure clears connecting state and triggers a refresh.
+	_, errCmd := tab.Update(actionDoneMsg{action: actionConnect, err: errors.New("connection failed")})
+	if tab.isConnecting() {
+		t.Fatal("expected connecting state to clear on error")
+	}
+	if !tab.refreshInFlight {
+		t.Fatal("expected connect error to trigger a refresh")
+	}
+	errMsgs := execCmdMsgs(errCmd)
+	var sawError bool
+	for _, m := range errMsgs {
+		if nm, ok := m.(tui.NotificationMsg); ok && nm.Notification.Kind == tui.NotificationError {
+			sawError = true
+		}
+	}
+	if !sawError {
+		t.Fatalf("expected error notification on connect failure, got %#v", errMsgs)
+	}
+	tab.refreshInFlight = false
+
+	// Start connecting to a known network.
+	tab.connectingPath = "/net/home"
+	tab.connectingName = "Home"
+	view = tab.View(100, 30)
+	if !strings.Contains(view, "|  Home") || strings.Contains(view, "(connecting…)") {
+		t.Fatalf("expected spinner without (connecting…) label on Known network row, got:\n%s", view)
+	}
+
+	// Success clears connecting state.
+	_, _ = tab.Update(actionDoneMsg{action: actionConnect, status: "connected to Home"})
+	if tab.isConnecting() {
+		t.Fatal("expected connecting state to clear on success")
+	}
+}

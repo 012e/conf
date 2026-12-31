@@ -180,6 +180,16 @@ func TestFormatNMError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not running") {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	err = formatNMError(dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownObject", Body: []any{`Object does not exist at path "/org/freedesktop/NetworkManager/ActiveConnection/44"`}})
+	if err == nil || strings.Contains(err.Error(), "Object does not exist") {
+		t.Fatalf("expected user-friendly error for UnknownObject, got: %v", err)
+	}
+	if !isNMObjectMissingError(dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownObject"}) {
+		t.Fatal("expected UnknownObject to match isNMObjectMissingError")
+	}
+	if !isNMObjectMissingError(errors.New(`Object does not exist at path "/org/freedesktop/NetworkManager/ActiveConnection/44"`)) {
+		t.Fatal("expected raw UnknownObject message to match isNMObjectMissingError")
+	}
 	raw := errors.New("boom")
 	if got := formatNMError(raw); got != raw {
 		t.Fatalf("expected passthrough error, got %v", got)
@@ -827,5 +837,58 @@ func TestNMUpdateScanningState(t *testing.T) {
 	b.markScanFinished(dev)
 	if b.updateScanningState(dev, 200, t0.Add(time.Second)) {
 		t.Fatal("expected scanning to clear after markScanFinished")
+	}
+}
+
+func TestNMPendingConnsLifecycle(t *testing.T) {
+	b := newNMBackend(nil)
+	connPath := dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/42")
+
+	// Empty and root paths are ignored.
+	b.addPendingConn("")
+	b.addPendingConn("/")
+	if b.isPendingConn("") || b.isPendingConn("/") {
+		t.Fatal("expected empty/root paths not to be tracked as pending")
+	}
+
+	b.addPendingConn(connPath)
+	if !b.isPendingConn(string(connPath)) {
+		t.Fatal("expected added connection path to be tracked as pending")
+	}
+
+	b.removePendingConn(connPath)
+	if b.isPendingConn(string(connPath)) {
+		t.Fatal("expected removed connection path not to be tracked as pending")
+	}
+}
+
+func TestMergeConnectionPSK(t *testing.T) {
+	settings := map[string]map[string]dbus.Variant{
+		"connection": {
+			"id":   dbus.MakeVariant("Cafe"),
+			"type": dbus.MakeVariant("802-11-wireless"),
+		},
+	}
+	mergeConnectionPSK(settings, "newpass123")
+	sec := settings["802-11-wireless-security"]
+	if got := sec["key-mgmt"].Value(); got != "wpa-psk" {
+		t.Errorf("key-mgmt = %#v, want wpa-psk", got)
+	}
+	if got := sec["psk"].Value(); got != "newpass123" {
+		t.Errorf("psk = %#v, want newpass123", got)
+	}
+
+	// Preserves existing key-mgmt (e.g. sae).
+	settingsSAE := map[string]map[string]dbus.Variant{
+		"802-11-wireless-security": {
+			"key-mgmt": dbus.MakeVariant("sae"),
+		},
+	}
+	mergeConnectionPSK(settingsSAE, "sae-secret")
+	if got := settingsSAE["802-11-wireless-security"]["key-mgmt"].Value(); got != "sae" {
+		t.Errorf("key-mgmt = %#v, want sae", got)
+	}
+	if got := settingsSAE["802-11-wireless-security"]["psk"].Value(); got != "sae-secret" {
+		t.Errorf("psk = %#v, want sae-secret", got)
 	}
 }

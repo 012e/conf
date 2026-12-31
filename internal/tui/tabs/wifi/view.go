@@ -177,7 +177,10 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		cursor := tui.SelectionCursor(selected, focused, p)
 
 		conn := " "
-		if n.Connected || (st.ConnectedNetworkName != "" && st.ConnectedNetworkName == n.Name) {
+		connecting := t.isConnectingNetwork(n)
+		if connecting {
+			conn = spinnerFrames[t.spinnerIdx%len(spinnerFrames)]
+		} else if n.Connected || (st.ConnectedNetworkName != "" && st.ConnectedNetworkName == n.Name) {
 			conn = connGlyph
 		}
 		hidden := "No"
@@ -192,7 +195,9 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 		}
 
 		connCell := tui.PadRight(conn, connW)
-		if conn != " " {
+		if connecting {
+			connCell = p.AccentBold(connCell)
+		} else if conn != " " {
 			connCell = p.OKBold(connCell)
 		}
 		nameCell := tui.StyleSelected(tui.PadRight(tui.Truncate(n.Name, nameW-1), nameW), selected, focused, p)
@@ -265,9 +270,19 @@ func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]str
 	focused := t.focused && t.section == sectionNew
 	for i, n := range st.NewNetworks {
 		selected := i == t.newIdx
-		nameCell := tui.PadRight(tui.Truncate(n.Name, nameW-1), nameW)
+		connecting := t.isConnectingNetwork(n)
+		label := n.Name
+		sigText := formatSignal(n.SignalStrength, t.isASCII())
+		if connecting {
+			label += " " + spinnerFrames[t.spinnerIdx%len(spinnerFrames)]
+			sigText = "connecting…"
+		}
+		nameCell := tui.PadRight(tui.Truncate(label, nameW-1), nameW)
 		secCell := tui.PadRight(tui.Truncate(string(n.Type), secW-1), secW)
-		sigCell := tui.PadRight(formatSignal(n.SignalStrength, t.isASCII()), sigW)
+		sigCell := tui.PadRight(sigText, sigW)
+		if connecting {
+			sigCell = p.AccentBold(sigCell)
+		}
 
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionNew, index: i})
 		lines = append(lines, "  "+tui.RenderSelectable(nameCell, selected, focused, p)+secCell+sigCell)
