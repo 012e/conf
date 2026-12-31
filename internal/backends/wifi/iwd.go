@@ -97,12 +97,14 @@ type iwdBackend struct {
 	closed     bool
 	storageDir string
 	agentStop  func()
+	watchStop  func()
 }
 
 var (
 	_ domain.Wifi          = (*iwdBackend)(nil)
 	_ domain.WifiManager   = (*iwdBackend)(nil)
 	_ domain.WifiAgentHost = (*iwdBackend)(nil)
+	_ domain.WifiWatcher   = (*iwdBackend)(nil)
 	_ domain.WifiCloser    = (*iwdBackend)(nil)
 )
 
@@ -446,10 +448,15 @@ func (b *iwdBackend) Close() error {
 	b.closed = true
 	stop := b.agentStop
 	b.agentStop = nil
+	watchStop := b.watchStop
+	b.watchStop = nil
 	conn := b.conn
 	b.conn = nil
 	b.mu.Unlock()
 
+	if watchStop != nil {
+		watchStop()
+	}
 	if stop != nil {
 		stop()
 	}

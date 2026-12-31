@@ -524,13 +524,153 @@ func TestIWDAgent(t *testing.T) {
 
 func TestIWDBackendCloseIdempotent(t *testing.T) {
 	b := &iwdBackend{}
+	stops := 0
+	watchStops := 0
+	b.agentStop = func() { stops++ }
+	b.watchStop = func() { watchStops++ }
+
 	if err := b.Close(); err != nil {
 		t.Fatalf("first Close: %v", err)
 	}
 	if err := b.Close(); err != nil {
 		t.Fatalf("second Close: %v", err)
 	}
+	if stops != 1 {
+		t.Fatalf("agentStop called %d times, want 1", stops)
+	}
+	if watchStops != 1 {
+		t.Fatalf("watchStop called %d times, want 1", watchStops)
+	}
 	if _, err := b.getConn(); err == nil {
 		t.Fatal("expected error from getConn after Close")
+	}
+}
+
+func TestMapIWDSignalToWifiEvent(t *testing.T) {
+	devPath := dbus.ObjectPath("/net/connman/iwd/0/1")
+
+	cases := []struct {
+		name   string
+		sig    *dbus.Signal
+		wantOK bool
+		wantEv domain.WifiEvent
+	}{
+		{
+			name:   "nil signal",
+			sig:    nil,
+			wantOK: false,
+		},
+		{
+			name: "InterfacesAdded -> state changed",
+			sig: &dbus.Signal{
+				Path: iwdRootPath,
+				Name: dbusObjectManagerIface + "." + dbusInterfacesAddedMember,
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged},
+		},
+		{
+			name: "InterfacesRemoved -> state changed",
+			sig: &dbus.Signal{
+				Path: iwdRootPath,
+				Name: dbusObjectManagerIface + "." + dbusInterfacesRemovedMember,
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged},
+		},
+		{
+			name: "Scanning true -> scan started",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					iwdStationIface,
+					map[string]dbus.Variant{"Scanning": dbus.MakeVariant(true)},
+					[]string{},
+				},
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventScanStarted, DevicePath: string(devPath)},
+		},
+		{
+			name: "Scanning false -> scan finished",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					iwdStationIface,
+					map[string]dbus.Variant{"Scanning": dbus.MakeVariant(false)},
+					[]string{},
+				},
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventScanFinished, DevicePath: string(devPath)},
+		},
+		{
+			name: "State changed -> state changed",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					iwdStationIface,
+					map[string]dbus.Variant{"State": dbus.MakeVariant("connected")},
+					[]string{},
+				},
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: string(devPath)},
+		},
+		{
+			name: "ConnectedNetwork changed -> state changed",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					iwdStationIface,
+					map[string]dbus.Variant{"ConnectedNetwork": dbus.MakeVariant(dbus.ObjectPath("/net/connman/iwd/0/1/home"))},
+					[]string{},
+				},
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: string(devPath)},
+		},
+		{
+			name: "other path ignored for PropertiesChanged",
+			sig: &dbus.Signal{
+				Path: iwdRootPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					iwdStationIface,
+					map[string]dbus.Variant{"Scanning": dbus.MakeVariant(true)},
+					[]string{},
+				},
+			},
+			wantOK: false,
+		},
+		{
+			name: "other interface ignored",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					iwdDeviceIface,
+					map[string]dbus.Variant{"Powered": dbus.MakeVariant(true)},
+					[]string{},
+				},
+			},
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev, ok := mapIWDSignalToWifiEvent(tc.sig)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
+			}
+			if ok && ev != tc.wantEv {
+				t.Fatalf("ev = %+v, want %+v", ev, tc.wantEv)
+			}
+		})
 	}
 }

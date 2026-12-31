@@ -1110,3 +1110,173 @@ func TestPoweredOffPowerToggleWithAdvancedCollapsed(t *testing.T) {
 		t.Fatalf("expected power on call, got %v", mgr.calls)
 	}
 }
+
+func TestScanOnInitialLoad(t *testing.T) {
+	t.Parallel()
+
+	t.Run("station powered on scans once on initial load", func(t *testing.T) {
+		t.Parallel()
+		mgr := newFakeWifiManager(sampleStationDevice())
+		close(mgr.agentCh)
+		tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+			rfkillDir:       t.TempDir(),
+			refreshInterval: 0,
+		})
+		msg := tab.Refresh()()
+		_, cmd := tab.Update(msg)
+		_ = execCmdMsgs(cmd)
+		if !mgr.hasCall("scan:/net/connman/iwd/0/1") {
+			t.Fatalf("expected scan on initial load, got %v", mgr.calls)
+		}
+
+		// Subsequent refresh should not re-trigger scan.
+		mgr.mu.Lock()
+		mgr.calls = nil
+		mgr.mu.Unlock()
+		msg = tab.Refresh()()
+		_, cmd = tab.Update(msg)
+		_ = execCmdMsgs(cmd)
+		if mgr.hasCall("scan:/net/connman/iwd/0/1") {
+			t.Fatalf("did not expect scan on subsequent refresh, got %v", mgr.calls)
+		}
+	})
+
+	t.Run("ap powered on scans on initial load", func(t *testing.T) {
+		t.Parallel()
+		dev := sampleStationDevice()
+		dev.Mode = domain.WifiModeAP
+		dev.Station = nil
+		dev.AP = &domain.WifiAccessPoint{Started: true, Name: "Hotspot"}
+		mgr := newFakeWifiManager(dev)
+		close(mgr.agentCh)
+		tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+			rfkillDir:       t.TempDir(),
+			refreshInterval: 0,
+		})
+		msg := tab.Refresh()()
+		_, cmd := tab.Update(msg)
+		_ = execCmdMsgs(cmd)
+		if !mgr.hasCall("ap-scan:/net/connman/iwd/0/1") {
+			t.Fatalf("expected ap-scan on initial load, got %v", mgr.calls)
+		}
+	})
+
+	t.Run("powered off does not scan", func(t *testing.T) {
+		t.Parallel()
+		dev := sampleStationDevice()
+		dev.Powered = false
+		mgr := newFakeWifiManager(dev)
+		close(mgr.agentCh)
+		tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+			rfkillDir:       t.TempDir(),
+			refreshInterval: 0,
+		})
+		msg := tab.Refresh()()
+		_, cmd := tab.Update(msg)
+		_ = execCmdMsgs(cmd)
+		if mgr.hasCall("scan:/net/connman/iwd/0/1") || mgr.hasCall("ap-scan:/net/connman/iwd/0/1") {
+			t.Fatalf("did not expect scan when powered off, got %v", mgr.calls)
+		}
+	})
+
+	t.Run("already scanning does not scan again", func(t *testing.T) {
+		t.Parallel()
+		dev := sampleStationDevice()
+		dev.Station.Scanning = true
+		mgr := newFakeWifiManager(dev)
+		close(mgr.agentCh)
+		tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+			rfkillDir:       t.TempDir(),
+			refreshInterval: 0,
+		})
+		msg := tab.Refresh()()
+		_, cmd := tab.Update(msg)
+		_ = execCmdMsgs(cmd)
+		if mgr.hasCall("scan:/net/connman/iwd/0/1") {
+			t.Fatalf("did not expect scan when already scanning, got %v", mgr.calls)
+		}
+	})
+}
+
+type fakeWifiWatcherManager struct {
+	*fakeWifiManager
+	watchCh      chan domain.WifiEvent
+	watchStopped bool
+}
+
+func (f *fakeWifiWatcherManager) Watch(_ context.Context) (<-chan domain.WifiEvent, func(), error) {
+	stop := func() {
+		f.mu.Lock()
+		f.watchStopped = true
+		f.mu.Unlock()
+	}
+	return f.watchCh, stop, nil
+}
+
+func TestWifiWatcherEventsAndImmediateSpinner(t *testing.T) {
+	t.Parallel()
+	dev := sampleStationDevice()
+	base := newFakeWifiManager(dev)
+	close(base.agentCh)
+	mgr := &fakeWifiWatcherManager{
+		fakeWifiManager: base,
+		watchCh:         make(chan domain.WifiEvent, 4),
+	}
+	tab := newTabWithOptions(newTestEnv(mgr), term.Plain(), tabOptions{
+		rfkillDir:       t.TempDir(),
+		refreshInterval: 0,
+		spinnerInterval: 50 * time.Millisecond,
+	})
+
+	// Initial load registers watcher and starts scanPending spinner immediately.
+	msg := tab.Refresh()()
+	_, _ = tab.Update(msg)
+	if !tab.watcherStarted || tab.watchCh == nil {
+		t.Fatal("expected watcher to be registered on initial load")
+	}
+	if !tab.scanPending || !tab.isScanning() {
+		t.Fatal("expected immediate scanPending spinner on initial load scan")
+	}
+	view := tab.View(100, 30)
+	if !strings.Contains(view, "New Networks |") {
+		t.Fatalf("expected spinner in New Networks header, got:\n%s", view)
+	}
+
+	// ScanFinished clears scanPending and triggers a refresh.
+	_, cmd := tab.Update(wifiEventMsg{ev: domain.WifiEvent{Kind: domain.WifiEventScanFinished, DevicePath: dev.Path}})
+	if tab.scanPending {
+		t.Fatal("expected scanPending to clear on WifiEventScanFinished")
+	}
+	if !tab.refreshInFlight {
+		t.Fatal("expected refresh to start on WifiEventScanFinished")
+	}
+	if cmd == nil {
+		t.Fatal("expected follow-up commands from wifiEventMsg")
+	}
+
+	// StateChanged while refreshInFlight queues a follow-up refresh.
+	_, _ = tab.Update(wifiEventMsg{ev: domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: dev.Path}})
+	if !tab.refreshQueued {
+		t.Fatal("expected refreshQueued to be set when event arrives during in-flight refresh")
+	}
+
+	// Completing the in-flight refresh drains refreshQueued.
+	_, _ = tab.Update(loadedMsg{backend: mgr, manager: mgr, devices: []domain.WifiDevice{dev}})
+	if tab.refreshQueued {
+		t.Fatal("expected refreshQueued to clear after draining")
+	}
+	if !tab.refreshInFlight {
+		t.Fatal("expected queued refresh to be launched")
+	}
+
+	// Close stops the watcher.
+	if err := tab.Close(); err != nil {
+		t.Fatalf("Close() error: %v", err)
+	}
+	mgr.mu.Lock()
+	stopped := mgr.watchStopped
+	mgr.mu.Unlock()
+	if !stopped {
+		t.Fatal("expected watcher stop func to be called on Close")
+	}
+}

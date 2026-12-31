@@ -212,6 +212,27 @@ type WifiAgentHost interface {
 	StartAgent(ctx context.Context) (<-chan WifiAuthRequest, func(), error)
 }
 
+// WifiEventKind describes what changed on a wireless backend.
+type WifiEventKind string
+
+const (
+	WifiEventScanStarted  WifiEventKind = "scan-started"
+	WifiEventScanFinished WifiEventKind = "scan-finished"
+	WifiEventStateChanged WifiEventKind = "state-changed"
+)
+
+// WifiEvent notifies listeners that wireless state or scan progress changed.
+type WifiEvent struct {
+	Kind       WifiEventKind
+	DevicePath string
+}
+
+// WifiWatcher is an optional capability interface for backends that can push
+// state and scan change notifications instead of relying solely on polling.
+type WifiWatcher interface {
+	Watch(ctx context.Context) (<-chan WifiEvent, func(), error)
+}
+
 // WifiCloser is an optional capability interface for backends holding
 // long-lived resources such as D-Bus connections.
 type WifiCloser interface {

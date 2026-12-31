@@ -234,7 +234,7 @@ func (t *Tab) renderKnownSection(width, startY int, st *domain.WifiStation) ([]s
 func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]string, []clickTarget) {
 	p := t.palette
 	title := "New Networks"
-	if st != nil && st.Scanning {
+	if t.isScanning() {
 		title += " " + spinnerFrames[t.spinnerIdx%len(spinnerFrames)]
 	}
 	if t.showHidden {
@@ -244,7 +244,7 @@ func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]str
 	var targets []clickTarget
 
 	if st == nil || (len(st.NewNetworks) == 0 && (!t.showHidden || len(st.HiddenNetworks) == 0)) {
-		if st != nil && st.Scanning {
+		if t.isScanning() {
 			lines = append(lines, p.Dim("  scanning for nearby networks…"))
 		} else {
 			lines = append(lines, p.Dim("  no new networks"))

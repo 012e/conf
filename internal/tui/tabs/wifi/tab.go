@@ -26,9 +26,13 @@ const (
 	sectionAdvancedDevice = 5
 
 	defaultRefreshInterval = time.Second
+	watchedRefreshInterval = 5 * time.Second
 	defaultSpinnerInterval = 250 * time.Millisecond
 	actionTimeout          = 20 * time.Second
 	connectTimeout         = 60 * time.Second
+
+	actionScan   = "scan"
+	actionAPScan = "ap-scan"
 )
 
 type tabMode int
@@ -120,9 +124,16 @@ type Tab struct {
 
 	// Refresh and spinner state.
 	refreshInFlight   bool
+	refreshQueued     bool
 	refreshTickActive bool
+	scanPending       bool
 	spinnerIdx        int
 	spinnerActive     bool
+
+	// Watcher state.
+	watcherStarted bool
+	watchCancel    func()
+	watchCh        <-chan domain.WifiEvent
 
 	// Agent state.
 	agentStarted bool
@@ -259,6 +270,10 @@ func (t *Tab) Close() error {
 			t.agentCancel()
 			t.agentCancel = nil
 		}
+		if t.watchCancel != nil {
+			t.watchCancel()
+			t.watchCancel = nil
+		}
 		if closer, ok := t.backend.(domain.WifiCloser); ok {
 			closeErr = closer.Close()
 		}
@@ -369,6 +384,9 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 			cmds = append(cmds, t.scheduleRefreshTickCmd())
 		}
 		return t, tea.Batch(cmds...)
+
+	case wifiEventMsg:
+		return t.handleWifiEvent(msg)
 
 	case spinnerTickMsg:
 		t.spinnerActive = false
@@ -487,16 +505,10 @@ func (t *Tab) handleKey(msg tea.KeyMsg) (tui.Tab, tea.Cmd) {
 		}
 	case "s":
 		d, ok := t.currentDevice()
-		if !ok || !d.Powered || t.manager == nil {
+		if !ok {
 			return t, nil
 		}
-		if d.Mode == domain.WifiModeStation {
-			return t, t.scanStationCmd(d.Path)
-		}
-		if d.Mode == domain.WifiModeAP {
-			return t, t.scanAPCmd(d.Path)
-		}
-		return t, nil
+		return t, t.scanCmdForDevice(d)
 	}
 
 	switch t.section {
@@ -1116,14 +1128,52 @@ func (t *Tab) handleAuthRequest(msg authRequestMsg) (tui.Tab, tea.Cmd) {
 	return t, nil
 }
 
+func (t *Tab) handleWifiEvent(msg wifiEventMsg) (tui.Tab, tea.Cmd) {
+	if msg.closed {
+		t.watchCh = nil
+		return t, nil
+	}
+
+	var cmds []tea.Cmd
+	switch msg.ev.Kind {
+	case domain.WifiEventScanStarted:
+		t.scanPending = true
+		if t.opts.spinnerInterval > 0 && !t.spinnerActive && !t.closed {
+			t.spinnerActive = true
+			cmds = append(cmds, t.scheduleSpinnerTickCmd())
+		}
+	case domain.WifiEventScanFinished:
+		t.scanPending = false
+		cmds = append(cmds, t.requestRefresh())
+	default:
+		cmds = append(cmds, t.requestRefresh())
+	}
+
+	if t.watchCh != nil && !t.closed {
+		cmds = append(cmds, waitWifiEventCmd(t.watchCh))
+	}
+	return t, tea.Batch(cmds...)
+}
+
+func (t *Tab) requestRefresh() tea.Cmd {
+	if t.refreshInFlight {
+		t.refreshQueued = true
+		return nil
+	}
+	return t.Refresh()
+}
+
 func (t *Tab) handleActionDone(msg actionDoneMsg) (tui.Tab, tea.Cmd) {
 	if msg.err != nil {
+		if msg.action == actionScan || msg.action == actionAPScan {
+			t.scanPending = false
+		}
 		return t, tui.NotifyError(msg.err.Error())
 	}
 	cmds := []tea.Cmd{
 		emitMutated(domain.DomainWifi, msg.action),
 		tui.NotifySuccess(msg.status),
-		t.Refresh(),
+		t.requestRefresh(),
 	}
 	if msg.startSpinner && t.opts.spinnerInterval > 0 && !t.spinnerActive {
 		t.spinnerActive = true
@@ -1148,6 +1198,14 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.agentReqCh = msg.agentReqCh
 		if t.agentReqCh != nil && !t.closed {
 			cmds = append(cmds, waitAuthRequestCmd(t.agentReqCh))
+		}
+	}
+	if msg.watchStarted {
+		t.watcherStarted = true
+		t.watchCancel = msg.watchCancel
+		t.watchCh = msg.watchCh
+		if t.watchCh != nil && !t.closed {
+			cmds = append(cmds, waitWifiEventCmd(t.watchCh))
 		}
 	}
 
@@ -1231,8 +1289,9 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		t.apClientIdx = clampIndex(t.apClientIdx, len(curDev.AP.ConnectedDevices))
 	}
 
+	wasInitialLoad := !t.initialLoaded
 	transitioned := prevDevicePath == curDev.Path && (prevDeviceMode != curDev.Mode || prevDevicePowered != curDev.Powered)
-	if !t.initialLoaded || transitioned {
+	if wasInitialLoad || transitioned {
 		t.initialLoaded = true
 		switch {
 		case !curDev.Powered:
@@ -1242,13 +1301,29 @@ func (t *Tab) applyLoaded(msg loadedMsg) (tui.Tab, tea.Cmd) {
 		default:
 			t.section = sectionKnown
 		}
+		if wasInitialLoad && !t.isScanning() {
+			if cmd := t.scanCmdForDevice(curDev); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
 	} else {
 		t.clampSection()
+	}
+
+	if t.backendScanning() {
+		t.scanPending = false
 	}
 
 	if t.isScanning() && t.opts.spinnerInterval > 0 && !t.spinnerActive && !t.closed {
 		t.spinnerActive = true
 		cmds = append(cmds, t.scheduleSpinnerTickCmd())
+	}
+
+	if t.refreshQueued && !t.closed {
+		t.refreshQueued = false
+		if cmd := t.Refresh(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	}
 
 	return t, tea.Batch(cmds...)
@@ -1262,6 +1337,10 @@ func (t *Tab) currentDevice() (domain.WifiDevice, bool) {
 }
 
 func (t *Tab) isScanning() bool {
+	return t.scanPending || t.backendScanning()
+}
+
+func (t *Tab) backendScanning() bool {
 	d, ok := t.currentDevice()
 	if !ok || !d.Powered {
 		return false
@@ -1480,10 +1559,18 @@ type loadedMsg struct {
 	agentStarted bool
 	agentCancel  func()
 	agentReqCh   <-chan domain.WifiAuthRequest
+	watchStarted bool
+	watchCancel  func()
+	watchCh      <-chan domain.WifiEvent
 }
 
 type refreshTickMsg struct{}
 type spinnerTickMsg struct{}
+
+type wifiEventMsg struct {
+	ev     domain.WifiEvent
+	closed bool
+}
 
 type authRequestMsg struct {
 	req    domain.WifiAuthRequest
@@ -1521,6 +1608,7 @@ func (t *Tab) loadCmd() tea.Cmd {
 	existingBackend := t.backend
 	existingManager := t.manager
 	agentAlreadyStarted := t.agentStarted
+	watchAlreadyStarted := t.watcherStarted
 
 	return func() tea.Msg {
 		msg := loadedMsg{rfkill: readRFKillState(rfkillDir)}
@@ -1556,6 +1644,17 @@ func (t *Tab) loadCmd() tea.Cmd {
 			}
 		}
 
+		if !watchAlreadyStarted {
+			if watcher, ok := b.(domain.WifiWatcher); ok {
+				evCh, cancel, err := watcher.Watch(context.Background())
+				if err == nil {
+					msg.watchStarted = true
+					msg.watchCancel = cancel
+					msg.watchCh = evCh
+				}
+			}
+		}
+
 		if mgr == nil {
 			st, err := b.Status()
 			if err != nil {
@@ -1580,6 +1679,9 @@ func (t *Tab) loadCmd() tea.Cmd {
 
 func (t *Tab) scheduleRefreshTickCmd() tea.Cmd {
 	d := t.opts.refreshInterval
+	if t.watchCh != nil && !t.isScanning() && d < watchedRefreshInterval {
+		d = watchedRefreshInterval
+	}
 	return tea.Tick(d, func(time.Time) tea.Msg {
 		return refreshTickMsg{}
 	})
@@ -1602,15 +1704,47 @@ func waitAuthRequestCmd(ch <-chan domain.WifiAuthRequest) tea.Cmd {
 	}
 }
 
+func waitWifiEventCmd(ch <-chan domain.WifiEvent) tea.Cmd {
+	return func() tea.Msg {
+		ev, ok := <-ch
+		if !ok {
+			return wifiEventMsg{closed: true}
+		}
+		return wifiEventMsg{ev: ev}
+	}
+}
+
+func (t *Tab) scanCmdForDevice(d domain.WifiDevice) tea.Cmd {
+	if !d.Powered || t.manager == nil {
+		return nil
+	}
+	var cmd tea.Cmd
+	switch d.Mode {
+	case domain.WifiModeStation:
+		cmd = t.scanStationCmd(d.Path)
+	case domain.WifiModeAP:
+		cmd = t.scanAPCmd(d.Path)
+	}
+	if cmd == nil {
+		return nil
+	}
+	t.scanPending = true
+	if t.opts.spinnerInterval > 0 && !t.spinnerActive && !t.closed {
+		t.spinnerActive = true
+		return tea.Batch(cmd, t.scheduleSpinnerTickCmd())
+	}
+	return cmd
+}
+
 func (t *Tab) scanStationCmd(devicePath string) tea.Cmd {
 	mgr := t.manager
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
 		if err := mgr.ScanStation(ctx, devicePath); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionScan, err: err}
 		}
-		return actionDoneMsg{action: "scan", status: "scanning started", startSpinner: true}
+		return actionDoneMsg{action: actionScan, status: "scanning started", startSpinner: true}
 	}
 }
 
@@ -1620,9 +1754,9 @@ func (t *Tab) scanAPCmd(devicePath string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
 		if err := mgr.ScanAP(ctx, devicePath); err != nil {
-			return actionDoneMsg{err: err}
+			return actionDoneMsg{action: actionAPScan, err: err}
 		}
-		return actionDoneMsg{action: "ap-scan", status: "AP scanning started", startSpinner: true}
+		return actionDoneMsg{action: actionAPScan, status: "AP scanning started", startSpinner: true}
 	}
 }
 

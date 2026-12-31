@@ -593,7 +593,9 @@ func TestNMSecretAgent(t *testing.T) {
 func TestNMBackendCloseIdempotent(t *testing.T) {
 	b := newNMBackend(nil)
 	stops := 0
+	watchStops := 0
 	b.agentStop = func() { stops++ }
+	b.watchStop = func() { watchStops++ }
 
 	if err := b.Close(); err != nil {
 		t.Fatalf("first Close error: %v", err)
@@ -604,7 +606,156 @@ func TestNMBackendCloseIdempotent(t *testing.T) {
 	if stops != 1 {
 		t.Fatalf("agentStop called %d times, want 1", stops)
 	}
+	if watchStops != 1 {
+		t.Fatalf("watchStop called %d times, want 1", watchStops)
+	}
 	if _, err := b.getConn(); err == nil {
 		t.Fatal("expected error from getConn after Close")
+	}
+}
+
+func TestMapNMSignalToWifiEvent(t *testing.T) {
+	devPath := dbus.ObjectPath("/org/freedesktop/NetworkManager/Devices/2")
+
+	cases := []struct {
+		name   string
+		sig    *dbus.Signal
+		wantOK bool
+		wantEv domain.WifiEvent
+	}{
+		{
+			name:   "nil signal",
+			sig:    nil,
+			wantOK: false,
+		},
+		{
+			name: "non-device path ignored",
+			sig: &dbus.Signal{
+				Path: dbus.ObjectPath("/org/freedesktop/NetworkManager"),
+				Name: nmDeviceWirelessIface + ".AccessPointAdded",
+			},
+			wantOK: false,
+		},
+		{
+			name: "LastScan changed -> scan finished",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					nmDeviceWirelessIface,
+					map[string]dbus.Variant{"LastScan": dbus.MakeVariant(int64(12345))},
+					[]string{},
+				},
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventScanFinished, DevicePath: string(devPath)},
+		},
+		{
+			name: "AccessPointAdded -> state changed",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: nmDeviceWirelessIface + "." + nmAccessPointAddedMember,
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: string(devPath)},
+		},
+		{
+			name: "AccessPointRemoved -> state changed",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: nmDeviceWirelessIface + "." + nmAccessPointRemovedMember,
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: string(devPath)},
+		},
+		{
+			name: "ActiveAccessPoint changed -> state changed",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					nmDeviceWirelessIface,
+					map[string]dbus.Variant{"ActiveAccessPoint": dbus.MakeVariant(dbus.ObjectPath("/"))},
+					[]string{},
+				},
+			},
+			wantOK: true,
+			wantEv: domain.WifiEvent{Kind: domain.WifiEventStateChanged, DevicePath: string(devPath)},
+		},
+		{
+			name: "Bitrate changed ignored",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					nmDeviceWirelessIface,
+					map[string]dbus.Variant{"Bitrate": dbus.MakeVariant(uint32(130000))},
+					[]string{},
+				},
+			},
+			wantOK: false,
+		},
+		{
+			name: "other interface ignored",
+			sig: &dbus.Signal{
+				Path: devPath,
+				Name: dbusPropertiesIface + "." + dbusPropertiesChangedMember,
+				Body: []any{
+					nmDeviceIface,
+					map[string]dbus.Variant{"LastScan": dbus.MakeVariant(int64(99))},
+					[]string{},
+				},
+			},
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev, ok := mapNMSignalToWifiEvent(tc.sig)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
+			}
+			if ok && ev != tc.wantEv {
+				t.Fatalf("ev = %+v, want %+v", ev, tc.wantEv)
+			}
+		})
+	}
+}
+
+func TestNMUpdateScanningState(t *testing.T) {
+	b := newNMBackend(nil)
+	dev := "/org/freedesktop/NetworkManager/Devices/2"
+	t0 := time.Now()
+
+	b.lastScanAt[dev] = 100
+	b.scanUntil[dev] = t0.Add(nmScanWindow)
+
+	// Still scanning past the old 3s window.
+	if !b.updateScanningState(dev, 100, t0.Add(5*time.Second)) {
+		t.Fatal("expected scanning to remain true at 5s when LastScan has not advanced")
+	}
+
+	// Zero/lower LastScan should not falsely clear scanning.
+	if !b.updateScanningState(dev, 0, t0.Add(6*time.Second)) {
+		t.Fatal("expected scanning to remain true when LastScan is 0")
+	}
+
+	// Advancing LastScan clears scanning immediately.
+	if b.updateScanningState(dev, 200, t0.Add(6*time.Second)) {
+		t.Fatal("expected scanning to clear when LastScan advances")
+	}
+
+	// Fallback timeout clears scanning even if LastScan never changes.
+	b.scanUntil[dev] = t0.Add(nmScanWindow)
+	if b.updateScanningState(dev, 200, t0.Add(nmScanWindow)) {
+		t.Fatal("expected scanning to clear after nmScanWindow expires")
+	}
+
+	// markScanFinished clears scanUntil immediately.
+	b.scanUntil[dev] = t0.Add(nmScanWindow)
+	b.markScanFinished(dev)
+	if b.updateScanningState(dev, 200, t0.Add(time.Second)) {
+		t.Fatal("expected scanning to clear after markScanFinished")
 	}
 }

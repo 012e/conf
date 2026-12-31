@@ -63,7 +63,7 @@ const (
 	nmAPSecGroupTKIP       uint32 = 0x40
 	nmCallTimeout                 = 5 * time.Second
 	nmCloseTimeout                = 2 * time.Second
-	nmScanWindow                  = 3 * time.Second
+	nmScanWindow                  = 15 * time.Second
 	nmActivationPollPeriod        = 150 * time.Millisecond
 )
 
@@ -169,6 +169,7 @@ type nmBackend struct {
 	conn         *dbus.Conn
 	closed       bool
 	agentStop    func()
+	watchStop    func()
 	apMeta       map[string]nmCachedAP
 	apModeIntent map[string]bool
 	scanUntil    map[string]time.Time
@@ -180,6 +181,7 @@ var (
 	_ domain.Wifi          = (*nmBackend)(nil)
 	_ domain.WifiManager   = (*nmBackend)(nil)
 	_ domain.WifiAgentHost = (*nmBackend)(nil)
+	_ domain.WifiWatcher   = (*nmBackend)(nil)
 	_ domain.WifiCloser    = (*nmBackend)(nil)
 )
 
@@ -201,10 +203,15 @@ func (b *nmBackend) Close() error {
 	b.closed = true
 	stop := b.agentStop
 	b.agentStop = nil
+	watchStop := b.watchStop
+	b.watchStop = nil
 	conn := b.conn
 	b.conn = nil
 	b.mu.Unlock()
 
+	if watchStop != nil {
+		watchStop()
+	}
 	if stop != nil {
 		stop()
 	}
@@ -493,9 +500,11 @@ func (b *nmBackend) updateScanningState(devPath string, lastScan int64, now time
 		return false
 	}
 	prevScan := b.lastScanAt[devPath]
-	if (lastScan > 0 && lastScan != prevScan) || !now.Before(until) {
+	if (lastScan > 0 && lastScan > prevScan) || !now.Before(until) {
 		delete(b.scanUntil, devPath)
-		b.lastScanAt[devPath] = lastScan
+		if lastScan > 0 {
+			b.lastScanAt[devPath] = lastScan
+		}
 		return false
 	}
 	return true
