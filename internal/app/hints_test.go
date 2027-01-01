@@ -111,7 +111,7 @@ func hintApp(out, errBuf *bytes.Buffer, factories ...registry.Factory[domain.Not
 
 func TestExecuteNoBackendOutput(t *testing.T) {
 	t.Parallel()
-	const footer = "Run 'conf doctor' for details.\n"
+	const footer = "Run 'conf doctor -v' for details.\n"
 	tests := []struct {
 		name string
 		args []string
@@ -162,7 +162,7 @@ func TestPrintErrorKeepsWrappedText(t *testing.T) {
 		Domain:   "notify",
 		Failures: []registry.BackendFailure{missing("dunstctl")},
 	}))
-	want := "conf: apply profile: notify: no available backend (dunstctl: )\nInstall package: dunst\nRun 'conf doctor' for details.\n"
+	want := "conf: apply profile: notify: no available backend (dunstctl: )\nInstall package: dunst\nRun 'conf doctor -v' for details.\n"
 	if errBuf.String() != want {
 		t.Errorf("stderr = %q, want %q", errBuf.String(), want)
 	}
@@ -186,9 +186,29 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 		return out.String()
 	}
 
-	t.Run("text", func(t *testing.T) {
+	t.Run("summary", func(t *testing.T) {
 		t.Parallel()
-		got := run(t, factories, "doctor")
+		got := run(t, append(slices.Clone(factories), notifyFactory("good", 0, registry.OK("ready"))), "doctor")
+		if !strings.Contains(got, "good") {
+			t.Errorf("selected tool missing:\n%s", got)
+		}
+		for _, hidden := range []string{"config:", "PRI", "STATUS", "DETAILS", "gone", "down", "ready"} {
+			if strings.Contains(got, hidden) {
+				t.Errorf("summary contains %q:\n%s", hidden, got)
+			}
+		}
+
+		got = run(t, factories, "doctor")
+		for _, want := range []string{"none", "notify: install package: dunst\n"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("summary without a tool missing %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("verbose", func(t *testing.T) {
+		t.Parallel()
+		got := run(t, factories, "doctor", "-v")
 		for _, want := range []string{
 			"missing", "unreachable", "n/a", "unavailable",
 			"notify: install package: dunst\n",
@@ -208,11 +228,11 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 		fs := append(slices.Clone(factories),
 			notifyFactory("kdeonly", 0, registry.OtherDesktop("not a KDE Plasma session")),
 			notifyFactory("xfceonly", 0, registry.OtherDesktop("not an Xfce session")))
-		got := run(t, fs, "doctor")
+		got := run(t, fs, "doctor", "-v")
 		if !strings.Contains(got, "for other desktops: kdeonly, xfceonly") || strings.Contains(got, "not an Xfce session") {
 			t.Errorf("rows not folded:\n%s", got)
 		}
-		if got = run(t, fs, "doctor", "--backend", "notify=xfceonly"); !strings.Contains(got, "not an Xfce session") {
+		if got = run(t, fs, "doctor", "-v", "--backend", "notify=xfceonly"); !strings.Contains(got, "not an Xfce session") {
 			t.Errorf("a requested backend must show its reason:\n%s", got)
 		}
 		if got = run(t, fs, "--json", "doctor"); !strings.Contains(got, "not an Xfce session") {
@@ -222,7 +242,7 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 
 	t.Run("override limits hints", func(t *testing.T) {
 		t.Parallel()
-		got := run(t, factories, "doctor", "--backend", "notify=down")
+		got := run(t, factories, "doctor", "-v", "--backend", "notify=down")
 		if strings.Contains(got, "install package") || !strings.Contains(got, "running: iwd\n") {
 			t.Errorf("unexpected hints:\n%s", got)
 		}
@@ -230,7 +250,7 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 
 	t.Run("working domain has no hints", func(t *testing.T) {
 		t.Parallel()
-		got := run(t, append(slices.Clone(factories), notifyFactory("good", 0, registry.OK("ready"))), "doctor")
+		got := run(t, append(slices.Clone(factories), notifyFactory("good", 0, registry.OK("ready"))), "doctor", "-v")
 		if strings.Contains(got, "notify: ") {
 			t.Errorf("unexpected hints:\n%s", got)
 		}

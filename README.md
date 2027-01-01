@@ -44,7 +44,8 @@ the [implementation notes](docs/implementation-notes.md). Only GNOME and KDE Pla
 conf tui                             # open interactive desktop settings TUI
 conf tui display                     # open the TUI directly on the display tab
 
-conf doctor                          # check which system tools conf detected
+conf doctor                          # show the tool conf uses for each domain
+conf doctor -v                       # show every tool with its priority, status and details
 conf doctor --backend audio=pactl    # inspect with a specific domain backend override
 conf doctor --backend audio=pactl --backend display=xrandr  # repeatable overrides
 conf config init                     # create ~/.config/conf/config.toml template (supports --force, --dry-run)
@@ -117,7 +118,7 @@ conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor
 conf personalization color-scheme set dark                 # prefer dark or light apps (or `default`)
 ```
 
-When a domain has no usable backend, the error output and `conf doctor` name the package to install, or the service to check, without printing install commands. `conf doctor` lists backends for other desktops on one line (use `--json` for all of them) and marks unusable tools as `missing`, `unreachable`, `n/a` (wrong session, desktop or hardware) or `unavailable`.
+When a domain has no usable backend, the error output and `conf doctor` name the package to install, or the service to check, without printing install commands. `conf doctor -v` lists every backend, with those for other desktops on one line (use `--json` for all of them) and marks unusable tools as `missing`, `unreachable`, `n/a` (wrong session, desktop or hardware) or `unavailable`.
 
 Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`/`color-scheme`).
 

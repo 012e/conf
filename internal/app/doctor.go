@@ -15,6 +15,7 @@ import (
 
 func (a *App) newDoctorCmd() *cobra.Command {
 	var overrides []string
+	var verbose bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check which system tools conf detected and is using",
@@ -115,53 +116,11 @@ func (a *App) newDoctorCmd() *cobra.Command {
 					"domains":     reports,
 				})
 			}
-			p := a.Palette(a.Stdout)
-			if _, err := fmt.Fprintf(a.Stdout, "config: %s  color: %s\n", a.ConfigPath, p.ProfileName()); err != nil {
-				return err
+			write := a.writeDoctorSummary
+			if verbose {
+				write = a.writeDoctorDetails
 			}
-			var rows [][]string
-			for _, dr := range reports {
-				domainLabel := dr.Domain
-				if len(dr.Backends) == 0 {
-					status := p.ErrBold("NONE")
-					details := ""
-					if dr.Error != "" {
-						details = p.Err(dr.Error)
-					}
-					rows = append(rows, []string{domainLabel, "", "", status, details})
-					continue
-				}
-				colDomain := domainLabel
-				var others []string
-				for _, br := range dr.Backends {
-					if br.OtherDesktop && !br.Override {
-						others = append(others, br.Name)
-						continue
-					}
-					mark := failMark(br.Kind)
-					reason := br.Reason
-					if br.Selected {
-						mark = p.OKBold("ACTIVE")
-					} else if br.OK {
-						mark = "ready"
-					}
-					if br.Override {
-						reason = strings.TrimSpace(reason + " " + p.Warn("[override]"))
-					}
-					rows = append(rows, []string{
-						colDomain,
-						br.Name,
-						fmt.Sprintf("%d", br.Priority),
-						mark,
-						reason,
-					})
-					colDomain = ""
-				}
-				if len(others) > 0 {
-					rows = append(rows, []string{colDomain, "(others)", "", failMark(registry.KindNotApplicable), "for other desktops: " + strings.Join(others, ", ")})
-				}
-			}
-			if _, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...)); err != nil {
+			if err := write(reports); err != nil {
 				return err
 			}
 			for _, dr := range reports {
@@ -175,7 +134,75 @@ func (a *App) newDoctorCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringArrayVar(&overrides, "backend", nil, "Force a tool override (name or domain=name; repeatable)")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show every tool with its priority, status and details")
 	return cmd
+}
+
+// writeDoctorSummary prints the tool in use for each domain.
+func (a *App) writeDoctorSummary(reports []registry.DomainReport) error {
+	p := a.Palette(a.Stdout)
+	rows := make([][]string, 0, len(reports))
+	for _, dr := range reports {
+		tool := dr.Selected
+		if tool == "" {
+			tool = p.ErrBold("none")
+		}
+		rows = append(rows, []string{dr.Domain, tool})
+	}
+	_, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL"}, rows, cli.TableOpts(a.Stdout, term.NoWrap(0, 1))...))
+	return err
+}
+
+// writeDoctorDetails prints every tool of each domain with its priority and status.
+func (a *App) writeDoctorDetails(reports []registry.DomainReport) error {
+	p := a.Palette(a.Stdout)
+	if _, err := fmt.Fprintf(a.Stdout, "config: %s  color: %s\n", a.ConfigPath, p.ProfileName()); err != nil {
+		return err
+	}
+	var rows [][]string
+	for _, dr := range reports {
+		domainLabel := dr.Domain
+		if len(dr.Backends) == 0 {
+			status := p.ErrBold("NONE")
+			details := ""
+			if dr.Error != "" {
+				details = p.Err(dr.Error)
+			}
+			rows = append(rows, []string{domainLabel, "", "", status, details})
+			continue
+		}
+		colDomain := domainLabel
+		var others []string
+		for _, br := range dr.Backends {
+			if br.OtherDesktop && !br.Override {
+				others = append(others, br.Name)
+				continue
+			}
+			mark := failMark(br.Kind)
+			reason := br.Reason
+			if br.Selected {
+				mark = p.OKBold("ACTIVE")
+			} else if br.OK {
+				mark = "ready"
+			}
+			if br.Override {
+				reason = strings.TrimSpace(reason + " " + p.Warn("[override]"))
+			}
+			rows = append(rows, []string{
+				colDomain,
+				br.Name,
+				fmt.Sprintf("%d", br.Priority),
+				mark,
+				reason,
+			})
+			colDomain = ""
+		}
+		if len(others) > 0 {
+			rows = append(rows, []string{colDomain, "(others)", "", failMark(registry.KindNotApplicable), "for other desktops: " + strings.Join(others, ", ")})
+		}
+	}
+	_, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...))
+	return err
 }
 
 // failMark is the STATUS cell for a backend that cannot be used.
