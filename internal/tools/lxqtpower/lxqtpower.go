@@ -4,8 +4,11 @@ package lxqtpower
 
 import (
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -22,7 +25,8 @@ const (
 	ActionNone      = -1
 	ActionHibernate = 1
 	ActionSuspend   = 4
-	// ActionMonitorOff is what older releases saved instead of a monitor time.
+	// ActionMonitorOff turns the screen off. Before 2.4 it is the only way to do that;
+	// later releases still accept it but save a separate monitor time.
 	ActionMonitorOff = 5
 
 	// MaxSec is the longest time the settings hold: they are times of day shown as mm:ss.
@@ -34,12 +38,16 @@ const (
 
 	file    = "lxqt/lxqt-powermanagement.conf"
 	section = "General"
+	daemon  = "lxqt-powermanagement"
 	busName = "org.lxqt.lxqt-powermanagement"
 
 	// A QVariant holding a QTime: its type id, then milliseconds.
 	timePrefix = "@Variant("
 	timeType   = 15
 )
+
+// The version comes first, before those of liblxqt and Qt.
+var versionRe = regexp.MustCompile(`(\d+)\.(\d+)`)
 
 // Source is a power source as spelled in key names.
 type Source string
@@ -52,13 +60,14 @@ const (
 
 // Config is the user's settings over the system-wide ones.
 type Config struct {
+	r     execx.Runner
 	path  string
 	user  *inifile.File
 	stack inifile.Stack
 }
 
 // Load reads the settings.
-func Load(getenv func(string) string, home func() (string, error)) (*Config, error) {
+func Load(r execx.Runner, getenv func(string) string, home func() (string, error)) (*Config, error) {
 	dirs, err := inifile.ConfigDirs(getenv, home)
 	if err != nil {
 		return nil, err
@@ -67,7 +76,7 @@ func Load(getenv func(string) string, home func() (string, error)) (*Config, err
 	if err != nil {
 		return nil, err
 	}
-	return &Config{path: filepath.Join(dirs[0], file), user: stack[0], stack: stack}, nil
+	return &Config{r: r, path: filepath.Join(dirs[0], file), user: stack[0], stack: stack}, nil
 }
 
 // Probe passes in an LXQt session whose power daemon runs with its idle watcher on.
@@ -81,7 +90,7 @@ func Probe(r execx.Runner, getenv func(string) string, home func() (string, erro
 	if owned, err := busctl.HasOwner(r, busName); err != nil || !owned {
 		return registry.Unreachable("lxqt-powermanagement", "lxqt-powermanagement is not running")
 	}
-	c, err := Load(getenv, home)
+	c, err := Load(r, getenv, home)
 	if err != nil {
 		return registry.Fail("cannot read the LXQt power settings: " + err.Error())
 	}
@@ -158,26 +167,80 @@ func (c *Config) ActionTime(s Source) int {
 // SetActionTime changes the idle time before the action on s.
 func (c *Config) SetActionTime(s Source, sec int) { c.setSeconds("idleness"+string(s)+"Time", sec) }
 
-// ScreenOffTime returns the idle time before the screen turns off on s, or 0 for never.
-func (c *Config) ScreenOffTime(s Source) int {
-	if c.Action(s) == ActionMonitorOff {
-		return c.ActionTime(s)
+// hasMonitorTime reports whether the daemon has a monitor time besides the idle action.
+// It ignores that time before 2.4.
+func (c *Config) hasMonitorTime() (bool, error) {
+	out, err := c.r.Run(daemon, "--version")
+	if err != nil {
+		return false, err
 	}
-	if sec := c.seconds("monitorIdleness"+string(s)+"Time", MonitorNever); sec > MonitorNever {
-		return sec
+	m := versionRe.FindStringSubmatch(out)
+	if m == nil {
+		return false, fmt.Errorf("cannot read the %s version from %q", daemon, out)
 	}
-	return 0
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 2 || major == 2 && minor >= 4, nil
 }
 
-// SetScreenOffTime changes the screen-off time on s; 0 means never.
-func (c *Config) SetScreenOffTime(s Source, sec int) {
+func monitorKey(s Source) string { return "monitorIdleness" + string(s) + "Time" }
+
+// ScreenOffTime returns the idle time before the screen turns off on s, or 0 for never.
+func (c *Config) ScreenOffTime(s Source) (int, error) {
 	if c.Action(s) == ActionMonitorOff {
-		c.SetAction(s, ActionNone)
+		return c.ActionTime(s), nil
 	}
+	sec := c.seconds(monitorKey(s), MonitorNever)
+	if sec <= MonitorNever {
+		return 0, nil
+	}
+	if ok, err := c.hasMonitorTime(); err != nil || !ok {
+		return 0, err
+	}
+	return sec, nil
+}
+
+// SetScreenOffTime changes the screen-off time on s; 0 means never. Before 2.4 it takes
+// the idle action, and fails if that locks the screen or sleeps.
+func (c *Config) SetScreenOffTime(s Source, sec int) error {
+	action := c.Action(s)
 	if sec == 0 {
 		sec = MonitorNever
+	} else {
+		ok, err := c.hasMonitorTime()
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if action != ActionNone && action != ActionMonitorOff {
+				return errors.New("LXQt before 2.4 has one idle action per power source and it is already in use; turn the screensaver and idle sleep off first")
+			}
+			c.SetAction(s, ActionMonitorOff)
+			c.SetActionTime(s, sec)
+			return nil
+		}
 	}
-	c.setSeconds("monitorIdleness"+string(s)+"Time", sec)
+	if action == ActionMonitorOff {
+		c.SetAction(s, ActionNone)
+	}
+	c.setSeconds(monitorKey(s), sec)
+	return nil
+}
+
+// FreeAction makes room for another idle action on s. If the action turns the screen off,
+// that moves to the monitor time, or fails before 2.4.
+func (c *Config) FreeAction(s Source) error {
+	if c.Action(s) != ActionMonitorOff {
+		return nil
+	}
+	ok, err := c.hasMonitorTime()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("LXQt before 2.4 has one idle action per power source and it turns the screen off; set screen-off to never first")
+	}
+	return c.SetScreenOffTime(s, c.ActionTime(s))
 }
 
 // TurnsOffOnWayland reports whether a command to turn the screen off on Wayland is set.

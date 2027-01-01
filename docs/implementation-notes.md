@@ -183,8 +183,11 @@ Wrappers: `internal/tools/lxqtpower` and `internal/tools/inifile`.
 
 - **Screen-off** is 0 or 61 to 3599 seconds. **Sleep** and **auto-lock** are 0 or 60 to 3599 seconds.
 - Each power source has one idle action, so `conf` refuses to replace sleep with lock or the other way round.
+- **Screen-off before 2.4** is that same idle action, "Turn Off monitor(s)". The separate `monitorIdleness*Time` keys
+  exist from 2.4 on and older versions ignore them. `conf` reads the version from `lxqt-powermanagement --version`, and
+  on older ones refuses to replace lock or sleep with screen-off, or the other way round.
 - **Auto-lock** needs a locker that `xdg-screensaver lock` can start.
-- **Screen-off on Wayland** needs the turn-off command chosen in LXQt's power settings.
+- **Screen-off on Wayland** needs the turn-off command chosen in LXQt's power settings (2.3 or newer).
 - **Wallpaper** is one image and mode for all monitors, without `span` or colors. Unless "individual
   wallpaper for each monitor" is on in PCManFM-Qt, X11 stretches it across all monitors together.
 - **Cursor** is written to the usual X11 files and to `session.conf`, which would otherwise undo it at login.

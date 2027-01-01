@@ -27,20 +27,21 @@ func LxqtFactoryWithEnv(r execx.Runner, getenv func(string) string, home func() 
 		Priority: 110,
 		Probe:    func() registry.ProbeResult { return lxqtpower.Probe(r, getenv, home) },
 		New: func() (domain.Session, error) {
-			return &lxqtLock{getenv: getenv, home: home}, nil
+			return &lxqtLock{r: r, getenv: getenv, home: home}, nil
 		},
 	}
 }
 
 // lxqtLock is the "Lock screen" idle action of lxqt-powermanagement.
 type lxqtLock struct {
+	r      execx.Runner
 	getenv func(string) string
 	home   func() (string, error)
 }
 
 // Status implements domain.Session.
 func (b *lxqtLock) Status() (domain.SessionState, error) {
-	c, err := lxqtpower.Load(b.getenv, b.home)
+	c, err := lxqtpower.Load(b.r, b.getenv, b.home)
 	if err != nil {
 		return domain.SessionState{}, err
 	}
@@ -81,7 +82,7 @@ func (b *lxqtLock) SetScreenSaver(mode string) (domain.SessionState, error) {
 
 // set turns locking on or off on both power sources. A sec of 0 keeps the saved time.
 func (b *lxqtLock) set(on bool, sec int) (domain.SessionState, error) {
-	c, err := lxqtpower.Load(b.getenv, b.home)
+	c, err := lxqtpower.Load(b.r, b.getenv, b.home)
 	if err != nil {
 		return domain.SessionState{}, err
 	}
@@ -99,8 +100,8 @@ func (b *lxqtLock) set(on bool, sec int) (domain.SessionState, error) {
 		if action == lxqtpower.ActionSuspend || action == lxqtpower.ActionHibernate {
 			return domain.SessionState{}, errors.New("LXQt has one idle action per power source and it is set to sleep (the screen still locks before sleeping); turn idle sleep off first")
 		}
-		if action == lxqtpower.ActionMonitorOff {
-			c.SetScreenOffTime(s, c.ScreenOffTime(s))
+		if err := c.FreeAction(s); err != nil {
+			return domain.SessionState{}, err
 		}
 		c.SetAction(s, lxqtpower.ActionLock)
 		if sec > 0 {
