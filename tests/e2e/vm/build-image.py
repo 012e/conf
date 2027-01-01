@@ -63,11 +63,9 @@ COMMON_PKGS=(
   pulseaudio-utils
   upower
   wireplumber
-  x11-xkb-utils
   x11-xserver-utils
   xdg-user-dirs
   xdg-utils
-  xinput
   xkb-data
   xserver-xorg-core
   xserver-xorg-input-libinput

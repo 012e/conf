@@ -29,8 +29,6 @@ var families = map[string]family{
 var packages = map[string]string{
 	"xset":                 "x11-xserver-utils,xorg-xset,xset",
 	"xrandr":               "x11-xserver-utils,xorg-xrandr,xrandr",
-	"setxkbmap":            "x11-xkb-utils,xorg-setxkbmap,setxkbmap",
-	"xinput":               "xinput,xorg-xinput,xinput",
 	"wpctl":                "wireplumber",
 	"pactl":                "pulseaudio-utils,libpulse,pulseaudio-utils",
 	"amixer":               "alsa-utils",

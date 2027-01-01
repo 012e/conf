@@ -6,8 +6,6 @@ const (
 	DomainDisplay     = "display"
 	DomainBacklight   = "backlight"
 	DomainSession     = "session"
-	DomainPointer     = "pointer"
-	DomainKeyboard    = "keyboard"
 	DomainPower       = "power"
 	DomainBattery     = "battery"
 	DomainBluetooth   = "bluetooth"

@@ -137,14 +137,14 @@ dependenciesRules:
 
   # Backends implement domain interfaces, use execx for external commands (never os/exec),
   # and register via registry. No cross-backend or CLI dependencies, no external libraries.
-  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$'
+  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|notify|power|session)$'
     shouldOnlyDependsOn:
       internal:
         - '^conf/internal/domain$'
         - '^conf/internal/execx$'
         - '^conf/internal/registry$'
 
-  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|keyboard|notify|pointer|power|session)$'
+  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|notify|power|session)$'
     shouldNotDependsOn:
       external:
         - '^.+$'
@@ -191,7 +191,7 @@ dependenciesRules:
 
   # Standard CLI subcommand groups: no sibling CLI imports, no TUI/bubbletea,
   # no app/backends/execx/registry/os/exec.
-  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|keyboard|notify|personalization|pointer|power|session)$'
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|notify|personalization|power|session)$'
     shouldOnlyDependsOn:
       internal:
         - '^conf/internal/cli$'
@@ -201,7 +201,7 @@ dependenciesRules:
       external:
         - '^github\.com/spf13/cobra$'
 
-  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|keyboard|notify|personalization|pointer|power|session)$'
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|notify|personalization|power|session)$'
     shouldNotDependsOn:
       standard:
         - '^os/exec$'
