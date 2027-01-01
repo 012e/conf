@@ -20,10 +20,15 @@ import (
 
 // desktopSpecs builds the spec of each desktop, which may differ between sessions.
 var desktopSpecs = map[string]func(session string) desktopSpec{
-	"gnome": gnomeSpec,
-	"kde":   kdeSpec,
-	"i3":    i3Spec,
-	"sway":  swaySpec,
+	"gnome":    gnomeSpec,
+	"kde":      kdeSpec,
+	"i3":       i3Spec,
+	"sway":     swaySpec,
+	"lxqt":     lxqtSpec,
+	"lxde":     lxdeSpec,
+	"xfce":     xfceSpec,
+	"cinnamon": cinnamonSpec,
+	"mate":     mateSpec,
 }
 
 // The settings that every desktop either reads back or declares unsupported, with the
