@@ -9,31 +9,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// RenderProgressBar renders a filled/empty bar for percent clamped to 0..100.
-func RenderProgressBar(percent, width int, p term.Palette) string {
-	if width <= 0 {
-		return ""
-	}
-	if percent < 0 {
-		percent = 0
-	}
-	if percent > 100 {
-		percent = 100
-	}
-
-	filled := max(min((percent*width+50)/100, width), 0)
-	empty := width - filled
-
-	var b strings.Builder
-	if filled > 0 {
-		b.WriteString(p.Accent(strings.Repeat("█", filled)))
-	}
-	if empty > 0 {
-		b.WriteString(p.Dim(strings.Repeat("░", empty)))
-	}
-	return b.String()
-}
-
 // Truncate performs ANSI-aware truncation to at most width terminal cells.
 func Truncate(s string, width int) string {
 	if width <= 0 {

@@ -203,23 +203,6 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 		}
 	})
 
-	t.Run("other desktops share a line", func(t *testing.T) {
-		t.Parallel()
-		fs := append(slices.Clone(factories),
-			powerFactory("kdeonly", 0, registry.OtherDesktop("not a KDE Plasma session")),
-			powerFactory("xfceonly", 0, registry.OtherDesktop("not an Xfce session")))
-		got := run(t, fs, "doctor")
-		if !strings.Contains(got, "for other desktops: kdeonly, xfceonly") || strings.Contains(got, "not an Xfce session") {
-			t.Errorf("rows not folded:\n%s", got)
-		}
-		if got = run(t, fs, "doctor", "--backend", "power=xfceonly"); !strings.Contains(got, "not an Xfce session") {
-			t.Errorf("a requested backend must show its reason:\n%s", got)
-		}
-		if got = run(t, fs, "--json", "doctor"); !strings.Contains(got, "not an Xfce session") {
-			t.Errorf("JSON must list every backend:\n%s", got)
-		}
-	})
-
 	t.Run("override limits hints", func(t *testing.T) {
 		t.Parallel()
 		got := run(t, factories, "doctor", "--backend", "power=down")

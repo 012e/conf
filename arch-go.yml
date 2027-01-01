@@ -135,40 +135,12 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # Safe file writes.
-  - package: '^conf/internal/fsx$'
-    shouldNotDependsOn:
-      internal:
-        - '^conf(/.+)?$'
-      external:
-        - '^.+$'
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # Session detection for backend probes.
-  - package: '^conf/internal/desktop$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/registry$'
-
-  - package: '^conf/internal/desktop$'
-    shouldNotDependsOn:
-      external:
-        - '^.+$'
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
   # Reusable wrappers around external CLI tools, shared by backends.
   - package: '^conf/internal/tools/.+$'
     shouldOnlyDependsOn:
       internal:
-        - '^conf/internal/desktop$'
         - '^conf/internal/execx$'
-        - '^conf/internal/fsx$'
         - '^conf/internal/registry$'
-        - '^conf/internal/tools/.+$'
 
   - package: '^conf/internal/tools/.+$'
     shouldNotDependsOn:
@@ -183,10 +155,8 @@ dependenciesRules:
   - package: '^conf/internal/backends/(audio|backlight|battery|defaultapps|defaultdirs|power)$'
     shouldOnlyDependsOn:
       internal:
-        - '^conf/internal/desktop$'
         - '^conf/internal/domain$'
         - '^conf/internal/execx$'
-        - '^conf/internal/fsx$'
         - '^conf/internal/registry$'
         - '^conf/internal/tools/.+$'
 

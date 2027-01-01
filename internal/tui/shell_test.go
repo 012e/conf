@@ -57,11 +57,11 @@ func (t *stubTab) Update(msg tea.Msg) (Tab, tea.Cmd) {
 func (t *stubTab) View(_, _ int) string {
 	return "tab:" + t.id
 }
-func (t *stubTab) SetFocused(focused bool)    { t.focused = focused }
-func (t *stubTab) CapturesKeys() bool         { return t.modal }
-func (t *stubTab) Refresh() tea.Cmd           { t.refreshed++; return nil }
-func (t *stubTab) SetContentOrigin(x, y int)  { t.originX = x; t.originY = y }
-func (t *stubTab) Close() error               { t.closed++; return nil }
+func (t *stubTab) SetFocused(focused bool)   { t.focused = focused }
+func (t *stubTab) CapturesKeys() bool        { return t.modal }
+func (t *stubTab) Refresh() tea.Cmd          { t.refreshed++; return nil }
+func (t *stubTab) SetContentOrigin(x, y int) { t.originX = x; t.originY = y }
+func (t *stubTab) Close() error              { t.closed++; return nil }
 
 func keyMsg(s string) tea.KeyPressMsg {
 	switch s {
@@ -461,26 +461,6 @@ func TestLayoutNarrowAndWide(t *testing.T) {
 
 func TestWidgets(t *testing.T) {
 	t.Parallel()
-	plain := term.Plain()
-
-	if got := RenderProgressBar(50, 0, plain); got != "" {
-		t.Fatalf("expected empty bar for width 0, got %q", got)
-	}
-	if got := RenderProgressBar(-20, 10, plain); got != strings.Repeat("░", 10) {
-		t.Fatalf("expected clamped 0%% bar, got %q", got)
-	}
-	if got := RenderProgressBar(150, 10, plain); got != strings.Repeat("█", 10) {
-		t.Fatalf("expected clamped 100%% bar, got %q", got)
-	}
-	if got := RenderProgressBar(50, 10, plain); got != "█████░░░░░" {
-		t.Fatalf("expected 50%% bar, got %q", got)
-	}
-
-	// Colored palette produces ANSI-safe bar with expected cell width.
-	colorPal := term.NewPaletteWithProfile(nil, colorprofile.TrueColor)
-	if got := lipgloss.Width(RenderProgressBar(40, 10, colorPal)); got != 10 {
-		t.Fatalf("expected colored progress bar width 10, got %d", got)
-	}
 
 	if got := Truncate("hello", 0); got != "" {
 		t.Fatalf("expected empty string for width 0, got %q", got)

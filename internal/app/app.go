@@ -263,16 +263,8 @@ func (a *App) printError(err error) {
 	}
 	if nbe.Backend == "" && err.Error() == nbe.Error() {
 		_, _ = fmt.Fprintf(a.Stderr, "%s %s: no available backend\n", prefix, nbe.Domain)
-		var others []string
 		for _, f := range nbe.Failures {
-			if f.OtherDesktop {
-				others = append(others, f.Name)
-				continue
-			}
 			_, _ = fmt.Fprintf(a.Stderr, "  - %s: %s\n", f.Name, f.Reason)
-		}
-		if len(others) > 0 {
-			_, _ = fmt.Fprintf(a.Stderr, "  - for other desktops: %s\n", strings.Join(others, ", "))
 		}
 	} else {
 		_, _ = fmt.Fprintf(a.Stderr, "%s %v\n", prefix, err)

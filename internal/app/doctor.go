@@ -132,12 +132,7 @@ func (a *App) newDoctorCmd() *cobra.Command {
 					continue
 				}
 				colDomain := domainLabel
-				var others []string
 				for _, br := range dr.Backends {
-					if br.OtherDesktop && !br.Override {
-						others = append(others, br.Name)
-						continue
-					}
 					mark := failMark(br.Kind)
 					reason := br.Reason
 					if br.Selected {
@@ -156,9 +151,6 @@ func (a *App) newDoctorCmd() *cobra.Command {
 						reason,
 					})
 					colDomain = ""
-				}
-				if len(others) > 0 {
-					rows = append(rows, []string{colDomain, "(others)", "", failMark(registry.KindNotApplicable), "for other desktops: " + strings.Join(others, ", ")})
 				}
 			}
 			if _, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...)); err != nil {
