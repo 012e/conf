@@ -70,7 +70,7 @@ jobs:
         run: ./tests/e2e/vm/build-image.py "$IMAGE" ".cache/e2e-vm/conf-e2e-vm-$IMAGE.qcow2"
 
   test:
-    name: e2e (${{ matrix.desktop }} / ${{ matrix.session }})
+    name: e2e (${{ matrix.desktop }}, ${{ matrix.session }})
     needs: [matrix, image]
     # One broken image must not stop the tests of the others.
     if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.matrix.outputs.jobs != '[]' }}
