@@ -258,7 +258,8 @@ func MustJSON[T any](tb testing.TB, raw string) T {
 // MustRunTool runs an external tool bounded by DefaultCmdTimeout and fails on error.
 func MustRunTool(tb testing.TB, name string, args ...string) string {
 	tb.Helper()
-	ctx, cancel := context.WithTimeout(tb.Context(), DefaultCmdTimeout)
+	// Cleanups run tools too, after tb.Context is canceled.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(tb.Context()), DefaultCmdTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	out, err := cmd.CombinedOutput()
