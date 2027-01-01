@@ -100,14 +100,9 @@ func TestDesktopNotificationsPaused(t *testing.T) {
 	on, off := "false", "true"
 	if e2eDE() == "kde" {
 		on, off = "b true", "b false"
-		// The shell provides the service only once its notification widget has loaded, some time after login.
-		deadline := time.Now().Add(45 * time.Second)
-		for !dbusNameHasOwner(t, false, "org.freedesktop.Notifications") {
-			if time.Now().After(deadline) {
-				t.Fatalf("plasmashell does not provide org.freedesktop.Notifications; session bus:\n%s",
-					testkit.MustRunTool(t, "busctl", "--user", "list", "--no-pager"))
-			}
-			time.Sleep(250 * time.Millisecond)
+		// The shell's own inhibition needs its notification service to be running.
+		if !dbusNameHasOwner(t, false, "org.freedesktop.Notifications") {
+			t.Fatal("plasmashell does not provide org.freedesktop.Notifications")
 		}
 	}
 	t.Cleanup(func() { _ = testkit.RunConf(t, []string{"notify", "resume"}) })
