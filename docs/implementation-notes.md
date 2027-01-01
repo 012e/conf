@@ -185,7 +185,8 @@ Wrappers: `internal/tools/lxqtpower` and `internal/tools/inifile`.
 - Each power source has one idle action, so `conf` refuses to replace sleep with lock or the other way round.
 - **Auto-lock** needs a locker that `xdg-screensaver lock` can start.
 - **Screen-off on Wayland** needs the turn-off command chosen in LXQt's power settings.
-- **Wallpaper** is one image and mode for all monitors, without `span` or colors.
+- **Wallpaper** is one image and mode for all monitors, without `span` or colors. Unless "individual
+  wallpaper for each monitor" is on in PCManFM-Qt, X11 stretches it across all monitors together.
 - **Cursor** is written to the usual X11 files and to `session.conf`, which would otherwise undo it at login.
 - **Notifications:** the daemon watches its settings file only if it existed at startup. The first time, `conf` saves the
   setting and returns an error that asks you to log in again.

@@ -21,7 +21,7 @@ func mateSpec(string) desktopSpec {
 		backends: map[string]string{
 			"background":   "mate",
 			"cursor":       "mate",
-			"color-scheme": "xapp",
+			"color-scheme": "mate",
 			"notify":       "mate",
 			"display":      "xrandr",
 			"session":      "mate",
@@ -32,7 +32,7 @@ func mateSpec(string) desktopSpec {
 			"org.mate.SettingsDaemon",
 			"org.mate.PowerManager",
 			"org.mate.ScreenSaver",
-			"org.freedesktop.Notifications",
+			// Not the notification daemon: it exits when idle, and D-Bus starts it again.
 		},
 		read: map[string]reader{
 			setWallpaper: func(t *testing.T) string {
@@ -45,10 +45,13 @@ func mateSpec(string) desktopSpec {
 				return strings.Trim(gsettingsValue(t, mateMouse, "cursor-theme"), "'") +
 					" " + gsettingsValue(t, mateMouse, "cursor-size")
 			},
-			setColorScheme: xappColorScheme,
-			setPortal:      portalColorScheme,
-			setScreenOff:   gsettingsScreenOff(matePower),
-			setSleep:       gsettingsSleep(matePower, "action-sleep-type-%s", "sleep-computer-%s"),
+			setColorScheme: func(t *testing.T) string {
+				t.Helper()
+				return gsettingsValue(t, gnomeInterface, "color-scheme")
+			},
+			setPortal:    portalColorScheme,
+			setScreenOff: gsettingsScreenOff(matePower),
+			setSleep:     gsettingsSleep(matePower, "action-sleep-type-%s", "sleep-computer-%s"),
 			setAutoLock: func(t *testing.T) string {
 				t.Helper()
 				minutes := gsettingsValue(t, "org.mate.session", "idle-delay")
