@@ -1,6 +1,7 @@
 package display_test
 
 import (
+	"strings"
 	"testing"
 
 	"conf/internal/backends/display"
@@ -44,5 +45,16 @@ DP-1 connected 2560x1440+1920+0 (normal left inverted right x axis y axis) 600mm
 	}
 	if outs[1].Refresh != "144.00Hz" {
 		t.Fatalf("DP-1 refresh = %q, want 144.00Hz", outs[1].Refresh)
+	}
+}
+
+func TestXrandrProbeFailsOnWayland(t *testing.T) {
+	t.Parallel()
+	// XWayland exports DISPLAY too, but xrandr cannot control the compositor's outputs.
+	f := display.XrandrFactoryWithEnv(nil, func(k string) string {
+		return map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}[k]
+	})
+	if res := f.Probe(); res.OK || !strings.Contains(res.Reason, "Wayland session") {
+		t.Fatalf("expected Wayland probe failure, got %+v", res)
 	}
 }

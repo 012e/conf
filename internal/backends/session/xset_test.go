@@ -118,6 +118,14 @@ func TestXsetFactoryWithEnv(t *testing.T) {
 		t.Fatalf("expected probe OK with DISPLAY, got %+v", res)
 	}
 
+	// XWayland exports DISPLAY too, but xset cannot control the compositor.
+	onWayland := session.XsetFactoryWithEnv(r, func(k string) string {
+		return map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}[k]
+	})
+	if res := onWayland.Probe(); res.OK || !strings.Contains(res.Reason, "Wayland session") {
+		t.Fatalf("expected Wayland probe failure, got %+v", res)
+	}
+
 	b, err := withDisplay.New()
 	if err != nil {
 		t.Fatalf("New: %v", err)

@@ -274,6 +274,7 @@ func TestMissingDepsEmptyPath(t *testing.T) {
 	opts := testkit.ExtendEnv(baseOpts,
 		testkit.WithEnv("PATH", emptyPath),
 		testkit.WithEnv("DISPLAY", ":99"),
+		testkit.WithEnv("WAYLAND_DISPLAY", ""),
 		testkit.WithEnv("HOME", homeDir),
 		testkit.WithEnv("XDG_DATA_HOME", xdgData),
 		testkit.WithEnv("XDG_DATA_DIRS", xdgDataDirs),

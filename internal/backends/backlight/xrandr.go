@@ -66,6 +66,9 @@ func XrandrFactoryWithEnvFunc(r execx.Runner, getenv func(string) string, defaul
 		Name:     xrandrBackendName,
 		Priority: xrandrPriority,
 		Probe: func() registry.ProbeResult {
+			if getenv("WAYLAND_DISPLAY") != "" {
+				return registry.Fail("Wayland session (xrandr only controls X11/XWayland)")
+			}
 			if getenv("DISPLAY") == "" {
 				return registry.Fail("DISPLAY is unset (not in an X11 session)")
 			}
@@ -79,9 +82,6 @@ func XrandrFactoryWithEnvFunc(r execx.Runner, getenv func(string) string, defaul
 			target, err := resolveXrandrOutput(out, resolveOutput())
 			if err != nil {
 				return registry.Fail(err.Error())
-			}
-			if getenv("WAYLAND_DISPLAY") != "" {
-				return registry.OK(fmt.Sprintf("xrandr output %s (note: WAYLAND_DISPLAY also set, XWayland fallback)", target.Name))
 			}
 			return registry.OK(fmt.Sprintf("xrandr output %s", target.Name))
 		},

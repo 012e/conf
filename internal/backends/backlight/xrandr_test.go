@@ -232,6 +232,22 @@ func TestXrandrProbeFailures(t *testing.T) {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
 	})
+
+	t.Run("Wayland session", func(t *testing.T) {
+		t.Parallel()
+		r := &fakeXrandrRunner{
+			hasXrandr: true,
+			verbose:   "XWAYLAND0 connected primary 1920x1080+0+0\n\tBrightness: 1.0\n",
+		}
+		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{
+			"DISPLAY":         ":0",
+			"WAYLAND_DISPLAY": "wayland-0",
+		}), "")
+		res := f.Probe()
+		if res.OK || !strings.Contains(res.Reason, "Wayland session") {
+			t.Fatalf("unexpected probe result: %+v", res)
+		}
+	})
 }
 
 func TestXrandrProbeSuccesses(t *testing.T) {
@@ -271,22 +287,6 @@ func TestXrandrProbeSuccesses(t *testing.T) {
 		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{"DISPLAY": ":0"}), "HDMI-1")
 		res := f.Probe()
 		if !res.OK || !strings.Contains(res.Reason, "HDMI-1") {
-			t.Fatalf("unexpected probe result: %+v", res)
-		}
-	})
-
-	t.Run("WAYLAND_DISPLAY adds XWayland note", func(t *testing.T) {
-		t.Parallel()
-		r := &fakeXrandrRunner{
-			hasXrandr: true,
-			verbose:   "XWAYLAND0 connected primary 1920x1080+0+0\n\tBrightness: 1.0\n",
-		}
-		f := backlight.XrandrFactoryWithEnv(r, makeEnvLookup(map[string]string{
-			"DISPLAY":         ":0",
-			"WAYLAND_DISPLAY": "wayland-0",
-		}), "")
-		res := f.Probe()
-		if !res.OK || !strings.Contains(res.Reason, "XWayland fallback") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
 	})
