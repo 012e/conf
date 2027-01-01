@@ -3,6 +3,7 @@ package domain
 import "testing"
 
 func TestWifiSignalPercent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  int16
@@ -22,6 +23,7 @@ func TestWifiSignalPercent(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := WifiSignalPercent(tc.raw); got != tc.want {
 				t.Errorf("WifiSignalPercent(%d) = %d, want %d", tc.raw, got, tc.want)
 			}
@@ -30,6 +32,7 @@ func TestWifiSignalPercent(t *testing.T) {
 }
 
 func TestEscapeWifiQRValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want string
@@ -48,6 +51,7 @@ func TestEscapeWifiQRValue(t *testing.T) {
 }
 
 func TestFormatWifiQRPayload(t *testing.T) {
+	t.Parallel()
 	got := FormatWifiQRPayload(`Office:5G;Guest`, `p@ss\w,rd"1`)
 	want := `WIFI:T:WPA;S:Office\:5G\;Guest;P:p@ss\\w\,rd\"1;;`
 	if got != want {

@@ -294,3 +294,79 @@ func TestRegistryOnDetectObserver(t *testing.T) {
 		t.Errorf("event 3 = %+v, want display/empty/err", events[3])
 	}
 }
+
+func TestRegistryFailureKinds(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		probe  registry.ProbeResult
+		newErr error
+		kind   registry.FailKind
+		tool   string
+		reason string
+	}{
+		{name: "fail", probe: registry.Fail("down"), kind: registry.KindUnavailable, reason: "down"},
+		{name: "literal", probe: registry.ProbeResult{Reason: "down"}, kind: registry.KindUnavailable, reason: "down"},
+		{name: "missing", probe: registry.Missing("xset"), kind: registry.KindMissing, tool: "xset", reason: "xset not found in PATH"},
+		{name: "unreachable", probe: registry.Unreachable("iwd", "no reply"), kind: registry.KindUnreachable, tool: "iwd", reason: "no reply"},
+		{name: "not applicable", probe: registry.NotApplicable("wayland"), kind: registry.KindNotApplicable, reason: "wayland"},
+		{name: "init", probe: registry.OK("ok"), newErr: errors.New("boom"), kind: registry.KindUnavailable, reason: "init failed: boom"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := registry.New[string]("audio")
+			r.Register(registry.Factory[string]{
+				Name:  "one",
+				Probe: func() registry.ProbeResult { return tt.probe },
+				New:   func() (string, error) { return "", tt.newErr },
+			})
+
+			_, _, err := r.Detect("")
+			var got *registry.NoBackendError
+			if !errors.As(err, &got) {
+				t.Fatalf("expected NoBackendError, got %v", err)
+			}
+			want := registry.BackendFailure{Name: "one", Kind: tt.kind, Tool: tt.tool, Reason: tt.reason}
+			if got.Domain != "audio" || got.Backend != "" || len(got.Failures) != 1 || got.Failures[0] != want {
+				t.Fatalf("unexpected error: %+v", got)
+			}
+			if msg := "audio: no available backend (one: " + tt.reason + ")"; err.Error() != msg {
+				t.Fatalf("Error() = %q, want %q", err, msg)
+			}
+
+			br := r.Inspect("").Backends[0]
+			if br.Kind != tt.kind || br.Tool != tt.tool || br.Package != "" {
+				t.Fatalf("unexpected report: %+v", br)
+			}
+
+			if tt.newErr != nil {
+				return // override init failures are not NoBackendError
+			}
+			_, _, err = r.Detect("one")
+			if !errors.As(err, &got) || got.Backend != "one" || len(got.Failures) != 1 || got.Failures[0] != want {
+				t.Fatalf("unexpected override error: %v", err)
+			}
+			if msg := `audio: backend "one" is unavailable: ` + tt.reason; err.Error() != msg {
+				t.Fatalf("Error() = %q, want %q", err, msg)
+			}
+		})
+	}
+}
+
+func TestRegistryFailuresInPriorityOrder(t *testing.T) {
+	t.Parallel()
+	r := registry.New[string]("audio")
+	for name, priority := range map[string]int{"low": 1, "high": 2} {
+		r.Register(registry.Factory[string]{
+			Name:     name,
+			Priority: priority,
+			Probe:    func() registry.ProbeResult { return registry.Fail("down") },
+			New:      func() (string, error) { return "", nil },
+		})
+	}
+	_, _, err := r.Detect("")
+	if want := "audio: no available backend (high: down; low: down)"; err == nil || err.Error() != want {
+		t.Fatalf("Detect error = %v, want %q", err, want)
+	}
+}

@@ -32,12 +32,10 @@ type Env struct {
 	ColorMode  string
 	NoColor    bool
 
-	Audio     *registry.Registry[domain.Audio]
-	Display   *registry.Registry[domain.Display]
-	Backlight *registry.Registry[domain.Backlight]
-	Session   *registry.Registry[domain.Session]
-	Pointer   *registry.Registry[domain.Pointer]
-	Keyboard  *registry.Registry[domain.Keyboard]
+	Audio       *registry.Registry[domain.Audio]
+	Display     *registry.Registry[domain.Display]
+	Backlight   *registry.Registry[domain.Backlight]
+	Session     *registry.Registry[domain.Session]
 	Power       *registry.Registry[domain.Power]
 	Battery     *registry.Registry[domain.Battery]
 	Bluetooth   *registry.Registry[domain.Bluetooth]
@@ -116,12 +114,6 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.Session != nil {
 		regs = append(regs, e.Session)
-	}
-	if e.Pointer != nil {
-		regs = append(regs, e.Pointer)
-	}
-	if e.Keyboard != nil {
-		regs = append(regs, e.Keyboard)
 	}
 	if e.Power != nil {
 		regs = append(regs, e.Power)

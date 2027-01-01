@@ -11,6 +11,7 @@ import (
 	"conf/internal/dbusmock"
 	"conf/internal/dbusx"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 func newTestNMBackend(t *testing.T) (*dbusmock.NMBus, *nmBackend) {
@@ -76,7 +77,7 @@ func TestNMBus_Probe(t *testing.T) {
 
 	badFactory := networkManagerFactoryWithDial(dbusx.DialAddress("unix:path=/nonexistent/conf-nm-probe.sock"))
 	badRes := badFactory.Probe()
-	if badRes.OK {
+	if badRes.OK || badRes.Kind != registry.KindUnreachable || badRes.Tool != "NetworkManager" {
 		t.Fatalf("expected Probe fail for bad bus address, got OK: %s", badRes.Reason)
 	}
 }

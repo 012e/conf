@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 type fakeCall struct {
@@ -218,7 +219,7 @@ func TestXwallpaperBackend(t *testing.T) {
 
 func TestGsettingsBackend(t *testing.T) {
 	t.Parallel()
-	// Must fail with "not found in PATH" BEFORE checking XDG_CURRENT_DESKTOP.
+	// Non-GNOME session without gsettings must not ask for an install.
 	nonGNOME := func(k string) string {
 		if k == "DISPLAY" {
 			return ":99"
@@ -226,14 +227,19 @@ func TestGsettingsBackend(t *testing.T) {
 		return ""
 	}
 	f := GsettingsFactoryWithEnv(&fakeRunner{bins: map[string]bool{}}, nonGNOME)
-	if res := f.Probe(); res.OK || !strings.Contains(res.Reason, "not found in PATH") {
-		t.Errorf("expected PATH probe failure before desktop check, got %+v", res)
+	if res := f.Probe(); res.OK || res.Kind != registry.KindNotApplicable {
+		t.Errorf("expected not-applicable before PATH check, got %+v", res)
 	}
 
-	// Non-GNOME desktop fails when binary exists.
-	f = GsettingsFactoryWithEnv(&fakeRunner{bins: map[string]bool{"gsettings": true}}, nonGNOME)
-	if res := f.Probe(); res.OK || !strings.Contains(res.Reason, "GNOME") {
-		t.Errorf("expected GNOME desktop failure, got %+v", res)
+	gnomeNoTool := func(k string) string {
+		if k == "XDG_CURRENT_DESKTOP" {
+			return "GNOME"
+		}
+		return ""
+	}
+	f = GsettingsFactoryWithEnv(&fakeRunner{bins: map[string]bool{}}, gnomeNoTool)
+	if res := f.Probe(); res.OK || res.Kind != registry.KindMissing || res.Tool != "gsettings" {
+		t.Errorf("expected missing gsettings, got %+v", res)
 	}
 
 	gnomeEnv := func(k string) string {

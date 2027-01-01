@@ -13,13 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pipewire-pulse \
     pulseaudio \
     pulseaudio-utils \
+    python3 \
     wireplumber \
-    x11-xkb-utils \
     x11-xserver-utils \
     xdg-user-dirs \
     xdg-utils \
-    xinput \
-    xkb-data \
     xwallpaper \
     xvfb \
     && rm -rf /var/lib/apt/lists/*
@@ -34,7 +32,7 @@ RUN go mod download
 
 COPY . .
 RUN go build -o /usr/local/bin/conf . && \
-    chmod +x /src/tests/e2e/run.sh && \
+    chmod +x /src/tests/e2e/run.py && \
     chown -R tester:tester /src
 
 USER tester
@@ -42,4 +40,4 @@ ENV CONF_BIN=/usr/local/bin/conf
 ENV CONF_E2E_STRICT=1
 ENV HOME=/home/tester
 
-CMD ["/src/tests/e2e/run.sh"]
+CMD ["/src/tests/e2e/run.py"]

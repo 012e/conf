@@ -11,6 +11,7 @@ import (
 	"conf/internal/dbusmock"
 	"conf/internal/dbusx"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 func newTestIWDBackend(t *testing.T) (*dbusmock.IWDBus, *iwdBackend) {
@@ -78,7 +79,7 @@ func TestIWDBus_Probe(t *testing.T) {
 
 	badFactory := iwdFactoryWithDial(dbusx.DialAddress("unix:path=/nonexistent/conf-iwd-probe.sock"), func() string { return storageDir })
 	badRes := badFactory.Probe()
-	if badRes.OK {
+	if badRes.OK || badRes.Kind != registry.KindUnreachable || badRes.Tool != "iwd" {
 		t.Fatalf("expected Probe fail for bad bus address, got OK: %s", badRes.Reason)
 	}
 }

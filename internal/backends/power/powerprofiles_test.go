@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"conf/internal/backends/power"
+	"conf/internal/registry"
 )
 
 type fakeRunner struct {
@@ -32,7 +33,7 @@ func TestPowerProfilesProbe(t *testing.T) {
 	t.Run("missing binary", func(t *testing.T) {
 		t.Parallel()
 		f := power.PowerProfilesFactory(&fakeRunner{})
-		if res := f.Probe(); res.OK {
+		if res := f.Probe(); res.OK || res.Kind != registry.KindMissing || res.Tool != "powerprofilesctl" {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
@@ -45,7 +46,7 @@ func TestPowerProfilesProbe(t *testing.T) {
 				return "", errors.New("dbus error")
 			},
 		})
-		if res := f.Probe(); res.OK {
+		if res := f.Probe(); res.OK || res.Kind != registry.KindUnreachable || res.Tool != "powerprofilesctl" {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})

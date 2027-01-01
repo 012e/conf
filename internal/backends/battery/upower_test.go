@@ -7,6 +7,7 @@ import (
 
 	"conf/internal/backends/battery"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 type mockRunner struct {
@@ -34,6 +35,9 @@ func TestUpowerProbe(t *testing.T) {
 		if res.OK || !strings.Contains(res.Reason, "not found in PATH") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
+		if res.Kind != registry.KindMissing || res.Tool != "upower" {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("upower error", func(t *testing.T) {
@@ -48,6 +52,9 @@ func TestUpowerProbe(t *testing.T) {
 		if res.OK || !strings.Contains(res.Reason, "upower unavailable") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
+		if res.Kind != registry.KindUnreachable || res.Tool != "upower" {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("no system battery", func(t *testing.T) {
@@ -61,6 +68,9 @@ func TestUpowerProbe(t *testing.T) {
 		res := f.Probe()
 		if res.OK || !strings.Contains(res.Reason, "no system battery") {
 			t.Fatalf("unexpected probe result: %+v", res)
+		}
+		if res.Kind != registry.KindNotApplicable {
+			t.Errorf("unexpected failure kind: %+v", res)
 		}
 	})
 

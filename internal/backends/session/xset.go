@@ -35,14 +35,14 @@ func XsetFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Fac
 		Name:     backendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
+			if getenv("WAYLAND_DISPLAY") != "" {
+				return registry.NotApplicable("Wayland session (xset only controls X11/XWayland)")
+			}
 			if getenv("DISPLAY") == "" {
-				return registry.Fail("DISPLAY is unset (not in an X11 session)")
+				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
 			}
 			if ok, _ := execx.HasCommand(r, backendName); !ok {
-				return registry.Fail("xset not found in PATH")
-			}
-			if getenv("WAYLAND_DISPLAY") != "" {
-				return registry.OK("DISPLAY set (note: WAYLAND_DISPLAY also set, XWayland fallback)")
+				return registry.Missing("xset")
 			}
 			return registry.OK("X11 session with xset")
 		},

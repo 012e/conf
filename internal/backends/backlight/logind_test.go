@@ -83,6 +83,9 @@ func TestLogindProbeFailures(t *testing.T) {
 		if res.OK || !strings.Contains(res.Reason, "not found in PATH") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
+		if res.Kind != registry.KindMissing || res.Tool != "busctl" {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("empty baseDir does not call busctl", func(t *testing.T) {
@@ -96,6 +99,9 @@ func TestLogindProbeFailures(t *testing.T) {
 		res := f.Probe()
 		if res.OK {
 			t.Fatalf("expected probe failure, got %+v", res)
+		}
+		if res.Kind != registry.KindNotApplicable {
+			t.Errorf("unexpected failure kind: %+v", res)
 		}
 		if len(r.calls) != 0 {
 			t.Fatalf("expected busctl not to be called when no backlight exists, got %v", r.calls)
@@ -136,6 +142,9 @@ func TestLogindProbeFailures(t *testing.T) {
 		if res.OK || !strings.Contains(res.Reason, "not active") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
+		if res.Kind != registry.KindUnavailable {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("unseated session", func(t *testing.T) {
@@ -148,6 +157,9 @@ func TestLogindProbeFailures(t *testing.T) {
 		res := f.Probe()
 		if res.OK || !strings.Contains(res.Reason, "no seat") {
 			t.Fatalf("unexpected probe result: %+v", res)
+		}
+		if res.Kind != registry.KindNotApplicable {
+			t.Errorf("unexpected failure kind: %+v", res)
 		}
 	})
 

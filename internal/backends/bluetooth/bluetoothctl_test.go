@@ -9,6 +9,7 @@ import (
 
 	"conf/internal/backends/bluetooth"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 type fakeRunner struct {
@@ -38,7 +39,7 @@ func TestBluetoothctlProbe(t *testing.T) {
 	t.Parallel()
 	t.Run("missing binary", func(t *testing.T) {
 		t.Parallel()
-		if res := bluetooth.BluetoothctlFactory(&fakeRunner{}).Probe(); res.OK {
+		if res := bluetooth.BluetoothctlFactory(&fakeRunner{}).Probe(); res.OK || res.Kind != registry.KindMissing || res.Tool != "bluetoothctl" {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
@@ -51,7 +52,7 @@ func TestBluetoothctlProbe(t *testing.T) {
 				return "", errors.New("no default controller")
 			},
 		})
-		if res := f.Probe(); res.OK {
+		if res := f.Probe(); res.OK || res.Kind != registry.KindUnreachable || res.Tool != "bluetoothctl" {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
@@ -356,13 +357,17 @@ func TestBluetoothctlManagerMutations(t *testing.T) {
 		wantCmds [][]string
 	}{
 		{
-			name:     "SetAdapterPower on with MAC",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPower(ctx, adapterMAC, true) },
+			name: "SetAdapterPower on with MAC",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetAdapterPower(ctx, adapterMAC, true)
+			},
 			wantCmds: [][]string{{"select", adapterMAC}, {"power", "on"}},
 		},
 		{
-			name:     "SetAdapterPower off without MAC",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPower(ctx, "hci0", false) },
+			name: "SetAdapterPower off without MAC",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetAdapterPower(ctx, "hci0", false)
+			},
 			wantCmds: [][]string{{"power", "off"}},
 		},
 		{
@@ -371,18 +376,24 @@ func TestBluetoothctlManagerMutations(t *testing.T) {
 			wantCmds: [][]string{{"pairable", "on"}},
 		},
 		{
-			name:     "SetAdapterPairable off",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterPairable(ctx, adapterMAC, false) },
+			name: "SetAdapterPairable off",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetAdapterPairable(ctx, adapterMAC, false)
+			},
 			wantCmds: [][]string{{"select", adapterMAC}, {"pairable", "off"}},
 		},
 		{
-			name:     "SetAdapterDiscoverable on",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterDiscoverable(ctx, "", true) },
+			name: "SetAdapterDiscoverable on",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetAdapterDiscoverable(ctx, "", true)
+			},
 			wantCmds: [][]string{{"discoverable", "on"}},
 		},
 		{
-			name:     "SetAdapterDiscoverable off",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetAdapterDiscoverable(ctx, "", false) },
+			name: "SetAdapterDiscoverable off",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetAdapterDiscoverable(ctx, "", false)
+			},
 			wantCmds: [][]string{{"discoverable", "off"}},
 		},
 		{
@@ -401,8 +412,10 @@ func TestBluetoothctlManagerMutations(t *testing.T) {
 			wantCmds: [][]string{{"connect", deviceMAC}},
 		},
 		{
-			name:     "DisconnectDevice",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.DisconnectDevice(ctx, "", deviceMAC) },
+			name: "DisconnectDevice",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.DisconnectDevice(ctx, "", deviceMAC)
+			},
 			wantCmds: [][]string{{"disconnect", deviceMAC}},
 		},
 		{
@@ -416,13 +429,17 @@ func TestBluetoothctlManagerMutations(t *testing.T) {
 			wantCmds: [][]string{{"remove", deviceMAC}},
 		},
 		{
-			name:     "SetDeviceTrusted true",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetDeviceTrusted(ctx, "", deviceMAC, true) },
+			name: "SetDeviceTrusted true",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetDeviceTrusted(ctx, "", deviceMAC, true)
+			},
 			wantCmds: [][]string{{"trust", deviceMAC}},
 		},
 		{
-			name:     "SetDeviceTrusted false",
-			call:     func(ctx context.Context, m domain.BluetoothManager) error { return m.SetDeviceTrusted(ctx, "", deviceMAC, false) },
+			name: "SetDeviceTrusted false",
+			call: func(ctx context.Context, m domain.BluetoothManager) error {
+				return m.SetDeviceTrusted(ctx, "", deviceMAC, false)
+			},
 			wantCmds: [][]string{{"untrust", deviceMAC}},
 		},
 	}

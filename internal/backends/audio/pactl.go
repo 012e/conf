@@ -22,10 +22,10 @@ func PactlFactory(r execx.Runner) registry.Factory[domain.Audio] {
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, pactlBackendName); !ok {
-				return registry.Fail("pactl not found in PATH")
+				return registry.Missing("pactl")
 			}
 			if _, err := r.Run(pactlBackendName, "info"); err != nil {
-				return registry.Fail("pactl cannot reach PulseAudio/pipewire-pulse: " + err.Error())
+				return registry.Unreachable("pactl", "pactl cannot reach PulseAudio/pipewire-pulse: "+err.Error())
 			}
 			return registry.OK("pactl connected to PulseAudio server")
 		},

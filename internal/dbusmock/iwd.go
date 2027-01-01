@@ -181,6 +181,9 @@ func StartIWDOnAddr(tb testing.TB, addr string) *IWDBus {
 		},
 	}
 
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
 	if err := conn.Export(&iwdObjectMgr{bus: b}, dbus.ObjectPath("/"), dbusx.ObjectManagerIface); err != nil {
 		tb.Fatalf("export ObjectManager: %v", err)
 	}

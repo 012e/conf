@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 type fakeCall struct {
@@ -189,15 +190,25 @@ func TestGsettingsCursorBackend(t *testing.T) {
 	home := t.TempDir()
 	homeFn := func() (string, error) { return home, nil }
 
-	// Empty PATH must report "not found in PATH" before checking XDG_CURRENT_DESKTOP.
+	// Non-GNOME session without gsettings must not ask for an install.
 	f := GsettingsFactoryWithEnv(&fakeRunner{bins: map[string]bool{}}, func(k string) string {
 		if k == "DISPLAY" {
 			return ":99"
 		}
 		return ""
 	}, homeFn)
-	if res := f.Probe(); res.OK || !strings.Contains(res.Reason, "not found in PATH") {
-		t.Errorf("expected PATH probe failure before desktop check, got %+v", res)
+	if res := f.Probe(); res.OK || res.Kind != registry.KindNotApplicable {
+		t.Errorf("expected not-applicable before PATH check, got %+v", res)
+	}
+
+	f = GsettingsFactoryWithEnv(&fakeRunner{bins: map[string]bool{}}, func(k string) string {
+		if k == "XDG_CURRENT_DESKTOP" {
+			return "GNOME"
+		}
+		return ""
+	}, homeFn)
+	if res := f.Probe(); res.OK || res.Kind != registry.KindMissing || res.Tool != "gsettings" {
+		t.Errorf("expected missing gsettings, got %+v", res)
 	}
 
 	gnomeEnv := func(k string) string {

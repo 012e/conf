@@ -140,6 +140,9 @@ func StartNMOnAddr(tb testing.TB, addr string) *NMBus {
 		activeAPPath:      "/",
 	}
 
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
 	// Seed AccessPoints matching IWD fixture.
 	homeAP := b.addAP(&nmAP{
 		ssid:      []byte(netNameHome),

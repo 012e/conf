@@ -48,7 +48,7 @@ func bluezFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.Bluetooth
 		Probe: func() registry.ProbeResult {
 			conn, err := dial()
 			if err != nil {
-				return registry.Fail("BlueZ D-Bus unavailable: " + err.Error())
+				return registry.Unreachable("bluetoothd", "BlueZ D-Bus unavailable: "+err.Error())
 			}
 			defer func() { _ = conn.Close() }()
 
@@ -59,12 +59,12 @@ func bluezFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.Bluetooth
 			if err := conn.Object(bluezBusName, bluezRootPath).CallWithContext(
 				ctx, dbusx.ObjectManagerGetManagedObjects, 0,
 			).Store(&objs); err != nil {
-				return registry.Fail("BlueZ D-Bus unavailable: " + err.Error())
+				return registry.Unreachable("bluetoothd", "BlueZ D-Bus unavailable: "+err.Error())
 			}
 
 			adapters := parseManagedObjects(objs)
 			if len(adapters) == 0 {
-				return registry.Fail("BlueZ D-Bus reachable, no Bluetooth adapters found")
+				return registry.NotApplicable("BlueZ D-Bus reachable, no Bluetooth adapters found")
 			}
 			return registry.OK(fmt.Sprintf("BlueZ D-Bus (%d adapter(s))", len(adapters)))
 		},
