@@ -167,9 +167,6 @@ var knownDomains = []string{
 	domain.DomainAudio,
 	domain.DomainDisplay,
 	domain.DomainBacklight,
-	domain.DomainSession,
-	domain.DomainScreenOff,
-	domain.DomainSleep,
 	domain.DomainPower,
 	domain.DomainBattery,
 	domain.DomainBluetooth,
@@ -335,9 +332,6 @@ func Template() string {
 # audio = "wpctl"     # wpctl | pactl | amixer
 # display = "xrandr"          # mutter | muffin | deepin | kscreen | wlr-randr | xrandr
 # backlight = "logind"        # logind | sysfs | xrandr
-# session = "xset"            # cinnamon | mate | xfce | lxqt | deepin | xscreensaver | kscreenlocker | xset | swayidle | xss-lock (screensaver)
-# screen-off = "xset"         # gsettings | cinnamon | mate | xfce | lxqt | cosmic | deepin | xscreensaver | powerdevil | xset | swayidle
-# sleep = "powerdevil"        # gsettings | cinnamon | mate | unity | xfce | lxqt | cosmic | deepin | powerdevil | swayidle | xidlehook | xautolock
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl

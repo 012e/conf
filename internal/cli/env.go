@@ -35,9 +35,6 @@ type Env struct {
 	Audio       *registry.Registry[domain.Audio]
 	Display     *registry.Registry[domain.Display]
 	Backlight   *registry.Registry[domain.Backlight]
-	Session     *registry.Registry[domain.Session]
-	ScreenOff   *registry.Registry[domain.IdleTimer]
-	Sleep       *registry.Registry[domain.IdleTimer]
 	Power       *registry.Registry[domain.Power]
 	Battery     *registry.Registry[domain.Battery]
 	Bluetooth   *registry.Registry[domain.Bluetooth]
@@ -113,15 +110,6 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.Backlight != nil {
 		regs = append(regs, e.Backlight)
-	}
-	if e.Session != nil {
-		regs = append(regs, e.Session)
-	}
-	if e.ScreenOff != nil {
-		regs = append(regs, e.ScreenOff)
-	}
-	if e.Sleep != nil {
-		regs = append(regs, e.Sleep)
 	}
 	if e.Power != nil {
 		regs = append(regs, e.Power)

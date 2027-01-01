@@ -56,11 +56,11 @@ func newAuditTestApp(t *testing.T, auditPath string, includeReads bool) (*App, *
 
 type stubDefaultDirs struct{}
 
-func (stubDefaultDirs) List() ([]domain.UserDir, error)       { return nil, nil }
-func (stubDefaultDirs) Get(string) (domain.UserDir, error)    { return domain.UserDir{}, nil }
-func (stubDefaultDirs) Set(string, string) error              { return nil }
-func (stubDefaultDirs) ConfiguredKeys() ([]string, error)     { return nil, nil }
-func (stubDefaultDirs) Unset(string) (bool, error)            { return true, nil }
+func (stubDefaultDirs) List() ([]domain.UserDir, error)    { return nil, nil }
+func (stubDefaultDirs) Get(string) (domain.UserDir, error) { return domain.UserDir{}, nil }
+func (stubDefaultDirs) Set(string, string) error           { return nil }
+func (stubDefaultDirs) ConfiguredKeys() ([]string, error)  { return nil, nil }
+func (stubDefaultDirs) Unset(string) (bool, error)         { return true, nil }
 
 func TestExecuteAuditLoggingAndFiltering(t *testing.T) {
 	t.Parallel()
@@ -365,12 +365,6 @@ func TestMutatingCommandAnnotationsComplete(t *testing.T) {
 		"personalization color-scheme set",
 		"personalization cursor set",
 		"power profile set",
-		"session idle screen-off set",
-		"session idle sleep set",
-		"session screensaver off",
-		"session screensaver on",
-		"session screensaver set",
-		"session screensaver toggle",
 	}
 	if cmd, _, err := root.Find([]string{"display", "brightness", "up"}); err == nil && cmd != nil && cmd.Name() == "up" {
 		if !slices.Contains(want, "display brightness up") {

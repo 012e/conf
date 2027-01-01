@@ -25,7 +25,7 @@ var families = map[string]family{
 }
 
 // packages lists package names per tool as "debian,arch,fedora",
-// or a single name when all three agree. "-" marks a distro that does not package the tool.
+// or a single name when all three agree.
 var packages = map[string]string{
 	"xset":                     "x11-xserver-utils,xorg-xset,xset",
 	"xrandr":                   "x11-xserver-utils,xorg-xrandr,xrandr",
@@ -52,17 +52,9 @@ var packages = map[string]string{
 	"kreadconfig5":             "libkf5config-bin,kconfig5,kf5-kconfig-core",
 	"kwriteconfig5":            "libkf5config-bin,kconfig5,kf5-kconfig-core",
 	"xfconf-query":             "xfconf",
-	"xfce4-power-manager":      "xfce4-power-manager",
 	"xfdesktop":                "xfdesktop4,xfdesktop,xfdesktop",
 	"pcmanfm-qt":               "pcmanfm-qt",
 	"pcmanfm":                  "pcmanfm",
-	"xscreensaver-command":     "xscreensaver",
-	"swayidle":                 "swayidle",
-	"xautolock":                "xautolock",
-	"xidlehook":                "-,xidlehook,-",
-	"wlopm":                    "wlopm",
-	"xss-lock":                 "xss-lock",
-	"slock":                    "suckless-tools,slock,slock",
 	"NetworkManager":           "network-manager,networkmanager,NetworkManager",
 	"iwd":                      "iwd",
 }
@@ -112,9 +104,6 @@ func (r Resolver) Package(tool string) (string, bool) {
 	name := names[0]
 	if len(names) > 1 {
 		name = names[r.family-debian]
-	}
-	if name == "-" {
-		return "", false
 	}
 	return name, true
 }

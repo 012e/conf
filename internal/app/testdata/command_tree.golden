@@ -1,5 +1,5 @@
 # root sections
-Desktop Settings: audio display session power bluetooth default-apps default-dirs personalization tui
+Desktop Settings: audio display power bluetooth default-apps default-dirs personalization tui
 Configuration & Diagnostics: doctor config audit
 Additional Commands: version help completion
 
@@ -39,21 +39,6 @@ display brightness get
 display brightness set
 display brightness up
 display brightness down
-session: idle screensaver
-session idle: get screen-off sleep
-session idle get
-session idle screen-off: get set
-session idle screen-off get
-session idle screen-off set
-session idle sleep: get set
-session idle sleep get
-session idle sleep set
-session screensaver: get on off toggle set
-session screensaver get
-session screensaver on
-session screensaver off
-session screensaver toggle
-session screensaver set
 power: profile battery
 power profile: list get set
 power profile list

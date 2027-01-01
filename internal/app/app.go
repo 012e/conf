@@ -22,9 +22,7 @@ import (
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
-	"conf/internal/backends/idle"
 	"conf/internal/backends/power"
-	"conf/internal/backends/session"
 	"conf/internal/backends/wifi"
 	"conf/internal/cli"
 	cliaudio "conf/internal/cli/audio"
@@ -34,7 +32,6 @@ import (
 	clidisplay "conf/internal/cli/display"
 	clipersonalization "conf/internal/cli/personalization"
 	clipower "conf/internal/cli/power"
-	clisession "conf/internal/cli/session"
 	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/execx"
@@ -146,45 +143,6 @@ func (a *App) registerBackends() {
 	backlightReg.Register(backlight.SysfsFactoryFunc(backlightDefault))
 	backlightReg.Register(backlight.XrandrFactoryFunc(a.Runner, backlightDefault))
 
-	sessionReg := registry.New[domain.Session](domain.DomainSession)
-	sessionReg.Register(session.KscreenlockerFactory(a.Runner))
-	sessionReg.Register(session.CinnamonFactory(a.Runner))
-	sessionReg.Register(session.MateFactory(a.Runner))
-	sessionReg.Register(session.XfceFactory(a.Runner))
-	sessionReg.Register(session.LxqtFactory(a.Runner))
-	sessionReg.Register(session.DeepinFactory(a.Runner, nil))
-	sessionReg.Register(session.XscreensaverFactory(a.Runner))
-	sessionReg.Register(session.XsetFactory(a.Runner))
-	sessionReg.Register(session.SwayidleFactory(a.Runner))
-	sessionReg.Register(session.XSSLockFactory(a.Runner))
-
-	screenOffReg := registry.New[domain.IdleTimer](domain.DomainScreenOff)
-	screenOffReg.Register(idle.GsettingsScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.PowerdevilScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.CinnamonScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.MateScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.XfceScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.LxqtScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.CosmicScreenOffFactory(nil))
-	screenOffReg.Register(idle.DeepinScreenOffFactory(a.Runner, nil))
-	screenOffReg.Register(idle.XscreensaverScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.XsetScreenOffFactory(a.Runner))
-	screenOffReg.Register(idle.SwayidleScreenOffFactory(a.Runner))
-
-	sleepReg := registry.New[domain.IdleTimer](domain.DomainSleep)
-	sleepReg.Register(idle.GsettingsSleepFactory(a.Runner))
-	sleepReg.Register(idle.PowerdevilSleepFactory(a.Runner))
-	sleepReg.Register(idle.CinnamonSleepFactory(a.Runner))
-	sleepReg.Register(idle.MateSleepFactory(a.Runner))
-	sleepReg.Register(idle.UnitySleepFactory(a.Runner))
-	sleepReg.Register(idle.XfceSleepFactory(a.Runner))
-	sleepReg.Register(idle.LxqtSleepFactory(a.Runner))
-	sleepReg.Register(idle.CosmicSleepFactory(nil))
-	sleepReg.Register(idle.DeepinSleepFactory(a.Runner, nil))
-	sleepReg.Register(idle.SwayidleSleepFactory(a.Runner))
-	sleepReg.Register(idle.XidlehookSleepFactory(a.Runner))
-	sleepReg.Register(idle.XautolockSleepFactory(a.Runner))
-
 	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
 
@@ -199,7 +157,6 @@ func (a *App) registerBackends() {
 	wifiReg := registry.New[domain.Wifi](domain.DomainWifi)
 	wifiReg.Register(wifi.NetworkManagerFactory())
 	wifiReg.Register(wifi.IwdFactory())
-
 
 	defaultAppsReg := registry.New[domain.DefaultApps](domain.DomainDefaultApps)
 	defaultAppsReg.Register(defaultapps.MimeappsFactory())
@@ -251,9 +208,6 @@ func (a *App) registerBackends() {
 	a.Audio = audioReg
 	a.Display = displayReg
 	a.Backlight = backlightReg
-	a.Session = sessionReg
-	a.ScreenOff = screenOffReg
-	a.Sleep = sleepReg
 	a.Power = powerReg
 	a.Battery = batteryReg
 	a.Bluetooth = btReg
@@ -406,10 +360,6 @@ func deriveDomainFromCommandPath(commandPath string) string {
 	switch {
 	case strings.HasPrefix(commandPath, "display brightness"):
 		return domain.DomainBacklight
-	case strings.HasPrefix(commandPath, "session idle screen-off"):
-		return domain.DomainScreenOff
-	case strings.HasPrefix(commandPath, "session idle sleep"):
-		return domain.DomainSleep
 	case strings.HasPrefix(commandPath, "power battery"):
 		return domain.DomainBattery
 	case strings.HasPrefix(commandPath, "personalization background"):
@@ -504,7 +454,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, power, Bluetooth, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, power, Bluetooth, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -550,7 +500,6 @@ func (a *App) NewRootCmd() *cobra.Command {
 	desktopCmds := []*cobra.Command{
 		cliaudio.New(a.Env),
 		clidisplay.New(a.Env),
-		clisession.New(a.Env),
 		clipower.New(a.Env),
 		clibluetooth.New(a.Env),
 		clidefaultapps.New(a.Env),
