@@ -104,7 +104,26 @@ func requireSystemd(t *testing.T) {
 	}
 }
 
+// requireX11Display needs any reachable X server, including Xwayland.
 func requireX11Display(t *testing.T) {
 	t.Helper()
 	requireEnv(t, "DISPLAY")
+}
+
+// requireX11Session needs a native X11 session: xrandr and xset backends reject Wayland,
+// where DISPLAY only points at Xwayland.
+func requireX11Session(t *testing.T) {
+	t.Helper()
+	if e2eSession() == "wayland" {
+		t.Skip("requires a native X11 session; running under wayland")
+	}
+	requireX11Display(t)
+}
+
+// requireDunstSession skips on desktops whose shell owns org.freedesktop.Notifications.
+func requireDunstSession(t *testing.T) {
+	t.Helper()
+	if de := e2eDE(); de == "gnome" || de == "kde" {
+		t.Skipf("requires dunst; %s owns org.freedesktop.Notifications", de)
+	}
 }

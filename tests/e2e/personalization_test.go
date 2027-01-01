@@ -133,7 +133,7 @@ func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 	t.Parallel()
 	lockShared(t, &xvfbDisplayMu)
 	lockResource(t, &xvfbRootMu)
-	requireX11Display(t)
+	requireX11Session(t)
 	requireTool(t, "xwallpaper")
 	requireTool(t, "xsetroot")
 

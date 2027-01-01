@@ -12,7 +12,7 @@ import (
 func TestTUIDisplayRealXvfbSmoke(t *testing.T) {
 	t.Parallel()
 	lockShared(t, &xvfbDisplayMu)
-	requireX11Display(t)
+	requireX11Session(t)
 	requireTool(t, "xrandr")
 	_, env := testkit.IsolatedConfigOpts(t)
 

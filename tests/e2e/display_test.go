@@ -15,7 +15,7 @@ import (
 func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
 	t.Parallel()
 	lockExclusive(t, &xvfbDisplayMu)
-	requireX11Display(t)
+	requireX11Session(t)
 	requireTool(t, "xrandr")
 	_, env := testkit.IsolatedConfigOpts(t)
 
@@ -181,7 +181,7 @@ func TestDisplayMonitorLayoutAndProfiles(t *testing.T) {
 func TestDisplayProfileFilesWrittenOnDisk(t *testing.T) {
 	t.Parallel()
 	lockShared(t, &xvfbDisplayMu)
-	requireX11Display(t)
+	requireX11Session(t)
 	requireTool(t, "xrandr")
 	_, base := testkit.IsolatedConfigOpts(t)
 	profileDir := filepath.Join(t.TempDir(), "profiles")
@@ -202,7 +202,7 @@ func TestDisplayProfileFilesWrittenOnDisk(t *testing.T) {
 func TestDisplayProfileAutoNoMatchFallbackAndBrightnessDefaults(t *testing.T) {
 	t.Parallel()
 	lockShared(t, &xvfbDisplayMu)
-	requireX11Display(t)
+	requireX11Session(t)
 	requireTool(t, "xrandr")
 	_, base := testkit.IsolatedConfigOpts(t)
 	profileDir := filepath.Join(t.TempDir(), "profiles")
