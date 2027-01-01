@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a golden Debian Trixie KVM image with GNOME or KDE installed."""
+"""Build a golden Debian Trixie KVM image; desktops.py lists the images."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from _common import (
     tester_user_cloud_config,
     wait_for_ssh,
 )
+from desktops import IMAGES, packages
 
 DEFAULT_BASE_URL = (
     "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"
@@ -45,59 +46,8 @@ export DEBIAN_FRONTEND=noninteractive
 
 sudo apt-get update -qq
 
-COMMON_PKGS=(
-  alsa-utils
-  bluez
-  dbus-user-session
-  dconf-cli
-  feh
-  gsettings-desktop-schemas
-  libasound2-plugins
-  libegl-mesa0
-  libgl1-mesa-dri
-  libglib2.0-bin
-  libnotify-bin
-  pipewire
-  pipewire-pulse
-  power-profiles-daemon
-  pulseaudio-utils
-  upower
-  wireplumber
-  x11-xserver-utils
-  xdg-user-dirs
-  xdg-utils
-  xkb-data
-  xserver-xorg-core
-  xserver-xorg-input-libinput
-  xwallpaper
-  xwayland
-)
-
-if [[ "$DE" == "gnome" ]]; then
-  DE_PKGS=(
-    gdm3
-    gnome-session
-    gnome-session-xsession
-    gnome-settings-daemon
-    gnome-shell
-    mutter
-  )
-else
-  DE_PKGS=(
-    breeze-cursor-theme
-    kde-style-breeze-data
-    kscreen
-    kwin-wayland
-    kwin-x11
-    plasma-desktop
-    plasma-workspace
-    powerdevil
-    qdbus-qt6
-    sddm
-  )
-fi
-
-sudo apt-get install -y -qq --no-install-recommends "${COMMON_PKGS[@]}" "${DE_PKGS[@]}"
+read -ra PKG_LIST <<<"$PKGS"
+sudo apt-get install -y -qq --no-install-recommends "${PKG_LIST[@]}"
 
 # Load virtual hardware modules automatically on every boot.
 sudo tee /etc/modules-load.d/conf-e2e.conf >/dev/null <<'MODS'
@@ -107,27 +57,17 @@ mac80211_hwsim
 MODS
 
 # Keep display manager disabled in the golden base image; per-run cloud-init
-# configures x11 vs wayland autologin and starts the DM cleanly at boot.
-if [[ "$DE" == "gnome" ]]; then
-  sudo systemctl disable gdm3 gdm display-manager 2>/dev/null || true
-else
-  sudo systemctl disable sddm display-manager 2>/dev/null || true
-fi
+# configures autologin and starts the DM cleanly at boot. gdm3's unit is also called gdm.
+for unit in "$DM" "${DM%3}" display-manager; do
+  sudo systemctl disable "$unit" 2>/dev/null || true
+done
 
 sudo systemctl enable upower.service power-profiles-daemon.service 2>/dev/null || true
 sudo systemctl set-default graphical.target
 
-# Route ALSA default ctl/pcm to the live systemd pipewire-pulse daemon.
-cat > /home/tester/.asoundrc <<'ASOUND'
-pcm.!default {
-  type pulse
-}
-ctl.!default {
-  type pulse
-}
-ASOUND
-chown tester:tester /home/tester/.asoundrc
+"""
 
+CLEANUP_SCRIPT = r"""
 # Remove provisioning SSH keys & cloud-init state so each ephemeral clone runs cloud-init fresh,
 # then trigger clean poweroff in this same SSH session.
 sudo rm -f /home/tester/.ssh/authorized_keys /root/.ssh/authorized_keys
@@ -144,7 +84,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Build a golden Debian Trixie KVM image for E2E desktop tests."
     )
-    parser.add_argument("de", choices=("gnome", "kde"), help="Desktop environment")
+    parser.add_argument("image", choices=tuple(IMAGES), help="Image name")
     parser.add_argument("output_qcow2", type=Path, help="Output qcow2 image path")
     return parser.parse_args(argv)
 
@@ -161,7 +101,7 @@ def format_size(size_bytes: int) -> str:
 def main(argv: list[str] | None = None) -> int:
     install_signal_handlers()
     args = parse_args(argv)
-    de: str = args.de
+    image: str = args.image
     out_img: Path = args.output_qcow2
 
     check_host_requirements(REQUIRED_CMDS)
@@ -208,8 +148,8 @@ def main(argv: list[str] | None = None) -> int:
 
         meta_data = work_dir / "meta-data"
         meta_data.write_text(
-            f"instance-id: conf-e2e-build-{de}-{os.getpid()}\n"
-            f"local-hostname: conf-e2e-{de}\n",
+            f"instance-id: conf-e2e-build-{image}-{os.getpid()}\n"
+            f"local-hostname: conf-e2e-{image}\n",
             encoding="utf-8",
         )
 
@@ -222,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         serial_log = work_dir / "serial.log"
         qemu_log = work_dir / "qemu.log"
         print(
-            f"=== Booting provisioning VM for {de} "
+            f"=== Booting provisioning VM for {image} "
             f"(cpus={vm_cpus}, mem={vm_mem}, ssh_port={ssh_port}) ===",
             flush=True,
         )
@@ -251,15 +191,21 @@ def main(argv: list[str] | None = None) -> int:
             f"Provisioning VM SSH ready in {int(time.monotonic() - t_boot)}s",
             flush=True,
         )
-        print(f"=== Installing {de} desktop stack inside VM ===", flush=True)
+        print(f"=== Installing the {image} image's packages inside VM ===", flush=True)
         t_inst = time.monotonic()
+        spec = IMAGES[image]
+        remote_env = (
+            f"PKGS={shlex.quote(' '.join(packages(image)))} "
+            f"DM={shlex.quote(spec.display_manager)}"
+        )
+        script = PROVISION_SCRIPT + spec.provision + CLEANUP_SCRIPT
         subprocess.run(
-            ["ssh", *opts, "tester@127.0.0.1", f"DE={shlex.quote(de)} bash -s"],
-            input=PROVISION_SCRIPT.encode("utf-8"),
+            ["ssh", *opts, "tester@127.0.0.1", f"{remote_env} bash -s"],
+            input=script.encode("utf-8"),
             check=True,
         )
         print(
-            f"Installed {de} desktop stack in {int(time.monotonic() - t_inst)}s",
+            f"Installed {image} image in {int(time.monotonic() - t_inst)}s",
             flush=True,
         )
 

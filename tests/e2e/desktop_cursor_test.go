@@ -3,78 +3,33 @@
 package e2e
 
 import (
-	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
+	"conf/internal/domain"
 	"conf/tests/testkit"
 )
 
-// desktopCursor reads the cursor from the setting the live desktop itself uses, bypassing conf.
-func desktopCursor(t *testing.T) (theme, size string) {
-	t.Helper()
-	switch de := e2eDE(); de {
-	case "gnome":
-		const schema = "org.gnome.desktop.interface"
-		return strings.Trim(runGsettings(t, nil, "get", schema, "cursor-theme"), "'"),
-			runGsettings(t, nil, "get", schema, "cursor-size")
-	case "kde":
-		read := func(key string) string {
-			return strings.TrimSpace(testkit.MustRunTool(t, "kreadconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", key))
-		}
-		return read("cursorTheme"), read("cursorSize")
-	default:
-		t.Fatalf("no cursor reader for desktop %q", de)
-		return "", ""
-	}
-}
-
-// TestDesktopCursorApplied changes the cursor with conf's auto-detected backend in the real user
+// TestDesktopCursor changes the cursor with conf's auto-detected backend in the real user
 // session, then asks the desktop, not conf, what the cursor is.
-func TestDesktopCursorApplied(t *testing.T) {
-	t.Parallel()
-	requireDesktopSession(t, "", "")
-	if !isVME2E() {
-		t.Skip("modifies the real user session; requires desktop VM (CONF_E2E_VM=1)")
-	}
-	// The xcursor backend test also writes the live gsettings cursor keys.
-	lockResource(t, &xvfbRootMu)
+func TestDesktopCursor(t *testing.T) {
+	spec := requireLiveDesktop(t)
+	read := spec.reader(t, setCursor)
+	theme := spec.cursorTheme(t)
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantTheme := "E2E-Live-Cursor"
-	if e2eDE() == "kde" {
-		wantTheme = "Breeze_Light" // Plasma only accepts themes with real cursor images
-	} else {
-		iconsDir := filepath.Join(home, ".local", "share", "icons")
-		createCursorTheme(t, iconsDir, wantTheme, "E2E Live Cursor", "Live desktop test theme")
-		t.Cleanup(func() { _ = os.RemoveAll(filepath.Join(iconsDir, wantTheme)) })
-	}
-
-	origTheme, origSize := desktopCursor(t)
-	wantSize := 48
-	if origSize == strconv.Itoa(wantSize) {
-		wantSize = 32
-	}
+	orig := testkit.MustJSON[domain.CursorState](t, testkit.MustRunConf(t, []string{"--json", "personalization", "cursor", "get"}).Stdout)
 	t.Cleanup(func() {
-		if origTheme != "" {
-			args := []string{"personalization", "cursor", "set", origTheme, "--force"}
-			if origSize != "" {
-				args = append(args, "--size", origSize)
-			}
-			_ = testkit.RunConf(t, args)
+		if orig.Theme != "" {
+			_ = testkit.RunConf(t, []string{
+				"personalization", "cursor", "set", orig.Theme, "--force", "--size", strconv.Itoa(orig.Size),
+			})
 		}
 	})
 
-	testkit.MustRunConf(t, []string{"personalization", "cursor", "set", wantTheme, "--size", strconv.Itoa(wantSize)})
-
-	gotTheme, gotSize := desktopCursor(t)
-	applied := gotTheme == wantTheme && gotSize == strconv.Itoa(wantSize)
-	if !applied {
-		t.Fatalf("desktop cursor = %q size %s, want %q size %d", gotTheme, gotSize, wantTheme, wantSize)
+	size := 48
+	if orig.Size == size {
+		size = 32
 	}
+	testkit.MustRunConf(t, []string{"personalization", "cursor", "set", theme, "--size", strconv.Itoa(size)})
+	waitDesktop(t, "cursor", read, equals(theme+" "+strconv.Itoa(size)))
 }

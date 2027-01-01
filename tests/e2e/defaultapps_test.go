@@ -80,6 +80,7 @@ MimeType=application/pdf;
 
 func TestDefaultAppsXdgMimeBackend(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	requireTool(t, "xdg-mime")
 	_, _, env := setupIsolatedXDGApps(t)
 

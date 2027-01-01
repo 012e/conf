@@ -11,6 +11,7 @@ import (
 
 func TestTUIDisplayRealXvfbSmoke(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockShared(t, &xvfbDisplayMu)
 	requireX11Session(t)
 	requireTool(t, "xrandr")

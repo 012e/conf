@@ -13,6 +13,7 @@ import (
 
 func TestSessionScreensaverAndSleep(t *testing.T) {
 	t.Parallel() // sole xset screensaver/DPMS mutator
+	skipInVM(t)
 	requireX11Session(t)
 	requireTool(t, "xset")
 	_, env := testkit.IsolatedConfigOpts(t)
@@ -69,6 +70,8 @@ func TestSessionScreensaverAndSleep(t *testing.T) {
 
 func TestXsetScreenOff(t *testing.T) {
 	t.Parallel() // sole xset DPMS mutator
+	// Xvfb has no DPMS, so this only runs in the system VM.
+	skipInVMExceptSystem(t)
 	requireX11Session(t)
 	requireTool(t, "xset")
 	_, env := testkit.IsolatedConfigOpts(t)

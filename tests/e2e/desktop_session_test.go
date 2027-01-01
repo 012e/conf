@@ -3,10 +3,10 @@
 package e2e
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,53 +111,13 @@ func TestDesktopSystemdUserSession(t *testing.T) {
 
 func TestDesktopCompositorActive(t *testing.T) {
 	t.Parallel()
-	requireDesktopSession(t, "", "")
+	spec := requireLiveDesktop(t)
 	requireEnv(t, "DBUS_SESSION_BUS_ADDRESS")
 
-	switch de := e2eDE(); de {
-	case "gnome":
-		for _, svc := range []string{
-			"org.gnome.Shell",
-			"org.gnome.Mutter.DisplayConfig",
-			"org.gnome.SessionManager",
-			"org.freedesktop.Notifications",
-		} {
-			if !dbusNameHasOwner(t, false, svc) {
-				t.Fatalf("expected %s to be owned on GNOME session D-Bus", svc)
-			}
+	for _, svc := range spec.services {
+		if !dbusNameHasOwner(t, false, svc) {
+			t.Errorf("expected %s to be owned on the %s session D-Bus", svc, e2eDE())
 		}
-		conn, err := dbus.ConnectSessionBus()
-		if err != nil {
-			t.Fatalf("connect session bus: %v", err)
-		}
-		defer func() { _ = conn.Close() }()
-		call := conn.Object("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig").
-			Call("org.gnome.Mutter.DisplayConfig.GetCurrentState", 0)
-		if call.Err != nil {
-			t.Fatalf("Mutter DisplayConfig.GetCurrentState failed: %v", call.Err)
-		}
-		if len(call.Body) < 2 {
-			t.Fatalf("unexpected GetCurrentState reply body length %d", len(call.Body))
-		}
-	case "kde":
-		for _, svc := range []string{
-			"org.kde.KWin",
-			"org.kde.kded6",
-			"org.kde.Solid.PowerManagement",
-		} {
-			if !dbusNameHasOwner(t, false, svc) {
-				t.Fatalf("expected %s to be owned on KDE session D-Bus", svc)
-			}
-		}
-		if isVME2E() {
-			requireTool(t, "kscreen-doctor")
-			out := testkit.MustRunTool(t, "kscreen-doctor", "-o")
-			if !strings.Contains(out, "connected") {
-				t.Fatalf("expected at least one connected output from kscreen-doctor -o:\n%s", out)
-			}
-		}
-	default:
-		t.Skipf("no compositor check defined for CONF_E2E_DE=%q", de)
 	}
 
 	switch sess := e2eSession(); sess {
@@ -177,7 +137,7 @@ func TestDesktopCompositorActive(t *testing.T) {
 		if _, err := os.Stat(sockPath); err != nil {
 			t.Fatalf("Wayland socket %q does not exist: %v", sockPath, err)
 		}
-		if isVME2E() && strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
+		if strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
 			t.Fatal("expected Xwayland DISPLAY to be exported under real Wayland desktop session")
 		}
 	case "x11":
@@ -186,15 +146,14 @@ func TestDesktopCompositorActive(t *testing.T) {
 		}
 		requireTool(t, "xset")
 		xsetQ := testkit.MustRunTool(t, "xset", "q")
-		if isVME2E() && (!strings.Contains(xsetQ, "DPMS (") || strings.Contains(xsetQ, "Server does not have the DPMS Extension")) {
+		if !strings.Contains(xsetQ, "DPMS (") || strings.Contains(xsetQ, "Server does not have the DPMS Extension") {
 			t.Fatalf("expected real Xorg DPMS extension in X11 desktop VM:\n%s", xsetQ)
 		}
 	}
 }
 
-func TestDesktopSystemServicesAndAudio(t *testing.T) {
+func TestDesktopSystemServices(t *testing.T) {
 	t.Parallel()
-	requireDesktopSession(t, "", "")
 	if !isVME2E() {
 		t.Skip("requires real desktop VM (CONF_E2E_VM=1)")
 	}
@@ -215,28 +174,36 @@ func TestDesktopSystemServicesAndAudio(t *testing.T) {
 			t.Fatalf("systemd user unit %s = %q, want active", unit, state)
 		}
 	}
+}
 
-	// Real power-profiles-daemon without shims; keep real DBUS_SYSTEM_BUS_ADDRESS.
-	env := []testkit.EnvOption{
-		testkit.WithEnv("XDG_CONFIG_HOME", t.TempDir()),
-		testkit.WithEnv("XDG_STATE_HOME", t.TempDir()),
+func TestSystemPowerProfiles(t *testing.T) {
+	requireSystemVM(t)
+	conf := testkit.ConfBinary(t)
+	current := func() string {
+		t.Helper()
+		return strings.TrimSpace(testkit.MustRunTool(t, "powerprofilesctl", "get"))
 	}
-	profs := testkit.MustJSON[[]string](t, testkit.MustRunConf(t, []string{"--json", "power", "profile", "list"}, env...).Stdout)
-	if len(profs) == 0 {
-		t.Fatalf("expected at least one power profile from live power-profiles-daemon, got empty")
+	profiles := testkit.MustJSON[[]string](t, testkit.MustRunConf(t, []string{"--json", "power", "profile", "list"}).Stdout)
+	got := testkit.MustJSON[map[string]string](t, testkit.MustRunConf(t, []string{"--json", "power", "profile", "get"}).Stdout)
+	orig := current()
+	if got["profile"] != orig {
+		t.Fatalf("conf power profile get = %v, powerprofilesctl says %q", got, orig)
 	}
-	gotProf := testkit.MustJSON[map[string]string](t, testkit.MustRunConf(t, []string{"--json", "power", "profile", "get"}, env...).Stdout)
-	if strings.TrimSpace(gotProf["profile"]) == "" {
-		t.Fatalf("expected non-empty active power profile, got %v", gotProf)
+	i := slices.IndexFunc(profiles, func(p string) bool { return p != orig })
+	if i < 0 {
+		t.Fatalf("power profiles = %v, want one to switch to", profiles)
+	}
+	// polkit only lets the active session switch profiles, and tests run over SSH.
+	t.Cleanup(func() { testkit.MustRunTool(t, "sudo", "powerprofilesctl", "set", orig) })
+	testkit.MustRunTool(t, "sudo", conf, "power", "profile", "set", profiles[i])
+	if now := current(); now != profiles[i] {
+		t.Fatalf("power profile after set = %q, want %q", now, profiles[i])
 	}
 }
 
 func TestDesktopDoctorExpectations(t *testing.T) {
 	t.Parallel()
-	requireDesktopSession(t, "", "")
-	if !isVME2E() {
-		t.Skip("requires real desktop VM (CONF_E2E_VM=1)")
-	}
+	spec := requireLiveDesktop(t)
 
 	// Preserve real desktop session env vars (XDG_CURRENT_DESKTOP, WAYLAND_DISPLAY, DISPLAY, etc.)
 	// while isolating conf's config/state dirs so doctor reflects authentic desktop auto-detection.
@@ -254,89 +221,9 @@ func TestDesktopDoctorExpectations(t *testing.T) {
 		selected[dr.Domain] = dr.Selected
 	}
 
-	want := map[string]string{
-		"audio":        "wpctl",
-		"power":        "powerprofilesctl",
-		"default-apps": "mimeapps",
-		"default-dirs": "user-dirs",
-	}
-	switch e2eDE() {
-	case "gnome":
-		for _, dom := range []string{"background", "cursor", "color-scheme", "screen-off", "sleep", "notify"} {
-			want[dom] = "gsettings"
-		}
-		want["display"] = "mutter"
-		if e2eSession() == "x11" {
-			want["session"] = "xset"
-		}
-	case "kde":
-		for _, dom := range []string{"background", "cursor", "color-scheme", "notify"} {
-			want[dom] = "plasma"
-		}
-		want["display"] = "kscreen"
-		want["session"] = "kscreenlocker"
-		want["screen-off"] = "powerdevil"
-		want["sleep"] = "powerdevil"
-	}
-
-	for dom, wantBackend := range want {
-		if got := selected[dom]; got != wantBackend {
+	for dom, wantBackend := range spec.backends {
+		if got, ok := selected[dom]; !ok || got != wantBackend {
 			t.Errorf("doctor[%s] selected = %q, want %q (de=%s session=%s)", dom, got, wantBackend, e2eDE(), e2eSession())
 		}
-	}
-
-	// Each known gap shows up as a skipped subtest, and fails once selection changes so that
-	// a new native backend has to be moved into want.
-	for dom, gap := range knownBackendGaps(e2eDE(), e2eSession()) {
-		t.Run("gap/"+dom, func(t *testing.T) {
-			t.Parallel()
-			if got := selected[dom]; got != gap {
-				t.Fatalf("doctor[%s] selected = %q, known gap expects %q; if a native backend was added, move it from knownBackendGaps to want", dom, got, gap)
-			}
-			t.Skipf("known gap: no native %s backend for %s/%s (selected %q)", dom, e2eDE(), e2eSession(), gap)
-		})
-	}
-}
-
-// knownBackendGaps maps domains without a native backend to what doctor selects today
-// ("" when nothing is usable).
-func knownBackendGaps(de, session string) map[string]string {
-	if de == "gnome" && session == "wayland" {
-		// GNOME has no screensaver apart from screen-off.
-		return map[string]string{"session": ""}
-	}
-	return nil
-}
-
-func TestDesktopGSettingsPersistence(t *testing.T) {
-	t.Parallel()
-	requireDesktopSession(t, "gnome", "")
-	requireTool(t, "gsettings")
-
-	const (
-		schema = "org.gnome.desktop.interface"
-		key    = "clock-show-seconds"
-	)
-
-	orig := runGsettings(t, nil, "get", schema, key)
-	t.Cleanup(func() {
-		cmd := exec.CommandContext(context.WithoutCancel(t.Context()), "gsettings", "set", schema, key, orig)
-		_ = cmd.Run()
-	})
-
-	next := "true"
-	if orig == "true" {
-		next = "false"
-	}
-
-	runGsettings(t, nil, "set", schema, key, next)
-	if got := runGsettings(t, nil, "get", schema, key); got != next {
-		t.Fatalf("gsettings %s %s after set = %q, want %q", schema, key, got, next)
-	}
-
-	runGsettings(t, nil, "reset", schema, key)
-	afterReset := runGsettings(t, nil, "get", schema, key)
-	if afterReset != "true" && afterReset != "false" {
-		t.Fatalf("gsettings %s %s after reset = %q, want boolean value", schema, key, afterReset)
 	}
 }

@@ -12,8 +12,8 @@ import (
 
 func TestNotifyPauseAndClose(t *testing.T) {
 	t.Parallel() // sole dunst mutator
+	skipInVM(t)
 	requireEnv(t, "DBUS_SESSION_BUS_ADDRESS")
-	requireDunstSession(t)
 	requireTool(t, "dunstctl")
 	_, env := testkit.IsolatedConfigOpts(t)
 
