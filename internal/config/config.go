@@ -40,8 +40,6 @@ const (
 
 // Default setting keys used under [defaults].
 const (
-	DefaultPointer        = "pointer"
-	DefaultTouchpad       = "touchpad"
 	DefaultBacklight      = "backlight"
 	DefaultBattery        = "battery"
 	DefaultBackgroundMode = "background_mode"

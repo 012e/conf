@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -210,39 +209,5 @@ func TestMissingDepsPartialBinaries(t *testing.T) {
 
 		r := runConf(t, []string{"--json", "default-dirs", "--backend", "xdg-user-dirs", "get", "download"}, env...)
 		assertCleanJSONError(t, r, 1, "xdg-user-dirs-update not found in PATH")
-	})
-
-	// 2. Keyboard partial deps: setxkbmap present, xset & xkbcomp missing.
-	t.Run("keyboard partial", func(t *testing.T) {
-		t.Parallel()
-		t.Skip("keyboard support is temporarily disabled")
-		requireEnv(t, "DISPLAY")
-		setxkbmapPath, err := exec.LookPath("setxkbmap")
-		if err != nil {
-			if os.Getenv("CONF_E2E_STRICT") == "1" {
-				t.Fatalf("setxkbmap not found in PATH (CONF_E2E_STRICT=1)")
-			}
-			t.Skip("setxkbmap not found in PATH")
-		}
-		_, base := isolatedConfigOpts(t)
-		partBin := t.TempDir()
-		if err := os.Symlink(setxkbmapPath, filepath.Join(partBin, "setxkbmap")); err != nil {
-			t.Fatal(err)
-		}
-		env := append(append([]envOption(nil), base...), withEnv("PATH", partBin))
-
-		// Layout get succeeds via graceful fallback when xkbcomp is absent.
-		res := mustRunConf(t, []string{"--json", "keyboard", "layout", "get"}, env...)
-		kb := mustJSON[map[string]string](t, res.Stdout)
-		if kb["layout"] == "" {
-			t.Errorf("expected non-empty layout without xkbcomp, got %+v", kb)
-		}
-
-		// Repeat get/set require xset and must fail cleanly in JSON mode.
-		rGet := runConf(t, []string{"--json", "keyboard", "repeat", "get"}, env...)
-		assertCleanJSONError(t, rGet, 1, "xset")
-
-		rSet := runConf(t, []string{"--json", "keyboard", "repeat", "set", "250", "35"}, env...)
-		assertCleanJSONError(t, rSet, 1, "xset")
 	})
 }

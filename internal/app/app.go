@@ -141,8 +141,6 @@ func (a *App) registerBackends() {
 	sessionReg := registry.New[domain.Session](domain.DomainSession)
 	sessionReg.Register(session.XsetFactory(a.Runner))
 
-	// Pointer and keyboard support are temporarily disabled.
-
 	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
 
