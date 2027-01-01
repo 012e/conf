@@ -276,6 +276,7 @@ IMAGES = {
             "i3lock",
             "libc6-dev",
             "liblz4-dev",
+            "libwayland-dev",
             "lightdm",
             "pkg-config",
             "polkitd",
