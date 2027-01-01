@@ -924,3 +924,16 @@ func TestMergeConnectionPSK(t *testing.T) {
 		t.Errorf("psk = %#v, want sae-secret", got)
 	}
 }
+
+func TestNMStationDiagnostic_DropsIWDPlaceholders(t *testing.T) {
+	t.Parallel()
+
+	got := *nmStationDiagnostic(nmAPSnapshot{bssid: "00:01:02:00:00:01", freqMHz: 2417, strength: 80, secLabel: "WPA2-Personal"})
+	if want := (domain.WifiStationDiagnostic{RSSI: -60}); got != want {
+		t.Fatalf("placeholder diagnostic = %+v, want %+v", got, want)
+	}
+	got = *nmStationDiagnostic(nmAPSnapshot{bssid: "00:01:02:00:00:01", freqMHz: 5180, strength: 80, secLabel: "WPA2-Personal"})
+	if got.FrequencyMHz != 5180 || got.Channel != 36 || got.ConnectedBSS == "" || got.Security == "" {
+		t.Fatalf("real access point details were dropped: %+v", got)
+	}
+}

@@ -485,13 +485,7 @@ func (b *nmBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, error
 			if state == nmDeviceStateActive && activeSnap != nil {
 				st.ConnectedNetworkPath = activeSnap.path
 				st.ConnectedNetworkName = activeSnap.ssid
-				st.Diagnostic = &domain.WifiStationDiagnostic{
-					ConnectedBSS: activeSnap.bssid,
-					FrequencyMHz: activeSnap.freqMHz,
-					Channel:      wifiFreqToChannel(activeSnap.freqMHz),
-					Security:     activeSnap.secLabel,
-					RSSI:         int16(activeSnap.strength)/2 - 100,
-				}
+				st.Diagnostic = nmStationDiagnostic(*activeSnap)
 			}
 		} else {
 			st.UnavailableKnownNetworks = unavailableFromProfiles(compatibleProfilesForInterface(profiles, ifaceName))
@@ -510,6 +504,21 @@ func (b *nmBackend) ListDevices(ctx context.Context) ([]domain.WifiDevice, error
 	b.mu.Unlock()
 
 	return devices, nil
+}
+
+// nmStationDiagnostic describes the connected access point. When NetworkManager
+// drives Wi-Fi through iwd (wifi.backend=iwd) it publishes made-up radio details
+// under a 00:01:02 BSSID at 2417 MHz; those are left empty.
+func nmStationDiagnostic(ap nmAPSnapshot) *domain.WifiStationDiagnostic {
+	diag := &domain.WifiStationDiagnostic{RSSI: int16(ap.strength)/2 - 100}
+	if strings.HasPrefix(ap.bssid, "00:01:02:") && ap.freqMHz == 2417 {
+		return diag
+	}
+	diag.ConnectedBSS = ap.bssid
+	diag.FrequencyMHz = ap.freqMHz
+	diag.Channel = wifiFreqToChannel(ap.freqMHz)
+	diag.Security = ap.secLabel
+	return diag
 }
 
 func (b *nmBackend) updateScanningState(devPath string, lastScan int64, now time.Time) bool {
