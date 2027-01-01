@@ -152,6 +152,10 @@ mkdir -p ~/.config/lxqt
 cp /etc/xdg/lxqt/lxqt-powermanagement.conf ~/.config/lxqt/
 printf '[General]\ndoNotDisturb=false\n' > ~/.config/lxqt/notifications.conf
 
+# By default LXQt fits one wallpaper across all monitors together.
+mkdir -p ~/.config/pcmanfm-qt/lxqt
+printf '[Desktop]\nPerScreenWallpaper=true\n' > ~/.config/pcmanfm-qt/lxqt/settings.conf
+
 # Blank long after the test run, not after 10 minutes. "mode: off" would make conf
 # refuse to set screen-off.
 printf 'timeout:\t2:00:00\nmode:\tblank\nlock:\tFalse\ndpmsEnabled:\tFalse\nsplash:\tFalse\n' > ~/.xscreensaver
@@ -172,9 +176,10 @@ printf '[preferred]\ndefault=gtk\n' | sudo tee /etc/xdg-desktop-portal/lxde-port
 # Run while building the "gtk" image, which XFCE, Cinnamon and MATE share.
 GTK_PROVISION = r"""
 # D-Bus activation could start either notification daemon in any of the desktops. XFCE
-# autostarts its own, Cinnamon has one built in, and MATE gets an autostart entry.
-sudo rm /usr/share/dbus-1/services/org.xfce.xfce4-notifyd.Notifications.service \
-    /usr/share/dbus-1/services/org.freedesktop.mate.Notifications.service
+# autostarts its own and Cinnamon has one built in, so only MATE's file stays: its daemon
+# exits when idle and needs D-Bus to start it again. The autostart entry makes it own the
+# name from the start.
+sudo rm /usr/share/dbus-1/services/org.xfce.xfce4-notifyd.Notifications.service
 printf '[Desktop Entry]\nType=Application\nName=Notifications\nExec=/usr/libexec/mate-notification-daemon/mate-notification-daemon\nOnlyShowIn=MATE;\n' |
     sudo tee /etc/xdg/autostart/conf-e2e-mate-notifications.desktop >/dev/null
 

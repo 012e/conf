@@ -77,6 +77,8 @@ func TestVisualNotification(t *testing.T) {
 		t.Helper()
 		testkit.MustRunConf(t, []string{"notify", mode})
 		waitDesktop(t, "do not disturb", paused, equals(want))
+		// LXQt's daemon only reads a changed setting a second later.
+		time.Sleep(2 * time.Second)
 	}
 	showAndClose := func() {
 		t.Helper()

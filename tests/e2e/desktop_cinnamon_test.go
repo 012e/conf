@@ -88,7 +88,7 @@ func cinnamonIdleDelay(t *testing.T) string {
 	return strings.TrimPrefix(gsettingsValue(t, cinnamonSession, "idle-delay"), "uint32 ")
 }
 
-// xappColorScheme reads the key of Cinnamon and MATE.
+// xappColorScheme reads Cinnamon's key.
 func xappColorScheme(t *testing.T) string {
 	t.Helper()
 	return gsettingsValue(t, xappPortal, "color-scheme")
@@ -108,7 +108,7 @@ func gsettingsSleep(schema, actionKey, timeoutKey string) reader {
 		t.Helper()
 		sec := func(source string) string {
 			t.Helper()
-			if gsettingsValue(t, schema, strings.Replace(actionKey, "%s", source, 1)) != "'suspend'" {
+			if gsettingsValue(t, schema, strings.Replace(actionKey, "%s", source, 1)) == "'nothing'" {
 				return "0"
 			}
 			return gsettingsValue(t, schema, strings.Replace(timeoutKey, "%s", source, 1))
