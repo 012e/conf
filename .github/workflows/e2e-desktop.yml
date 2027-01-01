@@ -72,6 +72,8 @@ jobs:
   test:
     name: e2e (${{ matrix.desktop }} / ${{ matrix.session }})
     needs: [matrix, image]
+    # One broken image must not stop the tests of the others.
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.matrix.outputs.jobs != '[]' }}
     runs-on: ubuntu-latest
     # The idle tests wait for real timeouts, a minute or more on some desktops.
     timeout-minutes: 25
@@ -95,6 +97,7 @@ jobs:
         with:
           path: .cache/e2e-vm/conf-e2e-vm-${{ matrix.image }}.qcow2
           key: ${{ matrix.key }}
+          fail-on-cache-miss: true
 
       - name: enable /dev/kvm and install QEMU
         run: |
