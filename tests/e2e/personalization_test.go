@@ -69,6 +69,7 @@ func createCursorTheme(t *testing.T, iconsDir, name, displayName, comment string
 
 func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockResource(t, &xvfbRootMu)
 	requireX11Display(t)
 	requireTool(t, "feh")
@@ -132,6 +133,7 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 
 func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockShared(t, &xvfbDisplayMu)
 	lockResource(t, &xvfbRootMu)
 	requireX11Session(t)
@@ -203,6 +205,7 @@ func TestPersonalizationBackgroundXwallpaperE2E(t *testing.T) {
 
 func TestPersonalizationBackgroundGsettingsE2E(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	requireTool(t, "gsettings")
 
 	wall := writeTestPNG(t, "my wall.png")
@@ -270,6 +273,7 @@ func TestPersonalizationBackgroundGsettingsE2E(t *testing.T) {
 
 func TestPersonalizationCursorXcursorE2E(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockResource(t, &xvfbRootMu)
 	requireX11Display(t)
 	requireTool(t, "xrdb")
@@ -378,6 +382,7 @@ func TestPersonalizationCursorXcursorE2E(t *testing.T) {
 
 func TestPersonalizationCursorGsettingsE2E(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	requireTool(t, "gsettings")
 
 	home := t.TempDir()

@@ -18,7 +18,8 @@
 - `internal/config/`, `internal/term/`, `internal/execx/` — Viper config (`CONF_*` env overrides), TTY-aware Lipgloss palettes, command runner.
 - `tests/testkit/` — shared test helpers for binary execution, env isolation, JSON assertions, doctor lookups, polling, and PTY/vt10x TUI tests.
 - `tests/integration/` — hermetic binary/PTY/dbusmock integration tests (`just integration`).
-- `tests/e2e/` — `//go:build e2e` tests (run under Docker via `Dockerfile.e2e` / `tests/e2e/run.py`, or KVM desktop VMs via `tests/e2e/run-desktop.py`).
+- `tests/e2e/` — `//go:build e2e` tests, run on GitHub Actions only: in Docker (`Dockerfile.e2e`, `run.py`) and in KVM desktop VMs (`run-desktop.py`). Tests that do not depend on the desktop run in Docker, or once on the system VM (`requireSystemVM`); the desktop VMs run the shared settings tests and each desktop's own.
+- **New E2E desktop**: add its image and entry to `tests/e2e/vm/desktops.py` (CI builds its matrix from it), then a `tests/e2e/desktop_<name>_test.go` with its `desktopSpec` and one line in `desktopSpecs` (`desktops_test.go`).
 
 ## Conventions
 

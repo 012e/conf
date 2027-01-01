@@ -137,7 +137,7 @@ def build_qemu_cmd(
         "-vga",
         "none",
         "-device",
-        "virtio-vga,max_outputs=2,xres=1920,yres=1080",
+        "virtio-vga,id=video0,max_outputs=2,xres=1920,yres=1080",
         "-drive",
         disk_drive,
         "-drive",

@@ -14,6 +14,7 @@ import (
 
 func TestDefaultDirsXdgUserDirsBackend(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	requireTool(t, "xdg-user-dir")
 	requireTool(t, "xdg-user-dirs-update")
 	_, base := testkit.IsolatedConfigOpts(t)

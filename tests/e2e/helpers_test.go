@@ -82,18 +82,31 @@ func isVME2E() bool {
 	return strings.TrimSpace(os.Getenv("CONF_E2E_VM")) == "1"
 }
 
-func requireDesktopSession(t *testing.T, de, session string) {
+// skipInVM keeps tests that do not depend on the desktop out of the desktop VMs.
+func skipInVM(t *testing.T) {
 	t.Helper()
-	gotDE := e2eDE()
-	gotSession := e2eSession()
-	if de != "" && gotDE != de {
-		t.Skipf("requires CONF_E2E_DE=%q (got %q)", de, gotDE)
+	if isVME2E() {
+		t.Skip("covered by the Docker job")
 	}
-	if session != "" && gotSession != session {
-		t.Skipf("requires CONF_E2E_SESSION=%q (got %q)", session, gotSession)
+}
+
+func isSystemVM() bool {
+	return strings.TrimSpace(os.Getenv("CONF_E2E_SYSTEM")) == "1"
+}
+
+// requireSystemVM is for tests of system services that run on one VM only.
+func requireSystemVM(t *testing.T) {
+	t.Helper()
+	if !isVME2E() || !isSystemVM() {
+		t.Skip("requires the system VM (CONF_E2E_SYSTEM=1)")
 	}
-	if de == "" && session == "" && (gotDE == "" || gotDE == "minimal") {
-		t.Skipf("requires a desktop environment session (CONF_E2E_DE=%q)", gotDE)
+}
+
+// skipInVMExceptSystem is for tests that need more than the Docker job offers.
+func skipInVMExceptSystem(t *testing.T) {
+	t.Helper()
+	if !isSystemVM() {
+		skipInVM(t)
 	}
 }
 
@@ -118,12 +131,4 @@ func requireX11Session(t *testing.T) {
 		t.Skip("requires a native X11 session; running under wayland")
 	}
 	requireX11Display(t)
-}
-
-// requireDunstSession skips on desktops whose shell owns org.freedesktop.Notifications.
-func requireDunstSession(t *testing.T) {
-	t.Helper()
-	if de := e2eDE(); de == "gnome" || de == "kde" {
-		t.Skipf("requires dunst; %s owns org.freedesktop.Notifications", de)
-	}
 }

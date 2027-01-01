@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wait for the live GNOME/KDE session inside the guest VM and execute the E2E suite."""
+"""Wait for the live desktop session inside the guest VM and execute the E2E suite."""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import IO, NoReturn
+from typing import NoReturn
+
+from desktops import DESKTOPS
 
 SESSION_ENV_ALLOWLIST = frozenset(
     {
@@ -31,34 +33,13 @@ SESSION_ENV_ALLOWLIST = frozenset(
         "KDE_FULL_SESSION",
         "KDE_SESSION_VERSION",
         "QT_QPA_PLATFORM",
+        "SWAYSOCK",
+        "I3SOCK",
     }
 )
 
 ENV_PRINT_RE = re.compile(
     r"^(CONF_E2E_|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_|DESKTOP_SESSION|DBUS_SESSION_BUS_ADDRESS)"
-)
-
-PIPEWIRE_NODES = (
-    (
-        "{ factory.name=support.null-audio-sink node.name=e2e_speakers "
-        'node.description="E2E_Speakers" media.class=Audio/Sink '
-        "object.linger=true audio.position=[FL FR] }"
-    ),
-    (
-        "{ factory.name=support.null-audio-sink node.name=e2e_headphones "
-        'node.description="E2E_Headphones" media.class=Audio/Sink '
-        "object.linger=true audio.position=[FL FR] }"
-    ),
-    (
-        "{ factory.name=support.null-audio-sink node.name=e2e_mic_a "
-        'node.description="E2E_Mic_A" media.class=Audio/Source '
-        "object.linger=true audio.position=[FL FR] }"
-    ),
-    (
-        "{ factory.name=support.null-audio-sink node.name=e2e_mic_b "
-        'node.description="E2E_Mic_B" media.class=Audio/Source '
-        "object.linger=true audio.position=[FL FR] }"
-    ),
 )
 
 
@@ -149,6 +130,35 @@ def plasmashell_ready() -> bool:
     return True
 
 
+def light_session_ready(notification_daemon: str) -> bool:
+    """The "light" image has two notification daemons: checks that the right one answers,
+    and that XScreenSaver runs."""
+    info = run_capture(
+        [
+            "busctl",
+            "--user",
+            "call",
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "GetServerInformation",
+        ]
+    ).stdout
+    return info.startswith(f'ssss "{notification_daemon}" ') and cmd_succeeds(
+        ["pgrep", "-x", "xscreensaver"]
+    )
+
+
+def lxqt_ready() -> bool:
+    return light_session_ready("lxqt-notificationd")
+
+
+def lxde_ready() -> bool:
+    # PCManFM has no bus name; conf finds it by its socket.
+    sockets = Path(os.environ["XDG_RUNTIME_DIR"]).glob("pcmanfm-socket-*")
+    return light_session_ready("dunst") and any(sockets)
+
+
 def session_env_ready(expected_session: str) -> bool:
     res = run_capture(["systemctl", "--user", "show-environment"])
     if res.returncode != 0:
@@ -167,11 +177,6 @@ def cmd_succeeds(cmd: list[str]) -> bool:
     return res.returncode == 0
 
 
-def pactl_has_entry(kind: str, needle: str) -> bool:
-    res = run_capture(["pactl", "list", "short", kind])
-    return res.returncode == 0 and needle in res.stdout
-
-
 def wait_for(
     desc: str, attempts: int, predicate: Callable[[], bool], interval: float = 0.5
 ) -> None:
@@ -180,6 +185,10 @@ def wait_for(
             return
         time.sleep(interval)
     die(f"timed out waiting for {desc}")
+
+
+# Readiness checks that desktops.py can name.
+READY = {"lxde": lxde_ready, "lxqt": lxqt_ready, "plasmashell": plasmashell_ready}
 
 
 def dump_diagnostics(de: str, session: str, log_dir: Path) -> None:
@@ -228,24 +237,6 @@ def dump_diagnostics(de: str, session: str, log_dir: Path) -> None:
     run_best_effort(["sudo", "journalctl", "-b", "--no-pager", "-n", "80"])
 
 
-def stop_processes(procs: list[subprocess.Popen[bytes]]) -> None:
-    for proc in procs:
-        if proc.poll() is None:
-            proc.terminate()
-    deadline = time.monotonic() + 5.0
-    for proc in procs:
-        remaining = max(0.0, deadline - time.monotonic())
-        if proc.poll() is None:
-            try:
-                proc.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                try:
-                    proc.wait(timeout=2.0)
-                except subprocess.TimeoutExpired:
-                    pass
-
-
 def install_signal_handlers() -> None:
     def _handle(signum: int, _frame: object) -> None:
         raise SystemExit(128 + signum)
@@ -262,18 +253,17 @@ def main() -> int:
     conf_bin = os.environ.get("CONF_BIN", "/tmp/conf-e2e/conf")
     test_bin = os.environ.get("CONF_E2E_TEST_BIN", "/tmp/conf-e2e/e2e.test")
 
-    if de not in ("gnome", "kde"):
-        die(f"CONF_E2E_DE must be 'gnome' or 'kde' (got '{de}')", code=2)
-    if session not in ("x11", "wayland"):
-        die(f"CONF_E2E_SESSION must be 'x11' or 'wayland' (got '{session}')", code=2)
+    desktop = DESKTOPS.get(de)
+    if desktop is None:
+        die(f"unknown CONF_E2E_DE '{de}'", code=2)
+    if session not in desktop.sessions:
+        die(f"{de} has no CONF_E2E_SESSION '{session}'", code=2)
 
     xdg_runtime_dir = f"/run/user/{os.getuid()}"
     os.environ["XDG_RUNTIME_DIR"] = xdg_runtime_dir
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={xdg_runtime_dir}/bus"
 
     log_dir = Path(tempfile.mkdtemp(prefix="conf-e2e-guest-logs-"))
-    pw_lb_procs: list[subprocess.Popen[bytes]] = []
-    log_handles: list[IO[bytes]] = []
     exit_code = 1
 
     try:
@@ -281,13 +271,6 @@ def main() -> int:
             f"=== Waiting for real {de}/{session} graphical session on seat0 ===",
             flush=True,
         )
-        if de == "kde":
-            target_dbus = "org.kde.KWin"
-            power_dbus = "org.kde.Solid.PowerManagement"
-        else:
-            target_dbus = "org.gnome.Shell"
-            power_dbus = "org.gnome.SettingsDaemon.Power"
-
         dbus_socket = Path(xdg_runtime_dir) / "bus"
         wait_for(
             f"active seat0 {session} logind session",
@@ -299,24 +282,20 @@ def main() -> int:
             60,
             lambda: is_socket(dbus_socket),
         )
-        wait_for(
-            f"{target_dbus} on session D-Bus",
-            120,
-            lambda: dbus_has_owner(target_dbus),
-        )
-        wait_for(
-            f"{power_dbus} on session D-Bus",
-            120,
-            lambda: dbus_has_owner(power_dbus),
-        )
+        for name in desktop.dbus_names:
+            wait_for(
+                f"{name} on session D-Bus",
+                120,
+                lambda name=name: dbus_has_owner(name),
+            )
         wait_for(
             "graphical session environment variables",
             40,
             lambda: session_env_ready(session),
         )
 
-        if de == "kde":
-            wait_for("plasmashell to finish loading", 120, plasmashell_ready)
+        if desktop.ready:
+            wait_for(f"{desktop.ready} to finish loading", 120, READY[desktop.ready])
 
         # Import all relevant live session environment variables from systemd --user.
         env_out = run_capture(["systemctl", "--user", "show-environment"]).stdout
@@ -349,58 +328,7 @@ def main() -> int:
             "WirePlumber (wpctl status)", 60, lambda: cmd_succeeds(["wpctl", "status"])
         )
 
-        # Provision two named PipeWire null sinks and two sources on the real systemd PipeWire
-        # instance (alongside the real snd-dummy ALSA hardware card) so audio switching, matching,
-        # and keepalive volume/mute tests exercise both pactl and wpctl natively in one pass.
-        pw_nodes_log = log_dir / "pw-nodes.log"
-        with pw_nodes_log.open("wb") as fh:
-            for node_spec in PIPEWIRE_NODES:
-                subprocess.run(
-                    ["pw-cli", "create-node", "adapter", node_spec],
-                    stdout=fh,
-                    stderr=subprocess.STDOUT,
-                    check=True,
-                )
-
-        wait_for(
-            "e2e_speakers sink in pipewire-pulse",
-            40,
-            lambda: pactl_has_entry("sinks", "e2e_speakers"),
-        )
-        wait_for(
-            "e2e_mic_a source in pipewire-pulse",
-            40,
-            lambda: pactl_has_entry("sources", "e2e_mic_a"),
-        )
-
-        subprocess.run(["pactl", "set-default-sink", "e2e_speakers"], check=True)
-        subprocess.run(["pactl", "set-default-source", "e2e_mic_a"], check=True)
-
-        # Keep every PipeWire sink (including snd-dummy and both virtual null sinks) active
-        # so PipeWire's audioadapter applies wpctl volume/mute changes immediately on whichever
-        # sink a test selects.
-        sinks_out = run_capture(["pactl", "list", "short", "sinks"]).stdout
-        ka_idx = 0
-        for line in sinks_out.splitlines():
-            parts = line.split()
-            if len(parts) < 2:
-                continue
-            sink_name = parts[1]
-            ka_idx += 1
-            lb_log = (log_dir / f"pw-lb-{ka_idx}.log").open("wb")
-            log_handles.append(lb_log)
-            proc = subprocess.Popen(
-                [
-                    "pw-loopback",
-                    f"--capture-props=media.class=Stream/Input/Audio node.name=e2e_pw_ka_{ka_idx}_in",
-                    f"--playback-props=node.name=e2e_pw_ka_{ka_idx}_out target.object={sink_name}",
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=lb_log,
-                stderr=subprocess.STDOUT,
-            )
-            pw_lb_procs.append(proc)
-
+        # conf only selects wpctl once there is a default sink.
         wait_for(
             "wpctl @DEFAULT_AUDIO_SINK@",
             40,
@@ -414,6 +342,7 @@ def main() -> int:
         os.environ["CONF_E2E_SYSTEMD"] = "1"
         os.environ["CONF_E2E_VM"] = "1"
         os.environ["CONF_E2E_STRICT"] = "1"
+        os.environ["CONF_E2E_SYSTEM"] = "1" if desktop.system_session == session else ""
 
         result = subprocess.run(
             [test_bin, "-test.v", "-test.count=1"],
@@ -430,9 +359,6 @@ def main() -> int:
     finally:
         if exit_code != 0:
             dump_diagnostics(de, session, log_dir)
-        stop_processes(pw_lb_procs)
-        for fh in log_handles:
-            fh.close()
         shutil.rmtree(log_dir, ignore_errors=True)
 
 
