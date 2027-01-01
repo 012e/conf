@@ -84,7 +84,7 @@ func TestEnterpriseSavedDoesNotSwitchToKnownBeforeConnect(t *testing.T) {
 	if tab.(tui.ModalTab).CapturesKeys() {
 		t.Fatal("expected enterprise modal to close after save")
 	}
-	if !strings.Contains(tab.ShortHelp(), "hidden ssid") {
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
 		t.Fatalf("expected focus to remain on New Networks before connect succeeds, got ShortHelp=%q", tab.ShortHelp())
 	}
 }

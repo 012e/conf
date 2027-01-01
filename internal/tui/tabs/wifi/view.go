@@ -243,13 +243,10 @@ func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]str
 	if t.isScanning() {
 		title += " " + spinnerFrames[t.spinnerIdx%len(spinnerFrames)]
 	}
-	if t.showHidden {
-		title += " (hidden)"
-	}
 	lines := []string{t.sectionHeader(sectionNew, title)}
 	var targets []clickTarget
 
-	if st == nil || (len(st.NewNetworks) == 0 && (!t.showHidden || len(st.HiddenNetworks) == 0)) {
+	if st == nil || len(st.NewNetworks) == 0 {
 		if t.isScanning() {
 			lines = append(lines, p.Dim("  scanning for nearby networks…"))
 		} else {
@@ -287,23 +284,6 @@ func (t *Tab) renderNewSection(width, startY int, st *domain.WifiStation) ([]str
 
 		targets = append(targets, clickTarget{y: startY + len(lines), section: sectionNew, index: i})
 		lines = append(lines, "  "+tui.RenderSelectable(nameCell, selected, focused, p)+secCell+sigCell)
-	}
-
-	if t.showHidden {
-		for i, h := range st.HiddenNetworks {
-			idx := len(st.NewNetworks) + i
-			selected := idx == t.newIdx
-			cursor := tui.SelectionCursor(selected, focused, p)
-			row := tui.PadRight(tui.Truncate(h.Address, nameW-1), nameW) +
-				tui.PadRight(tui.Truncate(string(h.Type), secW-1), secW) +
-				tui.PadRight(formatSignal(h.SignalStrength, t.isASCII()), sigW)
-			styled := p.Dim(row)
-			if selected && focused {
-				styled = p.AccentBold(row)
-			}
-			targets = append(targets, clickTarget{y: startY + len(lines), section: sectionNew, index: idx})
-			lines = append(lines, "  "+cursor+styled)
-		}
 	}
 
 	return lines, targets
@@ -675,17 +655,6 @@ func (t *Tab) renderModal(width, height int) string {
 			"",
 			p.Dim("[j/k] Select   [Enter] Confirm   [Esc] Cancel"),
 		}
-
-	case modeConnectHidden:
-		title = "Connect Hidden Network"
-		body = []string{
-			"Enter the SSID of the hidden network:",
-			"> " + t.hiddenSSID + "_",
-		}
-		if t.hiddenErr != "" {
-			body = append(body, p.Err(t.hiddenErr))
-		}
-		body = append(body, "", p.Dim("[Enter] Connect   [Esc] Cancel"))
 
 	case modeShareNetwork:
 		title = "Share " + t.shareSSID

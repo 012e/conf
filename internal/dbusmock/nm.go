@@ -97,7 +97,6 @@ type NMBus struct {
 	mode              uint32 // 2=station, 3=ap
 	lastScan          int64
 	scanCount         int
-	lastHidden        string
 
 	nextConnID int
 	nextAPID   int
@@ -410,13 +409,6 @@ func (b *NMBus) ScanCount() int {
 	return b.scanCount
 }
 
-// LastHidden returns the most recent hidden SSID added via AddAndActivateConnection.
-func (b *NMBus) LastHidden() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.lastHidden
-}
-
 // EnterpriseProfile returns the 802.1X EAP method and identity stored for ssid.
 func (b *NMBus) EnterpriseProfile(ssid string) (method, identity string, ok bool) {
 	b.mu.Lock()
@@ -613,14 +605,10 @@ func (r *nmRootObj) AddAndActivateConnection(
 	b := r.bus
 	ssid := nmConnSSID(settings)
 	mode := nmConnMode(settings)
-	hidden := nmConnHidden(settings)
 
 	b.mu.Lock()
 	connPath := b.addConn(settings, nil)
 	c := b.connections[connPath]
-	if hidden {
-		b.lastHidden = ssid
-	}
 	if mode == modeAP {
 		b.mode = nmModeAP
 		apPath := b.addAP(&nmAP{
@@ -1104,17 +1092,6 @@ func nmConnMode(settings map[string]map[string]dbus.Variant) string {
 		}
 	}
 	return nmModeStrInfra
-}
-
-func nmConnHidden(settings map[string]map[string]dbus.Variant) bool {
-	if w, ok := settings[nmSecWireless]; ok {
-		if v, has := w["hidden"]; has {
-			if b, isBool := v.Value().(bool); isBool {
-				return b
-			}
-		}
-	}
-	return false
 }
 
 func nmPSKValue(m map[string]map[string]dbus.Variant) string {

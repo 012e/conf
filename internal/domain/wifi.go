@@ -80,7 +80,6 @@ type WifiStation struct {
 	KnownNetworks            []WifiNetwork          `json:"known_networks"`
 	UnavailableKnownNetworks []WifiKnownNetwork     `json:"unavailable_known_networks"`
 	NewNetworks              []WifiNetwork          `json:"new_networks"`
-	HiddenNetworks           []WifiHiddenNetwork    `json:"hidden_networks"`
 	Diagnostic               *WifiStationDiagnostic `json:"diagnostic,omitempty"`
 }
 
@@ -111,13 +110,6 @@ type WifiKnownNetwork struct {
 	Hidden            bool            `json:"hidden"`
 	AutoConnect       bool            `json:"auto_connect"`
 	LastConnectedTime string          `json:"last_connected_time,omitempty"`
-}
-
-// WifiHiddenNetwork summarizes a hidden access point reported by iwd.
-type WifiHiddenNetwork struct {
-	Address        string          `json:"address"`
-	SignalStrength int16           `json:"signal_strength"`
-	Type           WifiNetworkType `json:"type"`
 }
 
 // WifiAccessPoint summarizes access-point-mode state.
@@ -196,7 +188,6 @@ type WifiManager interface {
 	ScanStation(ctx context.Context, devicePath string) error
 	ConnectNetwork(ctx context.Context, networkPath string) error
 	DisconnectStation(ctx context.Context, devicePath string) error
-	ConnectHiddenNetwork(ctx context.Context, devicePath, ssid string) error
 	ForgetKnownNetwork(ctx context.Context, knownPath string) error
 	SetKnownNetworkAutoConnect(ctx context.Context, knownPath string, autoConnect bool) error
 	StartAP(ctx context.Context, devicePath, ssid, passphrase string) error
