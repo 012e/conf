@@ -99,6 +99,11 @@ def install_signal_handlers() -> None:
 def tester_user_cloud_config(pubkey: str) -> str:
     return (
         "#cloud-config\n"
+        # Otherwise the user's groups become normal ones, and packages that need them as
+        # system groups, such as network-manager, fail to install.
+        "bootcmd:\n"
+        "  - groupadd -f -r netdev\n"
+        "  - groupadd -f -r bluetooth\n"
         "users:\n"
         "  - name: tester\n"
         '    uid: "1000"\n'
