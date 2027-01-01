@@ -45,6 +45,16 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
+  - package: '^conf/internal/pkghint$'
+    shouldNotDependsOn:
+      internal:
+        - '^conf(/.+)?$'
+      external:
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
   # Command runner: standard library only (the sole package allowed to import os/exec).
   - package: '^conf/internal/execx$'
     shouldNotDependsOn:

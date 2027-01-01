@@ -17,10 +17,27 @@ func (e *UnknownBackendError) Error() string {
 	return fmt.Sprintf("%s: unknown backend %q (available: %s)", e.Domain, e.Backend, strings.Join(e.Available, ", "))
 }
 
+// FailKind classifies why a backend cannot be used.
+type FailKind string
+
+const (
+	// KindMissing means a required tool is not installed.
+	KindMissing FailKind = "missing"
+	// KindUnreachable means a service did not answer: it may be stopped or not installed.
+	KindUnreachable FailKind = "unreachable"
+	// KindNotApplicable means wrong session, desktop or hardware; installing nothing helps.
+	KindNotApplicable FailKind = "not-applicable"
+	// KindUnavailable covers any other failure.
+	KindUnavailable FailKind = "unavailable"
+)
+
 // ProbeResult describes whether a backend factory can operate in the current environment.
+// A failure with an empty Kind is treated as KindUnavailable.
 type ProbeResult struct {
 	OK     bool
 	Reason string
+	Kind   FailKind
+	Tool   string
 }
 
 // OK returns a passing ProbeResult with an optional reason.
@@ -30,7 +47,62 @@ func OK(reason string) ProbeResult {
 
 // Fail returns a failing ProbeResult explaining why the backend was skipped.
 func Fail(reason string) ProbeResult {
-	return ProbeResult{OK: false, Reason: reason}
+	return ProbeResult{Kind: KindUnavailable, Reason: reason}
+}
+
+// Missing returns a failing ProbeResult for a tool that is not installed.
+func Missing(tool string) ProbeResult {
+	return ProbeResult{Kind: KindMissing, Tool: tool, Reason: tool + " not found in PATH"}
+}
+
+// Unreachable returns a failing ProbeResult for a service that did not answer.
+func Unreachable(tool, reason string) ProbeResult {
+	return ProbeResult{Kind: KindUnreachable, Tool: tool, Reason: reason}
+}
+
+// NotApplicable returns a failing ProbeResult for an unsupported environment.
+func NotApplicable(reason string) ProbeResult {
+	return ProbeResult{Kind: KindNotApplicable, Reason: reason}
+}
+
+// failure converts a failing probe result into a BackendFailure.
+func (p ProbeResult) failure(name string) BackendFailure {
+	kind := p.Kind
+	if kind == "" {
+		kind = KindUnavailable
+	}
+	return BackendFailure{Name: name, Kind: kind, Tool: p.Tool, Reason: p.Reason}
+}
+
+// BackendFailure explains why a single backend could not be used.
+type BackendFailure struct {
+	Name   string
+	Kind   FailKind
+	Tool   string
+	Reason string
+}
+
+// NoBackendError reports that no usable backend was found for a domain.
+type NoBackendError struct {
+	Domain   string
+	Backend  string           // explicit override; empty for auto-detection
+	Failures []BackendFailure // in resolution priority order
+}
+
+func (e *NoBackendError) Error() string {
+	reasons := make([]string, len(e.Failures))
+	for i, f := range e.Failures {
+		if e.Backend != "" {
+			reasons[i] = f.Reason
+		} else {
+			reasons[i] = f.Name + ": " + f.Reason
+		}
+	}
+	joined := strings.Join(reasons, "; ")
+	if e.Backend != "" {
+		return fmt.Sprintf("%s: backend %q is unavailable: %s", e.Domain, e.Backend, joined)
+	}
+	return fmt.Sprintf("%s: no available backend (%s)", e.Domain, joined)
 }
 
 // Factory registers a backend constructor with priority and environment probing.
@@ -49,6 +121,11 @@ type BackendReport struct {
 	Reason   string `json:"reason"`
 	Selected bool   `json:"selected"`
 	Override bool   `json:"override,omitempty"`
+	// Kind and Tool are set for failed backends only.
+	Kind FailKind `json:"kind,omitempty"`
+	Tool string   `json:"tool,omitempty"`
+	// Package is not set by the registry; the app layer fills it.
+	Package string `json:"package,omitempty"`
 }
 
 // DomainReport captures the full inspection outcome for a domain registry.
@@ -154,7 +231,11 @@ func (r *Registry[T]) Detect(override string) (T, string, error) {
 			if f.Name == override {
 				res := f.Probe()
 				if !res.OK {
-					err := fmt.Errorf("%s: backend %q is unavailable: %s", r.domain, override, res.Reason)
+					err := &NoBackendError{
+						Domain:   r.domain,
+						Backend:  override,
+						Failures: []BackendFailure{res.failure(f.Name)},
+					}
 					r.notifyDetect(r.domain, f.Name, err)
 					return zero, "", err
 				}
@@ -184,22 +265,22 @@ func (r *Registry[T]) Detect(override string) (T, string, error) {
 		return zero, "", err
 	}
 
-	var reasons []string
+	var failures []BackendFailure
 	for _, f := range sorted {
 		res := f.Probe()
 		if !res.OK {
-			reasons = append(reasons, fmt.Sprintf("%s: %s", f.Name, res.Reason))
+			failures = append(failures, res.failure(f.Name))
 			continue
 		}
 		inst, err := f.New()
 		if err != nil {
-			reasons = append(reasons, fmt.Sprintf("%s: init failed: %v", f.Name, err))
+			failures = append(failures, BackendFailure{Name: f.Name, Kind: KindUnavailable, Reason: "init failed: " + err.Error()})
 			continue
 		}
 		r.notifyDetect(r.domain, f.Name, nil)
 		return inst, f.Name, nil
 	}
-	err := fmt.Errorf("%s: no available backend (%s)", r.domain, strings.Join(reasons, "; "))
+	err := &NoBackendError{Domain: r.domain, Failures: failures}
 	r.notifyDetect(r.domain, "", err)
 	return zero, "", err
 }
@@ -223,12 +304,17 @@ func (r *Registry[T]) Inspect(override string) DomainReport {
 			OK:       res.OK,
 			Reason:   res.Reason,
 		}
+		if !res.OK {
+			failed := res.failure(f.Name)
+			br.Kind, br.Tool = failed.Kind, failed.Tool
+		}
 		if override != "" && f.Name == override {
 			overrideFound = true
 			br.Override = true
 			if res.OK {
 				if _, err := f.New(); err != nil {
 					br.OK = false
+					br.Kind = KindUnavailable
 					br.Reason = "init failed: " + err.Error()
 					report.Error = fmt.Sprintf("override %q init failed: %v", override, err)
 				} else {
@@ -241,6 +327,7 @@ func (r *Registry[T]) Inspect(override string) DomainReport {
 		} else if override == "" && report.Selected == "" && res.OK {
 			if _, err := f.New(); err != nil {
 				br.OK = false
+				br.Kind = KindUnavailable
 				br.Reason = "init failed: " + err.Error()
 			} else {
 				br.Selected = true
