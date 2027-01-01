@@ -132,6 +132,61 @@ polkit.addRule(function(action, subject) {
 RULES
 """
 
+# Run while building the "light" image. LXQt and LXDE share it, so each session gets
+# its own notification daemon.
+LIGHT_PROVISION = r"""
+# The window manager that LXQt would ask for at the first login.
+sudo mkdir -p /etc/xdg/lxqt
+printf '[General]\nwindow_manager=openbox\n' | sudo tee /etc/xdg/lxqt/session.conf >/dev/null
+
+# What the power daemon's first run would save, without its popup. Both it and
+# lxqt-notificationd only watch a settings file that exists when they start.
+printf '[General]\nrunCheckLevel=1\nenableIdlenessWatcher=true\nenableBatteryWatcher=false\nenableLidWatcher=false\n' |
+    sudo tee /etc/xdg/lxqt/lxqt-powermanagement.conf >/dev/null
+mkdir -p ~/.config/lxqt
+cp /etc/xdg/lxqt/lxqt-powermanagement.conf ~/.config/lxqt/
+printf '[General]\ndoNotDisturb=false\n' > ~/.config/lxqt/notifications.conf
+
+# Blank long after the test run, not after 10 minutes. "mode: off" would make conf
+# refuse to set screen-off.
+printf 'timeout:\t2:00:00\nmode:\tblank\nlock:\tFalse\ndpmsEnabled:\tFalse\nsplash:\tFalse\n' > ~/.xscreensaver
+
+# D-Bus activation would let dunst take over notifications in LXQt. LXDE starts it.
+sudo rm /usr/share/dbus-1/services/org.knopwob.dunst.service
+printf '[Desktop Entry]\nType=Application\nName=Dunst\nExec=dunst\nOnlyShowIn=LXDE;\n' |
+    sudo tee /etc/xdg/autostart/conf-e2e-dunst.desktop >/dev/null
+
+# Neither session tells systemd about its display, which the tests and the portal need.
+printf '[Desktop Entry]\nType=Application\nName=Session environment\nExec=dbus-update-activation-environment --systemd --all\n' |
+    sudo tee /etc/xdg/autostart/conf-e2e-environment.desktop >/dev/null
+
+sudo mkdir -p /etc/xdg-desktop-portal
+printf '[preferred]\ndefault=gtk\n' | sudo tee /etc/xdg-desktop-portal/lxde-portals.conf >/dev/null
+"""
+
+# Run while building the "gtk" image, which XFCE, Cinnamon and MATE share.
+GTK_PROVISION = r"""
+# D-Bus activation could start either notification daemon in any of the desktops. XFCE
+# autostarts its own, Cinnamon has one built in, and MATE gets an autostart entry.
+sudo rm /usr/share/dbus-1/services/org.xfce.xfce4-notifyd.Notifications.service \
+    /usr/share/dbus-1/services/org.freedesktop.mate.Notifications.service
+printf '[Desktop Entry]\nType=Application\nName=Notifications\nExec=/usr/libexec/mate-notification-daemon/mate-notification-daemon\nOnlyShowIn=MATE;\n' |
+    sudo tee /etc/xdg/autostart/conf-e2e-mate-notifications.desktop >/dev/null
+
+# Without 3D acceleration Cinnamon shows a warning that stays until dismissed.
+main=/usr/share/cinnamon/js/ui/main.js
+grep -q 'software_rendering && !cinnamon_2d && !live' "$main"
+sudo sed -i 's/software_rendering && !cinnamon_2d && !live/false/' "$main"
+
+# The XFCE panel asks at the first login how to set it up, unless it has a configuration.
+xfconf=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+sudo install -D -m 644 /etc/xdg/xfce4/panel/default.xml "$xfconf/xfce4-panel.xml"
+
+# `conf notify clear` clears XFCE's notification log, which is off by default.
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<channel name="xfce4-notifyd" version="1.0">\n  <property name="notification-log" type="bool" value="true"/>\n</channel>\n' |
+    sudo tee "$xfconf/xfce4-notifyd.xml" >/dev/null
+"""
+
 IMAGES = {
     "gnome": Image(
         packages=(
@@ -197,6 +252,82 @@ IMAGES = {
         display_manager="lightdm",
         provision=WM_PROVISION,
     ),
+    "light": Image(
+        packages=(
+            "dunst",
+            "fonts-dejavu-core",
+            "lightdm",
+            "lxpanel",
+            "lxqt-config",
+            "lxqt-notificationd",
+            "lxqt-panel",
+            "lxqt-policykit",
+            "lxqt-powermanagement",
+            "lxqt-qtplugin",
+            "lxqt-session",
+            "lxqt-themes",
+            "lxsession",
+            "openbox",
+            "openbox-lxde-session",  # startlxde and the session file
+            "pcmanfm",
+            "pcmanfm-qt",
+            "polkitd",
+            "procps",
+            "x11-utils",
+            "xdg-desktop-portal",
+            "xdg-desktop-portal-gtk",
+            "xscreensaver",
+            "xserver-xorg",
+        ),
+        display_manager="lightdm",
+        provision=LIGHT_PROVISION,
+    ),
+    "gtk": Image(
+        packages=(
+            "adwaita-icon-theme",
+            "dbus-x11",  # hands the session's environment to systemd
+            "dconf-gsettings-backend",
+            "fonts-dejavu-core",
+            "librsvg2-common",
+            "lightdm",
+            "lightdm-gtk-greeter",
+            "polkitd",
+            "xdg-desktop-portal",
+            "xdg-desktop-portal-gtk",
+            "xdg-desktop-portal-xapp",
+            "xserver-xorg",
+            # XFCE
+            "thunar",
+            "xfce4-notifyd",
+            "xfce4-panel",
+            "xfce4-power-manager",
+            "xfce4-screensaver",
+            "xfce4-session",
+            "xfce4-settings",
+            "xfconf",
+            "xfdesktop4",
+            "xfwm4",
+            # Cinnamon
+            "cinnamon",
+            "cinnamon-screensaver",
+            "cinnamon-session",
+            "cinnamon-settings-daemon",
+            "muffin",
+            "nemo",
+            # MATE
+            "caja",
+            "debian-mate-default-settings",
+            "marco",
+            "mate-notification-daemon",
+            "mate-panel",
+            "mate-power-manager",
+            "mate-screensaver",
+            "mate-session-manager",
+            "mate-settings-daemon",
+        ),
+        display_manager="lightdm",
+        provision=GTK_PROVISION,
+    ),
 }
 
 DESKTOPS = {
@@ -225,6 +356,59 @@ DESKTOPS = {
         tier=2,
         sessions={"wayland": "sway"},
         dbus_names=("org.erikreider.swaync.cc",),
+    ),
+    "lxqt": Desktop(
+        image="light",
+        tier=2,
+        sessions={"x11": "lxqt"},
+        dbus_names=(
+            "org.freedesktop.Notifications",
+            "org.lxqt.lxqt-powermanagement",
+            "org.pcmanfm.PCManFM",
+        ),
+        ready="lxqt",
+    ),
+    "lxde": Desktop(
+        image="light",
+        tier=2,
+        sessions={"x11": "LXDE"},
+        dbus_names=("org.freedesktop.Notifications", "org.lxde.SessionManager"),
+        ready="lxde",
+    ),
+    "xfce": Desktop(
+        image="gtk",
+        tier=2,
+        sessions={"x11": "xfce"},
+        dbus_names=(
+            "org.xfce.SessionManager",
+            "org.xfce.SettingsDaemon",
+            "org.xfce.xfdesktop",
+            "org.xfce.PowerManager",
+            "org.xfce.ScreenSaver",
+            "org.freedesktop.Notifications",
+        ),
+    ),
+    "cinnamon": Desktop(
+        image="gtk",
+        tier=2,
+        sessions={"x11": "cinnamon"},
+        dbus_names=(
+            "org.Cinnamon",
+            "org.cinnamon.SettingsDaemon.Power",
+            "org.cinnamon.ScreenSaver",
+            "org.freedesktop.Notifications",
+        ),
+    ),
+    "mate": Desktop(
+        image="gtk",
+        tier=2,
+        sessions={"x11": "mate"},
+        dbus_names=(
+            "org.mate.SettingsDaemon",
+            "org.mate.PowerManager",
+            "org.mate.ScreenSaver",
+            "org.freedesktop.Notifications",
+        ),
     ),
 }
 
