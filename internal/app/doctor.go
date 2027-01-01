@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"conf/internal/cli"
+	"conf/internal/pkghint"
 	"conf/internal/registry"
 	"conf/internal/term"
 )
@@ -85,6 +86,7 @@ func (a *App) newDoctorCmd() *cobra.Command {
 			}
 
 			reports := make([]registry.DomainReport, 0, len(regs))
+			inEffect := make(map[string]string, len(regs))
 			for _, r := range regs {
 				domOverride := a.Config.BackendOverride(r.Domain())
 				if v, ok := appliedBare[r.Domain()]; ok {
@@ -93,7 +95,18 @@ func (a *App) newDoctorCmd() *cobra.Command {
 				if v, ok := domainOverrides[r.Domain()]; ok {
 					domOverride = v
 				}
+				inEffect[r.Domain()] = strings.TrimSpace(domOverride)
 				reports = append(reports, r.Inspect(domOverride))
+			}
+
+			resolver := a.packageResolver()
+			for _, dr := range reports {
+				for i := range dr.Backends {
+					br := &dr.Backends[i]
+					if !br.OK && br.Tool != "" {
+						br.Package, _ = resolver.Package(br.Tool)
+					}
+				}
 			}
 
 			if a.JSONOutput {
@@ -123,7 +136,7 @@ func (a *App) newDoctorCmd() *cobra.Command {
 					if i == 0 {
 						colDomain = domainLabel
 					}
-					mark := "skip"
+					mark := failMark(br.Kind)
 					reason := br.Reason
 					if br.Selected {
 						mark = p.OKBold("ACTIVE")
@@ -142,10 +155,51 @@ func (a *App) newDoctorCmd() *cobra.Command {
 					})
 				}
 			}
-			_, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...))
-			return err
+			if _, err := fmt.Fprintln(a.Stdout, p.Table([]string{"DOMAIN", "TOOL", "PRI", "STATUS", "DETAILS"}, rows, cli.TableOpts(a.Stdout, term.RightAlign(2), term.NoWrap(0, 1, 2, 3))...)); err != nil {
+				return err
+			}
+			for _, dr := range reports {
+				for _, line := range domainHints(dr, inEffect[dr.Domain], resolver) {
+					if _, err := fmt.Fprintln(a.Stdout, line); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringArrayVar(&overrides, "backend", nil, "Force a tool override (name or domain=name; repeatable)")
 	return cmd
+}
+
+// failMark is the STATUS cell for a backend that cannot be used.
+func failMark(kind registry.FailKind) string {
+	switch kind {
+	case registry.KindMissing, registry.KindUnreachable:
+		return string(kind)
+	case registry.KindNotApplicable:
+		return "n/a"
+	default:
+		return "unavailable"
+	}
+}
+
+// domainHints returns "domain: hint" lines for a domain without a selected
+// backend. A non-empty override limits the hints to that backend.
+func domainHints(dr registry.DomainReport, override string, resolver pkghint.Resolver) []string {
+	if dr.Selected != "" {
+		return nil
+	}
+	var failures []registry.BackendFailure
+	for _, br := range dr.Backends {
+		if br.OK || (override != "" && br.Name != override) {
+			continue
+		}
+		failures = append(failures, registry.BackendFailure{Name: br.Name, Kind: br.Kind, Tool: br.Tool, Reason: br.Reason})
+	}
+	lines := installHints(failures, resolver)
+	for i, line := range lines {
+		lines[i] = dr.Domain + ": " + strings.ToLower(line[:1]) + line[1:]
+	}
+	return lines
 }

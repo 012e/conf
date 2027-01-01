@@ -38,6 +38,7 @@ import (
 	"conf/internal/config"
 	"conf/internal/domain"
 	"conf/internal/execx"
+	"conf/internal/pkghint"
 	"conf/internal/registry"
 	"conf/internal/term"
 )
@@ -96,6 +97,8 @@ func isUsageError(err error) bool {
 // App wires domain registries, Viper config, Lipgloss palette, IO streams, and CLI groups.
 type App struct {
 	*cli.Env
+	// DetectPackages overrides host distro detection for install hints; nil uses pkghint.Detect.
+	DetectPackages func() pkghint.Resolver
 	autoLoadConfig bool
 }
 
@@ -261,8 +264,7 @@ func (a *App) Execute(args []string) int {
 
 	exitCode := 0
 	if err != nil {
-		errPal := a.Palette(a.Stderr)
-		_, _ = fmt.Fprintf(a.Stderr, "%s %v\n", errPal.ErrBold("conf:"), err)
+		a.printError(err)
 		if isUsageError(err) {
 			exitCode = 2
 		} else {
@@ -275,6 +277,36 @@ func (a *App) Execute(args []string) int {
 	mu.Unlock()
 	a.recordAudit(cmd, args, dom, backend, err, exitCode, duration)
 	return exitCode
+}
+
+func (a *App) packageResolver() pkghint.Resolver {
+	if a.DetectPackages != nil {
+		return a.DetectPackages()
+	}
+	return pkghint.Detect()
+}
+
+// printError writes err to stderr. A missing backend is followed by install
+// hints; unwrapped auto-detection failures are listed one per line.
+func (a *App) printError(err error) {
+	prefix := a.Palette(a.Stderr).ErrBold("conf:")
+	var nbe *registry.NoBackendError
+	if !errors.As(err, &nbe) {
+		_, _ = fmt.Fprintf(a.Stderr, "%s %v\n", prefix, err)
+		return
+	}
+	if nbe.Backend == "" && err.Error() == nbe.Error() {
+		_, _ = fmt.Fprintf(a.Stderr, "%s %s: no available backend\n", prefix, nbe.Domain)
+		for _, f := range nbe.Failures {
+			_, _ = fmt.Fprintf(a.Stderr, "  - %s: %s\n", f.Name, f.Reason)
+		}
+	} else {
+		_, _ = fmt.Fprintf(a.Stderr, "%s %v\n", prefix, err)
+	}
+	for _, line := range installHints(nbe.Failures, a.packageResolver()) {
+		_, _ = fmt.Fprintln(a.Stderr, line)
+	}
+	_, _ = fmt.Fprintln(a.Stderr, "Run 'conf doctor' for details.")
 }
 
 func shouldSkipAuditInvocation(cmd *cobra.Command, err error) bool {

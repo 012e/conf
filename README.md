@@ -109,6 +109,8 @@ conf personalization cursor get                            # show active cursor 
 conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor theme and/or size (--force, --dry-run)
 ```
 
+When a domain has no usable backend, the error output and `conf doctor` name the package to install, or the service to check, without printing install commands. `conf doctor` marks unusable tools as `missing`, `unreachable`, `n/a` (wrong session, desktop or hardware) or `unavailable`.
+
 Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`).
 
 ## Color output

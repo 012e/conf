@@ -327,6 +327,7 @@ dependenciesRules:
         - '^conf/internal/config$'
         - '^conf/internal/domain$'
         - '^conf/internal/execx$'
+        - '^conf/internal/pkghint$'
         - '^conf/internal/registry$'
         - '^conf/internal/term$'
         - '^conf/internal/tui(/.+)?$'
