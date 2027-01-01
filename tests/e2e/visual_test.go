@@ -188,6 +188,9 @@ func TestVisualAutoLock(t *testing.T) {
 	testkit.MustRunConf(t, slices.Concat(screensaver, []string{"set", strconv.Itoa(sec)}))
 	pressKey(t, "shift")
 	testkit.WaitForCondition(t, "the screen to lock", idleWait(sec), func() bool { return spec.isLocked(t) })
+	// Lockers look locked a moment before they listen for an unlock. swaylock, for one,
+	// first moves to a background process.
+	time.Sleep(2 * time.Second)
 	spec.unlockScreen(t)
 	testkit.WaitForCondition(t, "the screen to unlock", 20*time.Second, func() bool { return !spec.isLocked(t) })
 }
