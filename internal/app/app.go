@@ -398,7 +398,7 @@ func (a *App) printError(err error) {
 	for _, line := range installHints(nbe.Failures, a.packageResolver()) {
 		_, _ = fmt.Fprintln(a.Stderr, line)
 	}
-	_, _ = fmt.Fprintln(a.Stderr, "Run 'conf doctor' for details.")
+	_, _ = fmt.Fprintln(a.Stderr, "Run 'conf doctor -v' for details.")
 }
 
 func shouldSkipAuditInvocation(cmd *cobra.Command, err error) bool {

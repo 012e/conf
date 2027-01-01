@@ -4,7 +4,7 @@
 This page says what works where. For how each backend works, and its limits, see
 [implementation notes](implementation-notes.md).
 
-To see what `conf` detects on your machine, run `conf doctor`.
+To see what `conf` detects on your machine, run `conf doctor` (add `-v` for every backend and why it was or wasn't chosen).
 
 ## Support tiers
 
