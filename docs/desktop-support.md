@@ -145,8 +145,8 @@ Apps decide whether to follow it.
 | Pantheon | Its own `prefers-color-scheme` key | Full |
 | COSMIC | Its theme mode setting | Full, except `default` |
 | Deepin 23 and newer | Dark or light variant of the global theme | Full; `default` means automatic day/night |
-| Cinnamon, MATE | `org.x.apps.portal color-scheme` | Apps only |
-| XFCE | GNOME and XApp keys | Apps only |
+| Cinnamon | `org.x.apps.portal color-scheme` | Apps only |
+| XFCE, MATE | GNOME and XApp keys | Apps only |
 | LXDE, Unity, Enlightenment, window managers, compositors | GNOME key, with `xdg-desktop-portal-gtk` | Apps only |
 | LXQt, Deepin 20 | - | Not possible |
 

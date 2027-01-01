@@ -121,6 +121,8 @@ Wrapper: `internal/tools/gsettings`. It checks that a schema exists first, becau
   idle time.
 - **Screensaver** takes whole minutes only.
 - **Wallpaper** is stored as a plain path, not a `file://` address.
+- **Dark/light mode** sets the GNOME key, and the XApp key if it exists. Which one the portal reads depends on the
+  distribution.
 - **Unverified:** whether a new idle delay applies before the next login.
 
 ### Budgie

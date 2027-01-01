@@ -16,6 +16,7 @@ import (
 
 var (
 	xfceColors = gsettingsSchema{"xfce", gnomeInterfaceSchema, gnomeColors.values}
+	mateColors = gsettingsSchema{"mate", gnomeInterfaceSchema, gnomeColors.values}
 	lxdeColors = gsettingsSchema{"lxde", gnomeInterfaceSchema, gnomeColors.values}
 )
 
@@ -43,6 +44,30 @@ func XfceFactoryWithEnv(r execx.Runner, getenv func(string) string, sleep func(t
 	return f
 }
 
+// MateFactory returns the color-scheme factory for MATE.
+func MateFactory(r execx.Runner) registry.Factory[domain.ColorScheme] {
+	return MateFactoryWithEnv(r, os.Getenv, time.Sleep)
+}
+
+// MateFactoryWithEnv is MateFactory with a custom environment lookup and portal poll delay.
+func MateFactoryWithEnv(r execx.Runner, getenv func(string) string, sleep func(time.Duration)) registry.Factory[domain.ColorScheme] {
+	f := gsettingsFactory(r, sleep, mateColors, 110, func() registry.ProbeResult {
+		if !desktop.Is(getenv, "MATE") {
+			return registry.OtherDesktop("not a MATE desktop session")
+		}
+		return registry.OK("")
+	})
+	newBase := f.New
+	f.New = func() (domain.ColorScheme, error) {
+		base, err := newBase()
+		if err != nil {
+			return nil, err
+		}
+		return &withXapp{ColorScheme: base, gs: gsettings.New(r)}, nil
+	}
+	return f
+}
+
 // LxdeFactory returns the color-scheme factory for LXDE, whose portal reads GNOME's key.
 func LxdeFactory(r execx.Runner) registry.Factory[domain.ColorScheme] {
 	return LxdeFactoryWithEnv(r, os.Getenv, time.Sleep)
@@ -58,23 +83,14 @@ func LxdeFactoryWithEnv(r execx.Runner, getenv func(string) string, sleep func(t
 	})
 }
 
-// xfceScheme also writes XApp's key, which Xfce's portal prefers when installed,
-// and reports a GTK theme that contradicts the color scheme.
-type xfceScheme struct {
+// withXapp also writes XApp's key. Xfce and MATE use the GTK portal, which reads GNOME's
+// key, or the XApp portal, depending on the distribution.
+type withXapp struct {
 	domain.ColorScheme
 	gs gsettings.Client
-	r  execx.Runner
 }
 
-func (b *xfceScheme) GetColorScheme() (domain.ColorSchemeState, error) {
-	st, err := b.ColorScheme.GetColorScheme()
-	if err == nil {
-		b.checkTheme(&st)
-	}
-	return st, err
-}
-
-func (b *xfceScheme) SetColorScheme(pref domain.ColorSchemePreference) (domain.ColorSchemeState, error) {
+func (b *withXapp) SetColorScheme(pref domain.ColorSchemePreference) (domain.ColorSchemeState, error) {
 	if value, ok := xappColors.values[pref]; ok && b.gs.Probe(xappColors.schema).OK {
 		found, err := b.gs.HasKey(xappColors.schema, colorSchemeKey)
 		if err != nil {
@@ -86,7 +102,25 @@ func (b *xfceScheme) SetColorScheme(pref domain.ColorSchemePreference) (domain.C
 			}
 		}
 	}
-	st, err := b.ColorScheme.SetColorScheme(pref)
+	return b.ColorScheme.SetColorScheme(pref)
+}
+
+// xfceScheme also reports a GTK theme that contradicts the color scheme.
+type xfceScheme struct {
+	withXapp
+	r execx.Runner
+}
+
+func (b *xfceScheme) GetColorScheme() (domain.ColorSchemeState, error) {
+	st, err := b.ColorScheme.GetColorScheme()
+	if err == nil {
+		b.checkTheme(&st)
+	}
+	return st, err
+}
+
+func (b *xfceScheme) SetColorScheme(pref domain.ColorSchemePreference) (domain.ColorSchemeState, error) {
+	st, err := b.withXapp.SetColorScheme(pref)
 	if err == nil {
 		b.checkTheme(&st)
 	}
