@@ -90,7 +90,12 @@ if [ "$wm" = i3 ]; then
     xrandr --output Virtual-2 --auto --right-of Virtual-1
     # The X server blanks the screen after 10 minutes, less than the test run.
     xset s off -dpms
+    other=swaync
+else
+    other=dunst
 fi
+# systemd refuses to load two services with the same bus name.
+systemctl --user mask --runtime "$other.service"
 dbus-update-activation-environment --systemd DISPLAY XDG_CURRENT_DESKTOP \
     XDG_SESSION_ID XDG_SESSION_TYPE XDG_SEAT XDG_VTNR "$@"
 systemctl --user start "conf-e2e-$wm.target"
