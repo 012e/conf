@@ -1,5 +1,5 @@
 # root sections
-Desktop Settings: audio display power bluetooth default-apps default-dirs tui
+System Settings: audio display power bluetooth default-apps default-dirs tui
 Configuration & Diagnostics: doctor config audit
 Additional Commands: version help completion
 

@@ -981,6 +981,50 @@ func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	}
 }
 
+// A config written for an earlier release may still name removed domains and
+// settings. They are ignored, as any unknown key is.
+func TestRemovedConfigKeysAreIgnored(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	old := `[backends]
+display = "xrandr"
+session = "xset"
+screen-off = "xset"
+sleep = "powerdevil"
+notify = "dunstctl"
+background = "feh"
+cursor = "xcursor"
+color-scheme = "gsettings"
+keyboard = "setxkbmap"
+
+[defaults]
+background_mode = "fill"
+cursor_size = "24"
+
+[aliases.backgrounds]
+nord = "~/Pictures/nord.png"
+
+[aliases.cursors]
+bibata = "Bibata-Modern-Classic"
+
+[audit]
+enabled = false
+`
+	if err := os.WriteFile(cfgPath, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CONF_BACKENDS_DISPLAY", "xrandr")
+
+	for _, args := range [][]string{{"doctor"}, {"config", "show"}} {
+		var out, errBuf bytes.Buffer
+		if code := Run(append([]string{"--config", cfgPath}, args...), &out, &errBuf); code != 0 {
+			t.Errorf("Run(%v) exited %d, stderr: %s", args, code, errBuf.String())
+		}
+		if errBuf.Len() != 0 {
+			t.Errorf("Run(%v) stderr = %q, want empty", args, errBuf.String())
+		}
+	}
+}
+
 func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
 	t.Parallel()
 	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
@@ -1041,7 +1085,7 @@ func TestCommandTreeAndHelpOrdering(t *testing.T) {
 	}
 
 	rootHelp := runHelp()
-	rootSections := []string{"Desktop Settings:", "Configuration & Diagnostics:", "Additional Commands:"}
+	rootSections := []string{"System Settings:", "Configuration & Diagnostics:", "Additional Commands:"}
 	lastIdx := -1
 	for _, sec := range rootSections {
 		idx := strings.Index(rootHelp, sec)
