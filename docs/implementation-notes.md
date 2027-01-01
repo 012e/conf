@@ -5,8 +5,8 @@ For a summary of what works where, see [desktop support](desktop-support.md).
 
 ## What has been checked
 
-- **GNOME and KDE Plasma 6** have desktop VM tests in CI. Backends and tests added together with this page still need
-  their first CI run.
+- **GNOME, KDE Plasma 6 and i3** have desktop VM tests in CI on every pull request. **Sway, XFCE, Cinnamon, MATE, LXQt
+  and LXDE** have them weekly. All except GNOME and Plasma still need their first CI run.
 - **Every other desktop** has unit tests with simulated commands, files and D-Bus services only. The behavior described
   here comes from reading each desktop's source code, listed under [sources](#sources).
 
