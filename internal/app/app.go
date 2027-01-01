@@ -45,8 +45,8 @@ const (
 )
 
 const (
-	groupDesktop = "desktop"
-	groupConfig  = "config"
+	groupSystem = "system"
+	groupConfig = "config"
 )
 
 var disableCommandSortingOnce sync.Once
@@ -382,7 +382,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 
 	root := &cobra.Command{
 		Use:           "conf",
-		Short:         "Control desktop settings from one command",
+		Short:         "Control system services and shared settings from one command",
 		Long:          "conf lets you control audio, screen brightness, power, Bluetooth, default applications, and default user directories with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -422,11 +422,11 @@ func (a *App) NewRootCmd() *cobra.Command {
 	pf.StringVar(&a.ConfigPath, "config", a.ConfigPath, "Config file path (TOML/YAML/JSON)")
 
 	root.AddGroup(
-		&cobra.Group{ID: groupDesktop, Title: "Desktop Settings:"},
+		&cobra.Group{ID: groupSystem, Title: "System Settings:"},
 		&cobra.Group{ID: groupConfig, Title: "Configuration & Diagnostics:"},
 	)
 
-	desktopCmds := []*cobra.Command{
+	systemCmds := []*cobra.Command{
 		cliaudio.New(a.Env),
 		clidisplay.New(a.Env),
 		clipower.New(a.Env),
@@ -434,8 +434,8 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clidefaultapps.New(a.Env),
 		clidefaultdirs.New(a.Env),
 	}
-	for _, cmd := range desktopCmds {
-		cmd.GroupID = groupDesktop
+	for _, cmd := range systemCmds {
+		cmd.GroupID = groupSystem
 	}
 
 	doctorCmd := a.newDoctorCmd()
@@ -445,9 +445,9 @@ func (a *App) NewRootCmd() *cobra.Command {
 	auditCmd := a.newAuditCmd()
 	auditCmd.GroupID = groupConfig
 	tuiCmd := a.newTUICmd()
-	tuiCmd.GroupID = groupDesktop
+	tuiCmd.GroupID = groupSystem
 
-	root.AddCommand(desktopCmds...)
+	root.AddCommand(systemCmds...)
 	root.AddCommand(
 		tuiCmd,
 		doctorCmd,
