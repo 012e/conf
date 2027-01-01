@@ -33,7 +33,7 @@ func TestInstallHints(t *testing.T) {
 		failures []registry.BackendFailure
 		want     []string
 	}{
-		{"missing", debianResolver(), []registry.BackendFailure{missing("dunstctl")}, []string{"Install package: dunst"}},
+		{"missing", debianResolver(), []registry.BackendFailure{missing("wpctl")}, []string{"Install package: wireplumber"}},
 		{
 			"several missing keep order", debianResolver(),
 			[]registry.BackendFailure{missing("wpctl"), missing("pactl")},
@@ -47,8 +47,8 @@ func TestInstallHints(t *testing.T) {
 		},
 		{
 			"mixed", debianResolver(),
-			[]registry.BackendFailure{unreachable("upower"), missing("dunstctl")},
-			[]string{"Install package: dunst", "Check that this is installed and running: upower"},
+			[]registry.BackendFailure{unreachable("upower"), missing("wpctl")},
+			[]string{"Install package: wireplumber", "Check that this is installed and running: upower"},
 		},
 		{
 			"dedupe", debianResolver(),
@@ -59,12 +59,12 @@ func TestInstallHints(t *testing.T) {
 			"no hints", debianResolver(),
 			[]registry.BackendFailure{
 				{Name: "a", Kind: registry.KindNotApplicable, Reason: "wayland"},
-				{Name: "b", Kind: registry.KindUnavailable, Tool: "feh"},
+				{Name: "b", Kind: registry.KindUnavailable, Tool: "amixer"},
 				{Name: "c", Kind: registry.KindMissing},
 			},
 			nil,
 		},
-		{"unknown distro", pkghint.Resolver{}, []registry.BackendFailure{missing("dunstctl")}, []string{"Install tool: dunstctl"}},
+		{"unknown distro", pkghint.Resolver{}, []registry.BackendFailure{missing("wpctl")}, []string{"Install tool: wpctl"}},
 		{
 			"unknown distro several", pkghint.Resolver{},
 			[]registry.BackendFailure{missing("wpctl"), missing("pactl")},
@@ -72,8 +72,8 @@ func TestInstallHints(t *testing.T) {
 		},
 		{
 			"partly resolved", debianResolver(),
-			[]registry.BackendFailure{missing("mystery"), missing("feh")},
-			[]string{"Install one of these packages: mystery, feh"},
+			[]registry.BackendFailure{missing("mystery"), missing("amixer")},
+			[]string{"Install one of these packages: mystery, alsa-utils"},
 		},
 	}
 	for _, tt := range tests {
@@ -86,25 +86,25 @@ func TestInstallHints(t *testing.T) {
 	}
 }
 
-func notifyFactory(name string, priority int, res registry.ProbeResult) registry.Factory[domain.Notify] {
-	return registry.Factory[domain.Notify]{
+func powerFactory(name string, priority int, res registry.ProbeResult) registry.Factory[domain.Power] {
+	return registry.Factory[domain.Power]{
 		Name:     name,
 		Priority: priority,
 		Probe:    func() registry.ProbeResult { return res },
-		New:      func() (domain.Notify, error) { return nil, nil },
+		New:      func() (domain.Power, error) { return nil, nil },
 	}
 }
 
-// hintApp builds an App with only a fake notify registry and a Debian resolver.
-func hintApp(out, errBuf *bytes.Buffer, factories ...registry.Factory[domain.Notify]) *App {
+// hintApp builds an App with only a fake power registry and a Debian resolver.
+func hintApp(out, errBuf *bytes.Buffer, factories ...registry.Factory[domain.Power]) *App {
 	cfg := config.Default()
 	cfg.Audit.Enabled = false
-	reg := registry.New[domain.Notify](domain.DomainNotify)
+	reg := registry.New[domain.Power](domain.DomainPower)
 	for _, f := range factories {
 		reg.Register(f)
 	}
 	return &App{
-		Env:            &cli.Env{Config: cfg, Stdout: out, Stderr: errBuf, Notify: reg},
+		Env:            &cli.Env{Config: cfg, Stdout: out, Stderr: errBuf, Power: reg},
 		DetectPackages: debianResolver,
 	}
 }
@@ -119,27 +119,27 @@ func TestExecuteNoBackendOutput(t *testing.T) {
 		want string
 	}{
 		{
-			"auto", []string{"notify", "get"}, registry.Missing("dunstctl"),
-			"conf: notify: no available backend\n  - dunstctl: dunstctl not found in PATH\nInstall package: dunst\n" + footer,
+			"auto", []string{"power", "profile", "get"}, registry.Missing("wpctl"),
+			"conf: power: no available backend\n  - wpctl: wpctl not found in PATH\nInstall package: wireplumber\n" + footer,
 		},
 		{
-			"json", []string{"--json", "notify", "get"}, registry.Missing("dunstctl"),
-			"conf: notify: no available backend\n  - dunstctl: dunstctl not found in PATH\nInstall package: dunst\n" + footer,
+			"json", []string{"--json", "power", "profile", "get"}, registry.Missing("wpctl"),
+			"conf: power: no available backend\n  - wpctl: wpctl not found in PATH\nInstall package: wireplumber\n" + footer,
 		},
 		{
-			"override", []string{"notify", "--backend", "dunstctl", "get"}, registry.Missing("dunstctl"),
-			"conf: notify: backend \"dunstctl\" is unavailable: dunstctl not found in PATH\nInstall package: dunst\n" + footer,
+			"override", []string{"power", "profile", "--backend", "wpctl", "get"}, registry.Missing("wpctl"),
+			"conf: power: backend \"wpctl\" is unavailable: wpctl not found in PATH\nInstall package: wireplumber\n" + footer,
 		},
 		{
-			"no hint", []string{"notify", "get"}, registry.NotApplicable("wrong session"),
-			"conf: notify: no available backend\n  - dunstctl: wrong session\n" + footer,
+			"no hint", []string{"power", "profile", "get"}, registry.NotApplicable("wrong session"),
+			"conf: power: no available backend\n  - wpctl: wrong session\n" + footer,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var out, errBuf bytes.Buffer
-			a := hintApp(&out, &errBuf, notifyFactory("dunstctl", 1, tt.res))
+			a := hintApp(&out, &errBuf, powerFactory("wpctl", 1, tt.res))
 			if code := a.Execute(append([]string{"--color=never"}, tt.args...)); code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
@@ -159,10 +159,10 @@ func TestPrintErrorKeepsWrappedText(t *testing.T) {
 	a := hintApp(&out, &errBuf)
 	a.NoColor = true
 	a.printError(fmt.Errorf("apply profile: %w", &registry.NoBackendError{
-		Domain:   "notify",
-		Failures: []registry.BackendFailure{missing("dunstctl")},
+		Domain:   "power",
+		Failures: []registry.BackendFailure{missing("wpctl")},
 	}))
-	want := "conf: apply profile: notify: no available backend (dunstctl: )\nInstall package: dunst\nRun 'conf doctor' for details.\n"
+	want := "conf: apply profile: power: no available backend (wpctl: )\nInstall package: wireplumber\nRun 'conf doctor' for details.\n"
 	if errBuf.String() != want {
 		t.Errorf("stderr = %q, want %q", errBuf.String(), want)
 	}
@@ -170,13 +170,13 @@ func TestPrintErrorKeepsWrappedText(t *testing.T) {
 
 func TestDoctorStatusesAndHints(t *testing.T) {
 	t.Parallel()
-	factories := []registry.Factory[domain.Notify]{
-		notifyFactory("gone", 4, registry.Missing("dunstctl")),
-		notifyFactory("down", 3, registry.Unreachable("iwd", "no answer")),
-		notifyFactory("wrong", 2, registry.NotApplicable("wrong session")),
-		notifyFactory("broken", 1, registry.Fail("broken")),
+	factories := []registry.Factory[domain.Power]{
+		powerFactory("gone", 4, registry.Missing("wpctl")),
+		powerFactory("down", 3, registry.Unreachable("iwd", "no answer")),
+		powerFactory("wrong", 2, registry.NotApplicable("wrong session")),
+		powerFactory("broken", 1, registry.Fail("broken")),
 	}
-	run := func(t *testing.T, fs []registry.Factory[domain.Notify], args ...string) string {
+	run := func(t *testing.T, fs []registry.Factory[domain.Power], args ...string) string {
 		t.Helper()
 		var out, errBuf bytes.Buffer
 		a := hintApp(&out, &errBuf, fs...)
@@ -191,8 +191,8 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 		got := run(t, factories, "doctor")
 		for _, want := range []string{
 			"missing", "unreachable", "n/a", "unavailable",
-			"notify: install package: dunst\n",
-			"notify: check that this is installed and running: iwd\n",
+			"power: install package: wireplumber\n",
+			"power: check that this is installed and running: iwd\n",
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("output missing %q:\n%s", want, got)
@@ -206,13 +206,13 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 	t.Run("other desktops share a line", func(t *testing.T) {
 		t.Parallel()
 		fs := append(slices.Clone(factories),
-			notifyFactory("kdeonly", 0, registry.OtherDesktop("not a KDE Plasma session")),
-			notifyFactory("xfceonly", 0, registry.OtherDesktop("not an Xfce session")))
+			powerFactory("kdeonly", 0, registry.OtherDesktop("not a KDE Plasma session")),
+			powerFactory("xfceonly", 0, registry.OtherDesktop("not an Xfce session")))
 		got := run(t, fs, "doctor")
 		if !strings.Contains(got, "for other desktops: kdeonly, xfceonly") || strings.Contains(got, "not an Xfce session") {
 			t.Errorf("rows not folded:\n%s", got)
 		}
-		if got = run(t, fs, "doctor", "--backend", "notify=xfceonly"); !strings.Contains(got, "not an Xfce session") {
+		if got = run(t, fs, "doctor", "--backend", "power=xfceonly"); !strings.Contains(got, "not an Xfce session") {
 			t.Errorf("a requested backend must show its reason:\n%s", got)
 		}
 		if got = run(t, fs, "--json", "doctor"); !strings.Contains(got, "not an Xfce session") {
@@ -222,7 +222,7 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 
 	t.Run("override limits hints", func(t *testing.T) {
 		t.Parallel()
-		got := run(t, factories, "doctor", "--backend", "notify=down")
+		got := run(t, factories, "doctor", "--backend", "power=down")
 		if strings.Contains(got, "install package") || !strings.Contains(got, "running: iwd\n") {
 			t.Errorf("unexpected hints:\n%s", got)
 		}
@@ -230,8 +230,8 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 
 	t.Run("working domain has no hints", func(t *testing.T) {
 		t.Parallel()
-		got := run(t, append(slices.Clone(factories), notifyFactory("good", 0, registry.OK("ready"))), "doctor")
-		if strings.Contains(got, "notify: ") {
+		got := run(t, append(slices.Clone(factories), powerFactory("good", 0, registry.OK("ready"))), "doctor")
+		if strings.Contains(got, "power: ") {
 			t.Errorf("unexpected hints:\n%s", got)
 		}
 	})
@@ -249,7 +249,7 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 		for _, br := range payload.Domains[0].Backends {
 			packages = append(packages, br.Package)
 		}
-		if want := []string{"dunst", "iwd", "", ""}; !slices.Equal(packages, want) {
+		if want := []string{"wireplumber", "iwd", "", ""}; !slices.Equal(packages, want) {
 			t.Errorf("packages = %q, want %q", packages, want)
 		}
 	})

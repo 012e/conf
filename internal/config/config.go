@@ -174,7 +174,6 @@ var knownDomains = []string{
 	domain.DomainBattery,
 	domain.DomainBluetooth,
 	domain.DomainWifi,
-	domain.DomainNotify,
 	domain.DomainDefaultApps,
 	domain.DomainDefaultDirs,
 	domain.DomainBackground,
@@ -343,7 +342,6 @@ func Template() string {
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl
 # wifi = "networkmanager"     # networkmanager | iwd
-# notify = "dunstctl"         # gsettings | cinnamon | mate | pantheon | budgie | xfce | lxqt | cosmic | deepin | plasma | dunstctl | swaync
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
 # background = "feh"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | enlightenment | swww | feh | xwallpaper

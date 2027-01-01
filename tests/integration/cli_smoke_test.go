@@ -348,7 +348,6 @@ func TestMissingDepsEmptyPath(t *testing.T) {
 	for _, args := range [][]string{
 		{"--json", "audio", "volume", "get"},
 		{"--json", "display", "monitor", "list"},
-		{"--json", "notify", "get"},
 	} {
 		res := testkit.RunConf(t, args, opts...)
 		testkit.AssertCleanJSONError(t, res, 1, "not found in PATH")

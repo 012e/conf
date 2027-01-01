@@ -54,7 +54,6 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"pointer"},
 		{"keyboard"},
 		{"default-apps", "list"},
-		{"notify", "dnd"},
 	}
 
 	for _, args := range removed {
@@ -270,8 +269,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 16 {
-			t.Fatalf("expected 16 domains in doctor report, got %d", len(payload.Domains))
+		if want := len(config.KnownDomains()); len(payload.Domains) != want {
+			t.Fatalf("expected %d domains in doctor report, got %d", want, len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -559,7 +558,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"power", "profile"},
 		{"power", "battery"},
 		{"bluetooth"},
-		{"notify"},
 		{"default-apps"},
 		{"default-apps", "role"},
 		{"default-apps", "mime"},
@@ -581,7 +579,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Power = registry.New[domain.Power]("power")
 		a.Battery = registry.New[domain.Battery]("battery")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
-		a.Notify = registry.New[domain.Notify]("notify")
 		a.DefaultApps = registry.New[domain.DefaultApps]("default-apps")
 		a.DefaultDirs = registry.New[domain.DefaultDirs]("default-dirs")
 		a.Background = registry.New[domain.Background]("background")

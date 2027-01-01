@@ -1,5 +1,5 @@
 # root sections
-Desktop Settings: audio display session power bluetooth notify default-apps default-dirs personalization tui
+Desktop Settings: audio display session power bluetooth default-apps default-dirs personalization tui
 Configuration & Diagnostics: doctor config audit
 Additional Commands: version help completion
 
@@ -67,12 +67,6 @@ bluetooth get
 bluetooth on
 bluetooth off
 bluetooth toggle
-notify: get pause resume toggle clear
-notify get
-notify pause
-notify resume
-notify toggle
-notify clear
 default-apps: role mime
 default-apps role: list get set unset
 default-apps role list

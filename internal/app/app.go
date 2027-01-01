@@ -23,7 +23,6 @@ import (
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
 	"conf/internal/backends/idle"
-	"conf/internal/backends/notify"
 	"conf/internal/backends/power"
 	"conf/internal/backends/session"
 	"conf/internal/backends/wifi"
@@ -33,7 +32,6 @@ import (
 	clidefaultapps "conf/internal/cli/defaultapps"
 	clidefaultdirs "conf/internal/cli/defaultdirs"
 	clidisplay "conf/internal/cli/display"
-	clinotify "conf/internal/cli/notify"
 	clipersonalization "conf/internal/cli/personalization"
 	clipower "conf/internal/cli/power"
 	clisession "conf/internal/cli/session"
@@ -202,19 +200,6 @@ func (a *App) registerBackends() {
 	wifiReg.Register(wifi.NetworkManagerFactory())
 	wifiReg.Register(wifi.IwdFactory())
 
-	notifyReg := registry.New[domain.Notify](domain.DomainNotify)
-	notifyReg.Register(notify.GsettingsFactory(a.Runner))
-	notifyReg.Register(notify.PlasmaFactory(a.Runner))
-	notifyReg.Register(notify.CinnamonFactory(a.Runner))
-	notifyReg.Register(notify.MateFactory(a.Runner))
-	notifyReg.Register(notify.PantheonFactory(a.Runner))
-	notifyReg.Register(notify.BudgieFactory(a.Runner))
-	notifyReg.Register(notify.XfceFactory(a.Runner))
-	notifyReg.Register(notify.LxqtFactory(a.Runner))
-	notifyReg.Register(notify.CosmicFactory(nil))
-	notifyReg.Register(notify.DeepinFactory(a.Runner, nil))
-	notifyReg.Register(notify.DunstctlFactory(a.Runner))
-	notifyReg.Register(notify.SwayncFactory(a.Runner))
 
 	defaultAppsReg := registry.New[domain.DefaultApps](domain.DomainDefaultApps)
 	defaultAppsReg.Register(defaultapps.MimeappsFactory())
@@ -273,7 +258,6 @@ func (a *App) registerBackends() {
 	a.Battery = batteryReg
 	a.Bluetooth = btReg
 	a.Wifi = wifiReg
-	a.Notify = notifyReg
 	a.DefaultApps = defaultAppsReg
 	a.DefaultDirs = defaultDirsReg
 	a.Background = backgroundReg
@@ -520,7 +504,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, session, power, Bluetooth, notifications, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, session, power, Bluetooth, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -569,7 +553,6 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clisession.New(a.Env),
 		clipower.New(a.Env),
 		clibluetooth.New(a.Env),
-		clinotify.New(a.Env),
 		clidefaultapps.New(a.Env),
 		clidefaultdirs.New(a.Env),
 		clipersonalization.New(a.Env),
