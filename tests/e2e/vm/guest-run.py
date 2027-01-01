@@ -233,8 +233,10 @@ def dump_diagnostics(de: str, session: str, log_dir: Path) -> None:
                 sys.stderr.flush()
         except OSError:
             pass
-    print("--- journalctl (last 80 lines) ---", file=sys.stderr, flush=True)
-    run_best_effort(["sudo", "journalctl", "-b", "--no-pager", "-n", "80"])
+    print("--- journalctl (last 300 lines) ---", file=sys.stderr, flush=True)
+    # Plasma's crash reporter retries all the time in SDDM's session and hides the rest.
+    journal = "journalctl -b --no-pager | grep -v drkonqi-coredump-launcher | tail -n 300"
+    run_best_effort(["sudo", "sh", "-c", journal])
 
 
 def install_signal_handlers() -> None:
