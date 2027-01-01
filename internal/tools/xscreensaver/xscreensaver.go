@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"conf/internal/desktop"
 	"conf/internal/execx"
@@ -140,9 +141,22 @@ func (c *Config) Set(key, value string) {
 	c.user = append(c.user, line)
 }
 
-// Save writes the user's file.
+// Save writes the user's file. The daemon skips a file whose modification time is in the
+// same second as the one it read last, so a second change in that second is dated later.
 func (c *Config) Save() error {
-	return fsx.WriteAtomic(c.path, []byte(strings.Join(c.user, "\n")+"\n"))
+	var last int64
+	if info, err := os.Stat(c.path); err == nil {
+		last = info.ModTime().Unix()
+	}
+	if err := fsx.WriteAtomic(c.path, []byte(strings.Join(c.user, "\n")+"\n")); err != nil {
+		return err
+	}
+	info, err := os.Stat(c.path)
+	if err != nil || info.ModTime().Unix() > last {
+		return err
+	}
+	next := time.Unix(last+1, 0)
+	return os.Chtimes(c.path, next, next)
 }
 
 // Reload makes the running daemon read its settings now, as xscreensaver-settings does.
