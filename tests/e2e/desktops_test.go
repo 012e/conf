@@ -31,8 +31,8 @@ var desktopSpecs = map[string]func(session string) desktopSpec{
 	"mate":     mateSpec,
 }
 
-// The settings that every desktop either reads back or declares unsupported, with the
-// format that its reader returns.
+// The settings that every desktop with a backend for them must read back, with the format
+// that its reader returns.
 const (
 	setWallpaper     = "wallpaper"     // contains the percent-encoded or plain path
 	setCursor        = "cursor"        // "theme size"
@@ -45,14 +45,11 @@ const (
 	setDisplay       = "display"       // "name@x,y ..." of the enabled outputs, sorted
 )
 
-// The on-screen effects that visual_test.go checks on every desktop, unless
-// desktopSpec.unsupported gives a reason not to.
+// The timers whose effect visual_test.go checks on screen, as keys of desktopSpec.shortestSec.
 const (
-	seeNotification = "see-notification"
-	seeWallpaper    = "see-wallpaper"
-	seeScreenOff    = "see-screen-off"
-	seeAutoLock     = "see-autolock"
-	seeSleep        = "see-sleep"
+	seeScreenOff = "see-screen-off"
+	seeAutoLock  = "see-autolock"
+	seeSleep     = "see-sleep"
 )
 
 // commonBackends are the doctor selections that do not depend on the desktop.
@@ -70,9 +67,6 @@ type desktopSpec struct {
 	backends map[string]string // expected doctor selection; "" for none
 	services []string          // session D-Bus names that must be owned
 	read     map[string]reader // setting -> reader
-	// unsupported maps a setting to the reason it has no test. A setting in neither
-	// map fails, so that a new desktop cannot skip tests by accident.
-	unsupported map[string]string
 
 	colorSchemes    map[domain.ColorSchemePreference]string
 	paused, resumed string
@@ -89,6 +83,14 @@ type desktopSpec struct {
 	shortestSec map[string]int
 	// locked reports whether the screen is locked; nil reads the session's LockedHint.
 	locked func(t *testing.T) bool
+	// locksWithScreen is set where the screen locks when it turns off, and has no lock
+	// timeout of its own.
+	locksWithScreen bool
+	// sessionIdle makes the session count as idle as soon as possible, and returns how long
+	// that takes, for desktops that start the sleep timeout only then.
+	sessionIdle func(t *testing.T) time.Duration
+	// noWallpaperMode is set where the wallpaper tool cannot report the mode.
+	noWallpaperMode bool
 	// lockArgs are added to `conf session screensaver` for see-autolock, where the
 	// auto-detected tool does not lock the screen.
 	lockArgs []string
@@ -122,15 +124,24 @@ func requireDesktop(t *testing.T, de string) desktopSpec {
 	return requireLiveDesktop(t)
 }
 
-// reader returns the reader of a setting, or skips the test if it is unsupported.
+// refuses reports whether the desktop has no backend for domain. It then checks that the
+// conf command args fails: conf must never report success without an effect.
+func (s desktopSpec) refuses(t *testing.T, domain string, args ...string) bool {
+	t.Helper()
+	if s.backends[domain] != "" {
+		return false
+	}
+	testkit.AssertCleanJSONError(t, testkit.RunConf(t, append([]string{"--json"}, args...)), 1, "no available backend")
+	return true
+}
+
+// reader returns the reader of a setting. A desktop without one fails rather than skips,
+// so that no test is left out by accident.
 func (s desktopSpec) reader(t *testing.T, setting string) reader {
 	t.Helper()
-	if reason, ok := s.unsupported[setting]; ok {
-		t.Skip(reason)
-	}
 	read, ok := s.read[setting]
 	if !ok {
-		t.Fatalf("desktop %q has no reader for %q and does not list it as unsupported", e2eDE(), setting)
+		t.Fatalf("desktop %q has no reader for %q", e2eDE(), setting)
 	}
 	return read
 }

@@ -21,7 +21,7 @@ func lxqtSpec(string) desktopSpec {
 		backends: map[string]string{
 			"background":   "lxqt",
 			"cursor":       "lxqt",
-			"color-scheme": "",
+			"color-scheme": "", // LXQt has no such setting
 			"notify":       "lxqt",
 			"display":      "xrandr",
 			"session":      "lxqt",
@@ -73,10 +73,6 @@ func lxqtSpec(string) desktopSpec {
 			},
 			setDisplay: xrandrLayout,
 		},
-		unsupported: map[string]string{
-			setColorScheme: "LXQt has no dark/light setting",
-			setPortal:      "LXQt's portal does not report a color scheme",
-		},
 		paused:      "true",
 		resumed:     "false",
 		cursorTheme: gnomeCursorTheme,
@@ -89,12 +85,7 @@ func lxqtSpec(string) desktopSpec {
 		shortestSec:  map[string]int{seeScreenOff: 61, seeAutoLock: 60, seeSleep: 60},
 		// LXQt locks with `xdg-screensaver lock`, which asks XScreenSaver.
 		locked: xscreensaverLocked,
-		unlock: func(t *testing.T) {
-			t.Helper()
-			// XScreenSaver answers `loginctl unlock-session` with its password dialog only.
-			testkit.MustRunTool(t, "pkill", "-KILL", "xscreensaver")
-			startXScreenSaver(t)
-		},
+		unlock: restartXScreenSaver,
 	}
 }
 
@@ -103,6 +94,14 @@ func xscreensaverLocked(t *testing.T) bool {
 	// The command fails while XScreenSaver is not running, and then nothing is locked.
 	out, _ := exec.CommandContext(t.Context(), "xscreensaver-command", "-time").Output()
 	return strings.Contains(string(out), "screen locked since")
+}
+
+// restartXScreenSaver unlocks the screen. XScreenSaver answers `loginctl unlock-session`
+// with its password dialog only.
+func restartXScreenSaver(t *testing.T) {
+	t.Helper()
+	testkit.MustRunTool(t, "pkill", "-KILL", "xscreensaver")
+	startXScreenSaver(t)
 }
 
 // startXScreenSaver starts a daemon that outlives the test.

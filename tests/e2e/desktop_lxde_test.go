@@ -27,7 +27,7 @@ func lxdeSpec(string) desktopSpec {
 			"display":      "xrandr",
 			"session":      "xscreensaver",
 			"screen-off":   "xscreensaver",
-			"sleep":        "",
+			"sleep":        "xautolock",
 		},
 		services: []string{"org.freedesktop.Notifications", "org.lxde.SessionManager"},
 		read: map[string]reader{
@@ -54,6 +54,7 @@ func lxdeSpec(string) desktopSpec {
 				}
 				return sec + "/" + sec
 			},
+			setSleep: idleServiceSleep,
 			setAutoLock: func(t *testing.T) string {
 				t.Helper()
 				if xscreensaverValue(t, "mode") == "off" {
@@ -67,12 +68,6 @@ func lxdeSpec(string) desktopSpec {
 			},
 			setDisplay: xrandrLayout,
 		},
-		unsupported: map[string]string{
-			setSleep:     "Debian 13 has no idle tool (xidlehook, xautolock) and the image has no Xfce Power Manager",
-			seeSleep:     "no idle tool to suspend with (see sleep)",
-			seeScreenOff: "XScreenSaver and xset turn the screen off, not LXDE; the plan checks only notifications and wallpaper here",
-			seeAutoLock:  "the timer is XScreenSaver's blank timeout, which only locks with its lock option; conf does not set it",
-		},
 		colorSchemes: map[domain.ColorSchemePreference]string{
 			domain.ColorSchemeDark:  "'prefer-dark'",
 			domain.ColorSchemeLight: "'prefer-light'",
@@ -82,8 +77,13 @@ func lxdeSpec(string) desktopSpec {
 		canClear:     true,
 		cursorTheme:  gnomeCursorTheme,
 		screenOffSec: 7200,
+		sleepSec:     3600, // the most that xautolock accepts
 		autoLockSec:  3000,
 		moveMonitor:  moveByXrandr,
+		shortestSec:  map[string]int{seeScreenOff: 10, seeAutoLock: 60, seeSleep: 60},
+		// The image turns on XScreenSaver's lock option, which conf leaves alone.
+		locked: xscreensaverLocked,
+		unlock: restartXScreenSaver,
 	}
 }
 

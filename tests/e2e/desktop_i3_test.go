@@ -42,21 +42,13 @@ func i3Spec(string) desktopSpec {
 			},
 			setPortal:    portalColorScheme,
 			setScreenOff: xsetScreenOff,
-			setSleep: func(t *testing.T) string {
-				t.Helper()
-				sec := strconv.Itoa(idleServiceSec(t, "sleep"))
-				return sec + "/" + sec
-			},
-			setAutoLock: xsetAutoLock,
+			setSleep:     idleServiceSleep,
+			setAutoLock:  xsetAutoLock,
 			setNotifications: func(t *testing.T) string {
 				t.Helper()
 				return strings.TrimSpace(testkit.MustRunTool(t, "dunstctl", "is-paused"))
 			},
 			setDisplay: xrandrLayout,
-		},
-		unsupported: map[string]string{
-			seeSleep: "xautolock counts whole minutes, too slow for every pull request; " +
-				"TestI3NoSuspendWhenLockerFails suspends with xautolock -locknow",
 		},
 		colorSchemes: map[domain.ColorSchemePreference]string{
 			domain.ColorSchemeDark:  "'prefer-dark'",
@@ -68,6 +60,7 @@ func i3Spec(string) desktopSpec {
 		cursorTheme:  gnomeCursorTheme,
 		screenOffSec: 7200,
 		sleepSec:     3600, // the most that xautolock accepts
+		shortestSec:  map[string]int{seeSleep: 60},
 		autoLockSec:  3000,
 		moveMonitor: func(t *testing.T, _ string, _ testkit.EnvOption) {
 			t.Helper()
@@ -154,6 +147,12 @@ func idleServiceSec(t *testing.T, name string) int {
 		sec *= 60
 	}
 	return sec
+}
+
+func idleServiceSleep(t *testing.T) string {
+	t.Helper()
+	sec := strconv.Itoa(idleServiceSec(t, "sleep"))
+	return sec + "/" + sec
 }
 
 func processRuns(name string) func(t *testing.T) bool {

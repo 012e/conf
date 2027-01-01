@@ -13,14 +13,16 @@ import (
 // parallel: Go runs them one at a time.
 
 func TestDesktopWallpaper(t *testing.T) {
-	read := requireLiveDesktop(t).reader(t, setWallpaper)
+	spec := requireLiveDesktop(t)
+	read := spec.reader(t, setWallpaper)
 	get := restoreWallpaperOnCleanup(t)
 
 	wall := writeTestPNG(t, "live wall.png")
 	testkit.MustRunConf(t, []string{"personalization", "background", "set", wall, "--mode", "fit"})
 	waitDesktop(t, "wallpaper", read, contains("live%20wall.png"))
 
-	if st := get(); len(st.Entries) != 1 || st.Entries[0].Path != wall || st.Entries[0].Mode != domain.BackgroundModeFit {
+	if st := get(); len(st.Entries) != 1 || st.Entries[0].Path != wall ||
+		!spec.noWallpaperMode && st.Entries[0].Mode != domain.BackgroundModeFit {
 		t.Fatalf("background state = %+v", st)
 	}
 }
@@ -48,6 +50,9 @@ func restoreWallpaperOnCleanup(t *testing.T) (get func() domain.BackgroundState)
 
 func TestDesktopColorScheme(t *testing.T) {
 	spec := requireLiveDesktop(t)
+	if spec.refuses(t, "color-scheme", "personalization", "color-scheme", "set", "dark") {
+		return
+	}
 	read := spec.reader(t, setColorScheme)
 	portal := spec.reader(t, setPortal)
 

@@ -124,14 +124,6 @@ func wakeDesktop(t *testing.T) {
 	time.Sleep(time.Second)
 }
 
-// see skips the test if the desktop cannot show the effect.
-func (s desktopSpec) see(t *testing.T, effect string) {
-	t.Helper()
-	if reason, ok := s.unsupported[effect]; ok {
-		t.Skip(reason)
-	}
-}
-
 // shortest returns the shortest timeout of a see* timer.
 func (s desktopSpec) shortest(effect string) int {
 	if sec, ok := s.shortestSec[effect]; ok {

@@ -42,6 +42,9 @@ func TestDesktopIdleTimers(t *testing.T) {
 
 func TestDesktopAutoLock(t *testing.T) {
 	spec := requireLiveDesktop(t)
+	if spec.refuses(t, "session", "session", "screensaver", "set", "50m") {
+		return
+	}
 	read := spec.reader(t, setAutoLock)
 	screensaver := func(args ...string) {
 		t.Helper()

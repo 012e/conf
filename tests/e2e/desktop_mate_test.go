@@ -5,6 +5,7 @@ package e2e
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"conf/internal/domain"
 	"conf/tests/testkit"
@@ -66,9 +67,6 @@ func mateSpec(string) desktopSpec {
 			},
 			setDisplay: xrandrLayout,
 		},
-		unsupported: map[string]string{
-			seeSleep: "MATE counts the sleep timeout from when the session is idle, at least 1 minute later",
-		},
 		colorSchemes: map[domain.ColorSchemePreference]string{
 			domain.ColorSchemeDark:  "'prefer-dark'",
 			domain.ColorSchemeLight: "'prefer-light'",
@@ -83,6 +81,13 @@ func mateSpec(string) desktopSpec {
 		moveMonitor:  moveByXrandr,
 		// MATE stores the screensaver delay in whole minutes.
 		shortestSec: map[string]int{seeAutoLock: 60},
+		sessionIdle: func(t *testing.T) time.Duration {
+			t.Helper()
+			orig := gsettingsValue(t, "org.mate.session", "idle-delay")
+			t.Cleanup(func() { testkit.MustRunTool(t, "gsettings", "set", "org.mate.session", "idle-delay", orig) })
+			testkit.MustRunTool(t, "gsettings", "set", "org.mate.session", "idle-delay", "1")
+			return time.Minute
+		},
 		// MATE Screensaver does not set LockedHint.
 		locked: screenSaverActive("org.mate.ScreenSaver", "/org/mate/ScreenSaver"),
 	}
