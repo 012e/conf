@@ -143,6 +143,33 @@ func TestLXDEUsesXsetWithoutXScreenSaver(t *testing.T) {
 	waitDesktop(t, "screen-off", xsetScreenOff, equals("7200/7200"))
 }
 
+// A disabled XScreenSaver still locks the screen on its own.
+func TestLXDEScreensaverOffNeverLocks(t *testing.T) {
+	requireDesktop(t, "lxde")
+	wakeDesktop(t)
+	restoreAutoLockOnCleanup(t)
+	t.Cleanup(func() { restartXScreenSaver(t) })
+
+	// Shorter than conf accepts, to keep the test short.
+	const sec = 10
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.MustRunTool(t, "sed", "-i", `s/^timeout:.*/timeout:\t0:00:`+strconv.Itoa(sec)+"/", filepath.Join(home, ".xscreensaver"))
+
+	testkit.MustRunConf(t, []string{"session", "screensaver", "off"})
+	pressKey(t, "shift")
+	for end := time.Now().Add(3 * sec * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		if xscreensaverLocked(t) {
+			t.Fatal("the screen locked while the screensaver was off")
+		}
+	}
+	testkit.MustRunConf(t, []string{"session", "screensaver", "on"})
+	pressKey(t, "shift")
+	testkit.WaitForCondition(t, "the screen to lock", idleWait(sec), func() bool { return xscreensaverLocked(t) })
+}
+
 // PCManFM keeps one settings file per monitor, and conf can only reach the first.
 func TestLXDEWallpaperOnFirstMonitorOnly(t *testing.T) {
 	spec := requireDesktop(t, "lxde")
