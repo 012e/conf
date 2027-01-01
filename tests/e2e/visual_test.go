@@ -42,7 +42,6 @@ func writePNG(t *testing.T, name string, img image.Image) string {
 // A color is used instead of OCR: it does not depend on fonts, scaling or themes.
 func TestVisualNotification(t *testing.T) {
 	spec := requireLiveDesktop(t)
-	spec.see(t, seeNotification)
 	paused := spec.reader(t, setNotifications)
 	restorePauseOnCleanup(t)
 	wakeDesktop(t)
@@ -115,8 +114,7 @@ func closeNotification(t *testing.T, id string) {
 }
 
 func TestVisualWallpaper(t *testing.T) {
-	spec := requireLiveDesktop(t)
-	spec.see(t, seeWallpaper)
+	requireLiveDesktop(t)
 	restoreWallpaperOnCleanup(t)
 	wakeDesktop(t)
 
@@ -157,7 +155,6 @@ func TestVisualWallpaper(t *testing.T) {
 
 func TestVisualScreenOff(t *testing.T) {
 	spec := requireLiveDesktop(t)
-	spec.see(t, seeScreenOff)
 	wakeDesktop(t)
 	// Some desktops lock when the screen turns off.
 	t.Cleanup(func() { wakeDesktop(t) })
@@ -174,18 +171,23 @@ func TestVisualScreenOff(t *testing.T) {
 
 func TestVisualAutoLock(t *testing.T) {
 	spec := requireLiveDesktop(t)
-	spec.see(t, seeAutoLock)
 	wakeDesktop(t)
 	t.Cleanup(func() { wakeDesktop(t) })
-	restoreAutoLockOnCleanup(t)
 
 	sec := spec.shortest(seeAutoLock)
-	screensaver := append([]string{"session", "screensaver"}, spec.lockArgs...)
-	// Runs before the restore above, which uses the auto-detected tool only.
-	t.Cleanup(func() { _ = testkit.RunConf(t, slices.Concat(screensaver, []string{"off"})) })
-	// "on" may change the timeout, so it comes first.
-	testkit.MustRunConf(t, slices.Concat(screensaver, []string{"on"}))
-	testkit.MustRunConf(t, slices.Concat(screensaver, []string{"set", strconv.Itoa(sec)}))
+	if spec.locksWithScreen {
+		restoreIdleOnCleanup(t, setScreenOff)
+		sec = spec.shortest(seeScreenOff)
+		testkit.MustRunConf(t, []string{"session", "idle", setScreenOff, "set", strconv.Itoa(sec)})
+	} else {
+		restoreAutoLockOnCleanup(t)
+		screensaver := append([]string{"session", "screensaver"}, spec.lockArgs...)
+		// Runs before the restore above, which uses the auto-detected tool only.
+		t.Cleanup(func() { _ = testkit.RunConf(t, slices.Concat(screensaver, []string{"off"})) })
+		// "on" may change the timeout, so it comes first.
+		testkit.MustRunConf(t, slices.Concat(screensaver, []string{"on"}))
+		testkit.MustRunConf(t, slices.Concat(screensaver, []string{"set", strconv.Itoa(sec)}))
+	}
 	pressKey(t, "shift")
 	testkit.WaitForCondition(t, "the screen to lock", idleWait(sec), func() bool { return spec.isLocked(t) })
 	// Lockers look locked a moment before they listen for an unlock. swaylock, for one,
@@ -219,17 +221,20 @@ func fakeSuspend(t *testing.T) {
 
 func TestVisualSleep(t *testing.T) {
 	spec := requireLiveDesktop(t)
-	spec.see(t, seeSleep)
 	fakeSuspend(t)
 	wakeDesktop(t)
 	// Desktops may lock before they sleep.
 	t.Cleanup(func() { wakeDesktop(t) })
 	restoreIdleOnCleanup(t, setSleep)
 
+	wait := idleWait(spec.shortest(seeSleep))
+	if spec.sessionIdle != nil {
+		wait += spec.sessionIdle(t)
+	}
 	sec := spec.shortest(seeSleep)
 	testkit.MustRunConf(t, []string{"session", "idle", setSleep, "set", strconv.Itoa(sec)})
 	pressKey(t, "shift")
-	testkit.WaitForCondition(t, "a suspend", idleWait(sec), func() bool {
+	testkit.WaitForCondition(t, "a suspend", wait, func() bool {
 		_, err := os.Stat(suspendMarker)
 		return err == nil
 	})

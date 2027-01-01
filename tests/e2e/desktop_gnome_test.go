@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"conf/internal/domain"
 	"conf/tests/testkit"
@@ -89,17 +88,15 @@ func gnomeSpec(session string) desktopSpec {
 		autoLockSec:  3000,
 		splitIdle:    map[string]bool{setSleep: true},
 		moveMonitor:  moveByProfile,
-	}
-	spec.unsupported = map[string]string{
-		seeAutoLock: "GNOME locks when the screen turns off; TestGnomeLocksWhenScreenTurnsOff covers it",
-		seeSleep:    "gnome-settings-daemon ignores automatic suspend in a virtual machine",
+
+		locksWithScreen: true,
 	}
 	if session == "x11" {
 		spec.backends["session"] = "xset"
 		spec.read[setAutoLock] = xsetAutoLock
 	} else {
+		// GNOME has no screensaver on Wayland.
 		spec.backends["session"] = ""
-		spec.unsupported[setAutoLock] = "GNOME has no screensaver on Wayland; the screen locks when it turns off"
 	}
 	return spec
 }
@@ -142,15 +139,6 @@ func gnomeCursorTheme(t *testing.T) string {
 	return theme
 }
 
-func TestGnomeWaylandHasNoScreensaver(t *testing.T) {
-	requireDesktop(t, "gnome")
-	if e2eSession() != "wayland" {
-		t.Skip("GNOME on X11 uses the X server's screensaver")
-	}
-	res := testkit.RunConf(t, []string{"--json", "session", "screensaver", "set", "50m"})
-	testkit.AssertCleanJSONError(t, res, 1, "")
-}
-
 // Mutter's persistent method opens a dialog that reverts the change, so conf must not
 // write the layout that survives a login.
 func TestGnomeLayoutIsTemporary(t *testing.T) {
@@ -177,22 +165,4 @@ func TestGnomeLayoutIsTemporary(t *testing.T) {
 	if after := saved(); !bytes.Equal(after, before) {
 		t.Fatalf("applying a layout changed monitors.xml:\n%s", after)
 	}
-}
-
-// GNOME has no auto-lock timeout of its own: conf's screen-off timer locks too.
-func TestGnomeLocksWhenScreenTurnsOff(t *testing.T) {
-	spec := requireDesktop(t, "gnome")
-	wakeDesktop(t)
-	t.Cleanup(func() { wakeDesktop(t) })
-	restoreIdleOnCleanup(t, setScreenOff)
-
-	sec := spec.shortest(seeScreenOff)
-	testkit.MustRunConf(t, []string{"session", "idle", setScreenOff, "set", strconv.Itoa(sec)})
-	// The idle time counts from the last key press.
-	pressKey(t, "shift")
-	testkit.WaitForCondition(t, "the screen to turn off and lock", idleWait(sec), func() bool {
-		return displayPower(t) == "Off" && lockedHint(t)
-	})
-	unlockSession(t)
-	testkit.WaitForCondition(t, "the screen to unlock", 20*time.Second, func() bool { return !lockedHint(t) })
 }

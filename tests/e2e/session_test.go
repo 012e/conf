@@ -70,7 +70,7 @@ func TestSessionScreensaverAndSleep(t *testing.T) {
 
 func TestXsetScreenOff(t *testing.T) {
 	t.Parallel() // sole xset DPMS mutator
-	// Xvfb has no DPMS, so this only runs in the system VM.
+	// Xvfb has no DPMS, so only the system VM can change the timeout.
 	skipInVMExceptSystem(t)
 	requireX11Session(t)
 	requireTool(t, "xset")
@@ -89,7 +89,10 @@ func TestXsetScreenOff(t *testing.T) {
 	// Xvfb may or may not include the DPMS extension.
 	xsetQ := testkit.MustRunTool(t, "xset", "q")
 	if !strings.Contains(xsetQ, "DPMS (") || strings.Contains(xsetQ, "Server does not have the DPMS Extension") {
-		t.Skip("X server does not support the DPMS extension")
+		// xset itself exits 0 here.
+		res := testkit.RunConf(t, []string{"--json", "session", "idle", "screen-off", "--backend", "xset", "set", "10m"}, env...)
+		testkit.AssertCleanJSONError(t, res, 1, "xset")
+		return
 	}
 
 	t.Cleanup(func() {

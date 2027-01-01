@@ -57,14 +57,38 @@ COMMON_PACKAGES = (
     "xwayland",
 )
 
-# Run while building the "wm" image. Both window managers get a minimal config, because
-# Debian's own start a first-run wizard (i3) or a bar and a wallpaper.
-WM_PROVISION = r"""
 # xautolock is not in Debian 13, so take the Debian 12 package.
+XAUTOLOCK_PROVISION = r"""
 deb=/tmp/xautolock.deb
 curl -fsSL --retry 3 -o "$deb" https://snapshot.debian.org/archive/debian/20221030T150419Z/pool/main/x/xautolock/xautolock_2.2-8_amd64.deb
 echo "8501ba23325762516ade641a4a4485925d1ceec97d1ec1ea37f38f87747a9d76  $deb" | sha256sum -c -
 sudo apt-get install -y -qq --no-install-recommends "$deb"
+"""
+
+# The power daemons of GNOME and Cinnamon ignore idle timeouts in a virtual machine. They
+# ask systemd whether this is one, and take an error for "no".
+HIDE_VM_PROVISION = r"""
+sudo tee /etc/dbus-1/system.d/conf-e2e-hide-vm.conf >/dev/null <<'XML'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <policy user="tester">
+    <deny send_destination="org.freedesktop.systemd1" send_path="/org/freedesktop/systemd1"
+          send_interface="org.freedesktop.DBus.Properties" send_member="Get"/>
+  </policy>
+</busconfig>
+XML
+"""
+
+# Run while building the "wm" image. Both window managers get a minimal config, because
+# Debian's own start a first-run wizard (i3) or a bar and a wallpaper.
+WM_PROVISION = r"""
+# Debian has no awww or swww. This is the last release that its Rust can build.
+git clone -q --depth 1 -b v0.10.3 https://codeberg.org/LGFae/awww.git /tmp/swww
+test "$(git -C /tmp/swww rev-parse HEAD)" = 44d3cdf82669c2bd7ea31cee3c158a838df1b5e4
+(cd /tmp/swww && cargo build -q --release --locked -p swww -p swww-daemon)
+sudo install -t /usr/local/bin /tmp/swww/target/release/swww /tmp/swww/target/release/swww-daemon
+rm -rf /tmp/swww ~/.cargo
 
 # Sway renders in software: the VM's graphics card has no 3D.
 printf 'WLR_RENDERER=pixman\nWLR_NO_HARDWARE_CURSORS=1\n' | sudo tee -a /etc/environment >/dev/null
@@ -77,6 +101,7 @@ EOF
 
 sudo tee /etc/sway/config >/dev/null <<'EOF'
 seat * xcursor_theme Adwaita 24
+exec swww-daemon
 exec /usr/local/bin/conf-e2e-session sway WAYLAND_DISPLAY SWAYSOCK
 EOF
 
@@ -157,8 +182,8 @@ mkdir -p ~/.config/pcmanfm-qt/lxqt
 printf '[Desktop]\nPerScreenWallpaper=true\n' > ~/.config/pcmanfm-qt/lxqt/settings.conf
 
 # Blank long after the test run, not after 10 minutes. "mode: off" would make conf
-# refuse to set screen-off.
-printf 'timeout:\t2:00:00\nmode:\tblank\nlock:\tFalse\ndpmsEnabled:\tFalse\nsplash:\tFalse\n' > ~/.xscreensaver
+# refuse to set screen-off. Without "lock" it would only blank the screen.
+printf 'timeout:\t2:00:00\nmode:\tblank\nlock:\tTrue\ndpmsEnabled:\tFalse\nsplash:\tFalse\n' > ~/.xscreensaver
 
 # D-Bus activation would let dunst take over notifications in LXQt. LXDE starts it.
 sudo rm /usr/share/dbus-1/services/org.knopwob.dunst.service
@@ -217,7 +242,7 @@ IMAGES = {
             "wpasupplicant",
         ),
         display_manager="gdm3",
-        provision=WIFI_PROVISION,
+        provision=WIFI_PROVISION + HIDE_VM_PROVISION,
     ),
     "kde": Image(
         packages=(
@@ -239,20 +264,27 @@ IMAGES = {
     "wm": Image(
         packages=(
             "adwaita-icon-theme",
+            "cargo",  # for swww, like the other build tools here
             "curl",
             "dconf-gsettings-backend",
             "dunst",
             "feh",
             "fonts-dejavu-core",
+            "gcc",
+            "git",
             "i3-wm",
             "i3lock",
+            "libc6-dev",
+            "liblz4-dev",
             "lightdm",
+            "pkg-config",
             "polkitd",
             "procps",
             "sway",
             "sway-notification-center",
             "swayidle",
             "swaylock",
+            "wayland-protocols",
             "wlr-randr",
             "xdg-desktop-portal",
             "xdg-desktop-portal-gtk",
@@ -260,10 +292,11 @@ IMAGES = {
             "xss-lock",
         ),
         display_manager="lightdm",
-        provision=WM_PROVISION,
+        provision=XAUTOLOCK_PROVISION + WM_PROVISION,
     ),
     "light": Image(
         packages=(
+            "curl",
             "dunst",
             "fonts-dejavu-core",
             "lightdm",
@@ -290,7 +323,7 @@ IMAGES = {
             "xserver-xorg",
         ),
         display_manager="lightdm",
-        provision=LIGHT_PROVISION,
+        provision=XAUTOLOCK_PROVISION + LIGHT_PROVISION,
     ),
     "gtk": Image(
         packages=(
@@ -336,7 +369,7 @@ IMAGES = {
             "mate-settings-daemon",
         ),
         display_manager="lightdm",
-        provision=GTK_PROVISION,
+        provision=GTK_PROVISION + HIDE_VM_PROVISION,
     ),
 }
 

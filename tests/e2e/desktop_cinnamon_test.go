@@ -19,7 +19,6 @@ const (
 )
 
 func cinnamonSpec(string) desktopSpec {
-	const vm = "cinnamon-settings-daemon does no power saving in a virtual machine"
 	return desktopSpec{
 		backends: map[string]string{
 			"background":   "cinnamon",
@@ -65,7 +64,6 @@ func cinnamonSpec(string) desktopSpec {
 			},
 			setDisplay: xrandrLayout,
 		},
-		unsupported: map[string]string{seeScreenOff: vm, seeSleep: vm},
 		colorSchemes: map[domain.ColorSchemePreference]string{
 			domain.ColorSchemeDark:  "'prefer-dark'",
 			domain.ColorSchemeLight: "'prefer-light'",

@@ -102,12 +102,9 @@ func kdeSpec(string) desktopSpec {
 		autoLockSec:  3000,
 		splitIdle:    map[string]bool{setScreenOff: true, setSleep: true},
 		moveMonitor:  moveByProfile,
-		unsupported: map[string]string{
-			seeAutoLock: "Plasma's auto-lock takes at least 1 minute, too slow for every pull request",
-		},
 		// PowerDevil turns the screen off after 30s at the earliest, and warns 5s before
 		// it suspends.
-		shortestSec: map[string]int{seeScreenOff: 30, seeSleep: 15},
+		shortestSec: map[string]int{seeScreenOff: 30, seeSleep: 15, seeAutoLock: 60},
 	}
 }
 

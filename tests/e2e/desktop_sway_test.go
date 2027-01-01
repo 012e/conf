@@ -17,7 +17,6 @@ import (
 )
 
 func swaySpec(string) desktopSpec {
-	const noAwww = "conf sets the wallpaper with awww, which Debian does not package"
 	timer := func(name string) reader {
 		return func(t *testing.T) string {
 			t.Helper()
@@ -27,7 +26,7 @@ func swaySpec(string) desktopSpec {
 	}
 	return desktopSpec{
 		backends: map[string]string{
-			"background":   "",
+			"background":   "swww",
 			"cursor":       "xcursor",
 			"color-scheme": "gsettings",
 			"notify":       "swaync",
@@ -38,6 +37,10 @@ func swaySpec(string) desktopSpec {
 		},
 		services: []string{"org.freedesktop.Notifications", "org.erikreider.swaync.cc"},
 		read: map[string]reader{
+			setWallpaper: func(t *testing.T) string {
+				t.Helper()
+				return strings.ReplaceAll(testkit.MustRunTool(t, "swww", "query"), " ", "%20")
+			},
 			setCursor: swayCursor,
 			setColorScheme: func(t *testing.T) string {
 				t.Helper()
@@ -59,7 +62,7 @@ func swaySpec(string) desktopSpec {
 			},
 			setDisplay: wlrLayout,
 		},
-		unsupported: map[string]string{setWallpaper: noAwww, seeWallpaper: noAwww},
+		noWallpaperMode: true,
 		colorSchemes: map[domain.ColorSchemePreference]string{
 			domain.ColorSchemeDark:  "'prefer-dark'",
 			domain.ColorSchemeLight: "'prefer-light'",
