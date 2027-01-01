@@ -105,11 +105,11 @@ func TestPlasmaSetCursor(t *testing.T) {
 		},
 		"theme and size": {
 			opts: domain.CursorSetOptions{Theme: "Oxygen", Size: 48}, theme: "Oxygen", size: 48,
-			mutations: []string{"cursorSize=48", "apply --size 48 Oxygen"},
+			mutations: []string{"cursorSize=48", emit, "apply --size 48 Oxygen"},
 		},
 		"size only": {
 			opts: domain.CursorSetOptions{Size: 36}, theme: "breeze_cursors", size: 36,
-			mutations: []string{"cursorSize=36", emit},
+			mutations: []string{"cursorSize=36", emit, emit},
 		},
 		"dry run": {
 			opts: domain.CursorSetOptions{Theme: "Oxygen", Size: 48, DryRun: true}, theme: "Oxygen", size: 48,
@@ -120,7 +120,7 @@ func TestPlasmaSetCursor(t *testing.T) {
 		"tool failure restores size": {
 			fake: fakePlasma{applyErr: errors.New("exit status 255")},
 			opts: domain.CursorSetOptions{Theme: "Nope", Size: 48}, wantErr: "could not apply",
-			mutations: []string{"cursorSize=48", "apply --size 48 Nope", "cursorSize=24"},
+			mutations: []string{"cursorSize=48", emit, "apply --size 48 Nope", "cursorSize=24", emit},
 		},
 		"reload failure": {
 			fake: fakePlasma{emitErr: errors.New("no bus")},

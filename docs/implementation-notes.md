@@ -152,7 +152,8 @@ Wrapper: `internal/tools/kconfig`.
 - **Screen-off and sleep** need PowerDevil running. On Plasma 5 the values must be 0 or at least 6 seconds, screen-off is
   stored in seconds and sleep in milliseconds, and a missing section means off. The low-battery profile and
   per-activity overrides are not changed.
-- **Plasma 5** has no `kwriteconfig5 --notify`, so `conf` sends the change signal itself.
+- **Change signals:** `conf` tells running apps about a change with `busctl`. `kwriteconfig6 --notify` sometimes exits
+  before its signal is sent, so it is used only without `busctl`, and `kwriteconfig5` has no such option.
 - **Cursor size** is saved by `conf`, because `plasma-apply-cursortheme --size` does not keep it, and Plasma 5.24 has no
   such option. Running apps may need a restart.
 - **Pausing notifications** stores an end date one year ahead, because Plasma has no "forever" value.

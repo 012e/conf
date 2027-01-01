@@ -125,14 +125,17 @@ func (g Group) set(key, typ, value string) error {
 
 // write runs kwriteconfig and, for a watched file, announces the change to running apps.
 func (g Group) write(key string, args []string, tail ...string) error {
-	// kwriteconfig5 has no --notify, so its change is announced separately.
-	if g.file.notify && g.file.plasma != 5 {
+	// kwriteconfig6 --notify can exit before its signal is sent, and kwriteconfig5 has no
+	// such option, so the change is announced separately. --notify is for systems without busctl.
+	announce := g.file.notify
+	if hasBusctl, _ := execx.HasCommand(g.file.r, "busctl"); announce && g.file.plasma != 5 && !hasBusctl {
 		args = append(args, "--notify")
+		announce = false
 	}
 	if _, err := g.file.r.Run(writeTool(g.file.plasma), append(args, tail...)...); err != nil {
 		return err
 	}
-	if !g.file.notify || g.file.plasma != 5 {
+	if !announce {
 		return nil
 	}
 	// The signal KConfigWatcher listens for: a map of group name to changed keys, as byte arrays.
