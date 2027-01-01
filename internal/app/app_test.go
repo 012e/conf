@@ -115,9 +115,9 @@ type stubAudioNoSwitch struct {
 }
 
 func (s stubAudioNoSwitch) Status() (domain.AudioStatus, error) { return s.status, nil }
-func (s stubAudioNoSwitch) SetVolume(int) (int, error)         { return s.status.Volume, nil }
-func (s stubAudioNoSwitch) AdjustVolume(int) (int, error)      { return s.status.Volume, nil }
-func (s stubAudioNoSwitch) SetMute(string) (bool, error)       { return s.status.Muted, nil }
+func (s stubAudioNoSwitch) SetVolume(int) (int, error)          { return s.status.Volume, nil }
+func (s stubAudioNoSwitch) AdjustVolume(int) (int, error)       { return s.status.Volume, nil }
+func (s stubAudioNoSwitch) SetMute(string) (bool, error)        { return s.status.Muted, nil }
 func (s stubAudioNoSwitch) ListSinks() ([]domain.AudioDevice, error) {
 	if s.status.Sink == nil {
 		return nil, nil
@@ -129,31 +129,10 @@ type stubBacklight struct {
 	state domain.BrightnessState
 }
 
-func (s stubBacklight) GetBrightness() (domain.BrightnessState, error)  { return s.state, nil }
+func (s stubBacklight) GetBrightness() (domain.BrightnessState, error)    { return s.state, nil }
 func (s stubBacklight) SetBrightness(int) (domain.BrightnessState, error) { return s.state, nil }
 func (s stubBacklight) AdjustBrightness(int) (domain.BrightnessState, error) {
 	return s.state, nil
-}
-
-type stubSession struct {
-	state domain.SessionState
-}
-
-func (s stubSession) Status() (domain.SessionState, error) { return s.state, nil }
-func (s stubSession) SetScreenSaver(string) (domain.SessionState, error) {
-	return s.state, nil
-}
-func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
-	return s.state, nil
-}
-
-type stubIdleTimer struct {
-	state domain.IdleTimeouts
-}
-
-func (s stubIdleTimer) Status() (domain.IdleTimeouts, error) { return s.state, nil }
-func (s stubIdleTimer) SetTimeouts(u domain.IdleTimeoutUpdate) (domain.IdleTimeouts, error) {
-	return s.state, u.Validate()
 }
 
 func TestNewPreservesInjectedConfigAndRegistries(t *testing.T) {
@@ -454,7 +433,7 @@ func TestDoctorSharedBackendNameAcrossDomains(t *testing.T) {
 	}
 }
 
-func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
+func TestDisplayBrightnessDecoupledFromDisplay(t *testing.T) {
 	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
@@ -470,14 +449,6 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 			}, nil
 		},
 	})
-	a.ScreenOff = registry.New[domain.IdleTimer](domain.DomainScreenOff)
-	a.ScreenOff.Register(registry.Factory[domain.IdleTimer]{
-		Name: "stub",
-		New: func() (domain.IdleTimer, error) {
-			return stubIdleTimer{state: domain.IdleTimeouts{ACSec: 600, BatterySec: 600}}, nil
-		},
-	})
-
 	root := a.NewRootCmd()
 	root.SetArgs([]string{"display", "brightness", "get"})
 	if err := root.Execute(); err != nil {
@@ -485,16 +456,6 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "65% (650/1000 intel_backlight)") {
 		t.Errorf("unexpected output: %q", out.String())
-	}
-
-	out.Reset()
-	root = a.NewRootCmd()
-	root.SetArgs([]string{"session", "idle", "screen-off", "get", "--backend", "stub"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("session idle screen-off get failed without Display backend: %v", err)
-	}
-	if out.String() != "screen-off: 10m\n" {
-		t.Errorf("unexpected session idle screen-off get output: %q", out.String())
 	}
 }
 
@@ -549,11 +510,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"display", "monitor"},
 		{"display", "profile"},
 		{"display", "brightness"},
-		{"session"},
-		{"session", "idle"},
-		{"session", "idle", "screen-off"},
-		{"session", "idle", "sleep"},
-		{"session", "screensaver"},
 		{"power"},
 		{"power", "profile"},
 		{"power", "battery"},
@@ -575,7 +531,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Audio = registry.New[domain.Audio]("audio")
 		a.Display = registry.New[domain.Display]("display")
 		a.Backlight = registry.New[domain.Backlight]("backlight")
-		a.Session = registry.New[domain.Session]("session")
 		a.Power = registry.New[domain.Power]("power")
 		a.Battery = registry.New[domain.Battery]("battery")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
@@ -903,33 +858,6 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 		errBuf.Reset()
 		if code := Run(args, &out, &errBuf); code != 2 {
 			t.Errorf("Run(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
-		}
-	}
-}
-
-func TestSessionUsageExitCodes(t *testing.T) {
-	t.Parallel()
-	for _, args := range [][]string{
-		{"session", "idle", "set", "10m"},
-		{"session", "idle", "sleep", "set"},
-		{"session", "idle", "sleep", "set", "10m", "--ac", "5m"},
-		{"session", "idle", "sleep", "set", "soon"},
-		{"session", "idle", "screen-off", "set", "--battery", "soon"},
-		{"session", "screensaver", "set", "soon"},
-	} {
-		var out, errBuf bytes.Buffer
-		cfg := config.Default()
-		cfg.Audit.Enabled = false
-		a := New(cfg, "", nil, &out, &errBuf)
-		a.Session = registry.New[domain.Session](domain.DomainSession)
-		a.Session.Register(registry.Factory[domain.Session]{
-			Name:     "xset",
-			Priority: 100,
-			Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
-			New:      func() (domain.Session, error) { return stubSession{}, nil },
-		})
-		if code := a.Execute(args); code != 2 {
-			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
 		}
 	}
 }

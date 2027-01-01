@@ -73,16 +73,16 @@ func TestEnvOverride(t *testing.T) {
 
 func TestLoadWithDomains(t *testing.T) {
 	t.Setenv("CONF_BACKENDS_CUSTOM", "mybackend")
-	t.Setenv("CONF_BACKENDS_SESSION", "xset")
-	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " session "})
+	t.Setenv("CONF_BACKENDS_WIFI", "iwd")
+	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " wifi "})
 	if err != nil {
 		t.Fatalf("LoadWithDomains failed: %v", err)
 	}
 	if got := cfg.BackendOverride("custom"); got != "mybackend" {
 		t.Fatalf("expected custom override mybackend from env, got %q", got)
 	}
-	if got := cfg.BackendOverride("session"); got != "xset" {
-		t.Fatalf("expected session override xset from env, got %q", got)
+	if got := cfg.BackendOverride("wifi"); got != "iwd" {
+		t.Fatalf("expected wifi override iwd from env, got %q", got)
 	}
 
 	// Built-in Load should also bind all known domains.
@@ -92,8 +92,8 @@ func TestLoadWithDomains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
-	if got := cfg.BackendOverride("session"); got != "xset" {
-		t.Fatalf("expected session override xset, got %q", got)
+	if got := cfg.BackendOverride("wifi"); got != "iwd" {
+		t.Fatalf("expected wifi override iwd, got %q", got)
 	}
 	if got := cfg.BackendOverride("backlight"); got != "blctl" {
 		t.Fatalf("expected backlight override blctl, got %q", got)
