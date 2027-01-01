@@ -322,7 +322,7 @@ func Template() string {
 
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
-# backlight = "logind"        # logind | sysfs | xrandr
+# backlight = "logind"        # logind | sysfs
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl
@@ -331,7 +331,7 @@ func Template() string {
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
 
 [defaults]
-# backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
+# backlight = "intel_backlight"  # sysfs/logind device name
 # battery = "BAT0"               # default battery name for 'power battery get'
 
 [aliases.audio_outputs]

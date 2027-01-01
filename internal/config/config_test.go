@@ -16,7 +16,7 @@ func TestParseString(t *testing.T) {
 # top comment
 [backends]
 audio = "pactl" # inline comment
-display = 'xrandr'
+backlight = 'sysfs'
 
 [defaults]
 touchpad = "ELAN06FA"
@@ -32,8 +32,8 @@ headset = "alsa_output.usb-Plantronics#1"
 	if cfg.BackendOverride("audio") != "pactl" {
 		t.Fatalf("expected audio=pactl, got %q", cfg.BackendOverride("audio"))
 	}
-	if cfg.BackendOverride("display") != "xrandr" {
-		t.Fatalf("expected display=xrandr, got %q", cfg.BackendOverride("display"))
+	if cfg.BackendOverride("backlight") != "sysfs" {
+		t.Fatalf("expected backlight=sysfs, got %q", cfg.BackendOverride("backlight"))
 	}
 	if cfg.GetDefault("touchpad", "fallback") != "ELAN06FA" {
 		t.Fatalf("unexpected touchpad default: %q", cfg.GetDefault("touchpad", "fallback"))

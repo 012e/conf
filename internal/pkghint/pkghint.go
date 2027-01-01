@@ -27,8 +27,6 @@ var families = map[string]family{
 // packages lists package names per tool as "debian,arch,fedora",
 // or a single name when all three agree.
 var packages = map[string]string{
-	"xset":                 "x11-xserver-utils,xorg-xset,xset",
-	"xrandr":               "x11-xserver-utils,xorg-xrandr,xrandr",
 	"wpctl":                "wireplumber",
 	"pactl":                "pulseaudio-utils,libpulse,pulseaudio-utils",
 	"amixer":               "alsa-utils",
