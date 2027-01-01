@@ -37,13 +37,7 @@ var packages = map[string]string{
 	"xdg-mime":             "xdg-utils",
 	"xdg-user-dir":         "xdg-user-dirs",
 	"xdg-user-dirs-update": "xdg-user-dirs",
-	"gsettings":            "libglib2.0-bin,glib2,glib2",
-	"kreadconfig6":         "libkf6config-bin,kconfig,kf6-kconfig",
-	"kwriteconfig6":        "libkf6config-bin,kconfig,kf6-kconfig",
 	"busctl":               "systemd",
-	"kreadconfig5":         "libkf5config-bin,kconfig5,kf5-kconfig-core",
-	"kwriteconfig5":        "libkf5config-bin,kconfig5,kf5-kconfig-core",
-	"xfconf-query":         "xfconf",
 	"NetworkManager":       "network-manager,networkmanager,NetworkManager",
 	"iwd":                  "iwd",
 }
