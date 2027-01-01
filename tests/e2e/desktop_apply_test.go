@@ -71,7 +71,9 @@ func TestDesktopColorSchemeApplied(t *testing.T) {
 		if e2eDE() == "gnome" {
 			return runGsettings(t, nil, "get", "org.gnome.desktop.interface", "color-scheme")
 		}
-		return readKConfig(t, "kdeglobals", "General", "ColorScheme")
+		// Plasma removes the key when the scheme is its default, Breeze Light.
+		return strings.TrimSpace(testkit.MustRunTool(t, "kreadconfig6", "--file", "kdeglobals", "--group", "General",
+			"--key", "ColorScheme", "--default", "BreezeLight"))
 	}
 	want := map[string]string{"dark": "prefer-dark", "light": "prefer-light"}
 	if e2eDE() == "kde" {
@@ -98,9 +100,14 @@ func TestDesktopNotificationsPaused(t *testing.T) {
 	on, off := "false", "true"
 	if e2eDE() == "kde" {
 		on, off = "b true", "b false"
-		// The shell's own inhibition needs its notification service to be running.
-		if !dbusNameHasOwner(t, false, "org.freedesktop.Notifications") {
-			t.Fatal("plasmashell does not provide org.freedesktop.Notifications")
+		// The shell provides the service only once its notification widget has loaded, some time after login.
+		deadline := time.Now().Add(45 * time.Second)
+		for !dbusNameHasOwner(t, false, "org.freedesktop.Notifications") {
+			if time.Now().After(deadline) {
+				t.Fatalf("plasmashell does not provide org.freedesktop.Notifications; session bus:\n%s",
+					testkit.MustRunTool(t, "busctl", "--user", "list", "--no-pager"))
+			}
+			time.Sleep(250 * time.Millisecond)
 		}
 	}
 	t.Cleanup(func() { _ = testkit.RunConf(t, []string{"notify", "resume"}) })
