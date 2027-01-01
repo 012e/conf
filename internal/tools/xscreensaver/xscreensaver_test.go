@@ -70,3 +70,30 @@ func TestConfig(t *testing.T) {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
+
+// XScreenSaver compares modification times in whole seconds.
+func TestSaveChangesModTimeWithinASecond(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".xscreensaver")
+	var last int64
+	for i := range 3 {
+		c, err := load(func() (string, error) { return dir, nil }, filepath.Join(dir, "none"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Set("timeout", Duration(60+i))
+		if err := c.Save(); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.ModTime().Unix(); got <= last {
+			t.Errorf("save %d: modification time %d, want later than %d", i, got, last)
+		} else {
+			last = got
+		}
+	}
+}

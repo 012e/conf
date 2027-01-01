@@ -213,6 +213,8 @@ and KDE Plasma. A desktop's own backend still comes first.
 - Screen-off is 0 or 10 to 65535 seconds, and cannot be set while the screensaver is disabled.
 - The screensaver timeout is 0 or 60 seconds to 12 hours. It locks the screen only if locking is turned on in
   XScreenSaver's own settings, which `conf` does not change.
+- XScreenSaver re-reads its file only if the modification time differs in whole seconds, so `conf` moves the time
+  forward when it saves twice within a second.
 
 ## COSMIC
 
