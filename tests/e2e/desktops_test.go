@@ -22,6 +22,8 @@ import (
 var desktopSpecs = map[string]func(session string) desktopSpec{
 	"gnome": gnomeSpec,
 	"kde":   kdeSpec,
+	"i3":    i3Spec,
+	"sway":  swaySpec,
 }
 
 // The settings that every desktop either reads back or declares unsupported, with the
