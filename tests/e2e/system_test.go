@@ -70,7 +70,11 @@ func TestSystemPowerProfiles(t *testing.T) {
 
 func TestSystemDoctorBackends(t *testing.T) {
 	requireSystemVM(t)
-	_, env := testkit.IsolatedConfigOpts(t)
+	// Not IsolatedConfigOpts, which cuts off the system bus that powerprofilesctl needs.
+	env := []testkit.EnvOption{
+		testkit.WithEnv("XDG_CONFIG_HOME", t.TempDir()),
+		testkit.WithEnv("XDG_STATE_HOME", t.TempDir()),
+	}
 	for domainName, want := range map[string]string{
 		"audio":        "wpctl",
 		"power":        "powerprofilesctl",
