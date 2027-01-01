@@ -57,6 +57,28 @@ COMMON_PACKAGES = (
     "xwayland",
 )
 
+# Keeps the Wi-Fi tools from affecting the VM until a test starts them.
+WIFI_PROVISION = r"""
+# NetworkManager may only manage the simulated radio, never the card that SSH uses.
+sudo tee /etc/NetworkManager/conf.d/conf-e2e.conf >/dev/null <<'NM'
+[keyfile]
+unmanaged-devices=*,except:type:wifi
+NM
+# The tests start one service at a time. iwd is masked too, because D-Bus would start
+# it for `conf doctor`.
+sudo systemctl disable --now NetworkManager.service NetworkManager-dispatcher.service \
+  NetworkManager-wait-online.service
+sudo systemctl mask --now iwd.service
+# An SSH login is not a local session, so polkit would ask for an administrator.
+sudo tee /etc/polkit-1/rules.d/50-conf-e2e.rules >/dev/null <<'RULES'
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 && subject.user == "tester") {
+        return polkit.Result.YES;
+    }
+});
+RULES
+"""
+
 IMAGES = {
     "gnome": Image(
         packages=(
@@ -67,8 +89,17 @@ IMAGES = {
             "gnome-shell",
             "mutter",
             "xdg-desktop-portal-gnome",
+            # The Wi-Fi tests of the system VM.
+            "dnsmasq-base",
+            "hostapd",
+            "iw",
+            "iwd",
+            "network-manager",
+            "polkitd",
+            "wpasupplicant",
         ),
         display_manager="gdm3",
+        provision=WIFI_PROVISION,
     ),
     "kde": Image(
         packages=(
