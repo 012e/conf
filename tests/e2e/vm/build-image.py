@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a golden Debian Trixie KVM image; desktops.py lists the images."""
+"""Build the golden Debian Trixie KVM image of the system VM."""
 
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ from _common import (
     tester_user_cloud_config,
     wait_for_ssh,
 )
-from desktops import IMAGES, packages
 
 DEFAULT_BASE_URL = (
     "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"
@@ -41,6 +40,26 @@ REQUIRED_CMDS = (
     "ssh-keygen",
 )
 
+# Installed without recommends, so every needed package must be listed.
+PACKAGES = (
+    "dbus-user-session",
+    "dnsmasq-base",
+    "hostapd",
+    "iw",
+    "iwd",
+    "network-manager",
+    "pipewire",
+    "pipewire-pulse",
+    "polkitd",
+    "power-profiles-daemon",
+    "pulseaudio-utils",
+    "upower",
+    "wireplumber",
+    "wpasupplicant",
+    "xdg-user-dirs",
+    "xdg-utils",
+)
+
 PROVISION_SCRIPT = r"""set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -52,19 +71,31 @@ sudo apt-get install -y -qq --no-install-recommends "${PKG_LIST[@]}"
 # Load virtual hardware modules automatically on every boot.
 sudo tee /etc/modules-load.d/conf-e2e.conf >/dev/null <<'MODS'
 snd-dummy
-hci_vhci
 mac80211_hwsim
 MODS
 
-# Keep display manager disabled in the golden base image; per-run cloud-init
-# configures autologin and starts the DM cleanly at boot. gdm3's unit is also called gdm.
-for unit in "$DM" "${DM%3}" display-manager; do
-  sudo systemctl disable "$unit" 2>/dev/null || true
-done
-
-sudo systemctl enable upower.service power-profiles-daemon.service 2>/dev/null || true
+# Both are wanted by graphical.target.
+sudo systemctl enable upower.service power-profiles-daemon.service
 sudo systemctl set-default graphical.target
 
+# NetworkManager may only manage the simulated radio, never the card that SSH uses.
+sudo tee /etc/NetworkManager/conf.d/conf-e2e.conf >/dev/null <<'NM'
+[keyfile]
+unmanaged-devices=*,except:type:wifi
+NM
+# The tests start one Wi-Fi service at a time. iwd is masked too, because D-Bus would
+# start it for `conf doctor`.
+sudo systemctl disable --now NetworkManager.service NetworkManager-dispatcher.service \
+  NetworkManager-wait-online.service
+sudo systemctl mask --now iwd.service
+# An SSH login is not a local session, so polkit would ask for an administrator.
+sudo tee /etc/polkit-1/rules.d/50-conf-e2e.rules >/dev/null <<'RULES'
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 && subject.user == "tester") {
+        return polkit.Result.YES;
+    }
+});
+RULES
 """
 
 CLEANUP_SCRIPT = r"""
@@ -82,9 +113,8 @@ sudo systemd-run --on-active=1s --unit=conf-e2e-poweroff /bin/systemctl poweroff
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Build a golden Debian Trixie KVM image for E2E desktop tests."
+        description="Build the golden Debian Trixie KVM image for the E2E tests."
     )
-    parser.add_argument("image", choices=tuple(IMAGES), help="Image name")
     parser.add_argument("output_qcow2", type=Path, help="Output qcow2 image path")
     return parser.parse_args(argv)
 
@@ -101,7 +131,6 @@ def format_size(size_bytes: int) -> str:
 def main(argv: list[str] | None = None) -> int:
     install_signal_handlers()
     args = parse_args(argv)
-    image: str = args.image
     out_img: Path = args.output_qcow2
 
     check_host_requirements(REQUIRED_CMDS)
@@ -148,8 +177,7 @@ def main(argv: list[str] | None = None) -> int:
 
         meta_data = work_dir / "meta-data"
         meta_data.write_text(
-            f"instance-id: conf-e2e-build-{image}-{os.getpid()}\n"
-            f"local-hostname: conf-e2e-{image}\n",
+            f"instance-id: conf-e2e-build-{os.getpid()}\nlocal-hostname: conf-e2e\n",
             encoding="utf-8",
         )
 
@@ -162,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         serial_log = work_dir / "serial.log"
         qemu_log = work_dir / "qemu.log"
         print(
-            f"=== Booting provisioning VM for {image} "
+            "=== Booting provisioning VM "
             f"(cpus={vm_cpus}, mem={vm_mem}, ssh_port={ssh_port}) ===",
             flush=True,
         )
@@ -191,23 +219,16 @@ def main(argv: list[str] | None = None) -> int:
             f"Provisioning VM SSH ready in {int(time.monotonic() - t_boot)}s",
             flush=True,
         )
-        print(f"=== Installing the {image} image's packages inside VM ===", flush=True)
+        print("=== Installing packages inside VM ===", flush=True)
         t_inst = time.monotonic()
-        spec = IMAGES[image]
-        remote_env = (
-            f"PKGS={shlex.quote(' '.join(packages(image)))} "
-            f"DM={shlex.quote(spec.display_manager)}"
-        )
-        script = PROVISION_SCRIPT + spec.provision + CLEANUP_SCRIPT
+        script = PROVISION_SCRIPT + CLEANUP_SCRIPT
+        remote_env = f"PKGS={shlex.quote(' '.join(PACKAGES))}"
         subprocess.run(
             ["ssh", *opts, "tester@127.0.0.1", f"{remote_env} bash -s"],
             input=script.encode("utf-8"),
             check=True,
         )
-        print(
-            f"Installed {image} image in {int(time.monotonic() - t_inst)}s",
-            flush=True,
-        )
+        print(f"Installed in {int(time.monotonic() - t_inst)}s", flush=True)
 
         print("=== Waiting for provisioning VM to power off cleanly ===", flush=True)
         try:

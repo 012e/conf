@@ -128,7 +128,7 @@ func testWifiFlow(t *testing.T, svc wifiService) {
 		s.PressEnter()
 	}
 	// The network's row in the list, with or without the "connected" dot. The security
-	// column tells it apart from notifications that name the network.
+	// column tells it apart from messages that name the network.
 	waitRow := func(connected bool) {
 		t.Helper()
 		s.WaitForFunc("network row", wifiTimeout, func(screen string) bool {
@@ -278,7 +278,7 @@ func startNetworkManager(t *testing.T) {
 	t.Cleanup(func() { _, _ = wifiSudo(t, "nmcli", "connection", "delete", "id", wifiSSID) })
 
 	testkit.WaitForCondition(t, "NetworkManager's Wi-Fi device", 30*time.Second, func() bool {
-		return slices.ContainsFunc(nmcliFields(t, "TYPE,STATE", "device"), equals("wifi:disconnected"))
+		return slices.ContainsFunc(nmcliFields(t, "TYPE,STATE", "device"), func(line string) bool { return line == "wifi:disconnected" })
 	})
 	for _, line := range nmcliFields(t, "TYPE,STATE", "device") {
 		if strings.HasPrefix(line, "ethernet:") && line != "ethernet:unmanaged" {

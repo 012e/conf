@@ -135,40 +135,12 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # Safe file writes.
-  - package: '^conf/internal/fsx$'
-    shouldNotDependsOn:
-      internal:
-        - '^conf(/.+)?$'
-      external:
-        - '^.+$'
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # Session detection for backend probes.
-  - package: '^conf/internal/desktop$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/registry$'
-
-  - package: '^conf/internal/desktop$'
-    shouldNotDependsOn:
-      external:
-        - '^.+$'
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
   # Reusable wrappers around external CLI tools, shared by backends.
   - package: '^conf/internal/tools/.+$'
     shouldOnlyDependsOn:
       internal:
-        - '^conf/internal/desktop$'
         - '^conf/internal/execx$'
-        - '^conf/internal/fsx$'
         - '^conf/internal/registry$'
-        - '^conf/internal/tools/.+$'
 
   - package: '^conf/internal/tools/.+$'
     shouldNotDependsOn:
@@ -180,40 +152,18 @@ dependenciesRules:
 
   # Backends implement domain interfaces, use execx for external commands (never os/exec),
   # and register via registry. No cross-backend or CLI dependencies, no external libraries.
-  - package: '^conf/internal/backends/(audio|background|backlight|battery|colorscheme|cursor|defaultapps|defaultdirs|idle|notify|power|session)$'
+  - package: '^conf/internal/backends/(audio|backlight|battery|defaultapps|defaultdirs|power)$'
     shouldOnlyDependsOn:
       internal:
-        - '^conf/internal/desktop$'
         - '^conf/internal/domain$'
         - '^conf/internal/execx$'
-        - '^conf/internal/fsx$'
         - '^conf/internal/registry$'
         - '^conf/internal/tools/.+$'
 
-  - package: '^conf/internal/backends/(audio|background|backlight|battery|colorscheme|cursor|defaultapps|defaultdirs|idle|notify|power|session)$'
+  - package: '^conf/internal/backends/(audio|backlight|battery|defaultapps|defaultdirs|power)$'
     shouldNotDependsOn:
       external:
         - '^.+$'
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # The display backend additionally talks to Mutter over D-Bus.
-  - package: '^conf/internal/backends/display$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/dbusx$'
-        - '^conf/internal/desktop$'
-        - '^conf/internal/domain$'
-        - '^conf/internal/execx$'
-        - '^conf/internal/fsx$'
-        - '^conf/internal/registry$'
-        - '^conf/internal/tools/.+$'
-      external:
-        - '^github\.com/godbus/dbus/v5(/.+)?$'
-
-  - package: '^conf/internal/backends/display$'
-    shouldNotDependsOn:
       standard:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
@@ -257,7 +207,7 @@ dependenciesRules:
 
   # Standard CLI subcommand groups: no sibling CLI imports, no TUI/bubbletea,
   # no app/backends/execx/registry/os/exec.
-  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|notify|personalization|power|session)$'
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|display|power)$'
     shouldOnlyDependsOn:
       internal:
         - '^conf/internal/cli$'
@@ -267,41 +217,7 @@ dependenciesRules:
       external:
         - '^github\.com/spf13/cobra$'
 
-  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|notify|personalization|power|session)$'
-    shouldNotDependsOn:
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # Display CLI group additionally hosts interactive `display arrange` via layoutcanvas/bubbletea.
-  - package: '^conf/internal/cli/display$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/cli$'
-        - '^conf/internal/config$'
-        - '^conf/internal/domain$'
-        - '^conf/internal/term$'
-        - '^conf/internal/tui/layoutcanvas$'
-      external:
-        - '^github\.com/spf13/cobra$'
-        - '^charm\.land/bubbletea/v2$'
-
-  - package: '^conf/internal/cli/display$'
-    shouldNotDependsOn:
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # Interactive layout canvas: pure domain + term + bubbletea.
-  - package: '^conf/internal/tui/layoutcanvas$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/domain$'
-        - '^conf/internal/term$'
-      external:
-        - '^charm\.land/bubbletea/v2$'
-
-  - package: '^conf/internal/tui/layoutcanvas$'
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|display|power)$'
     shouldNotDependsOn:
       standard:
         - '^os/exec$'
@@ -342,20 +258,18 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # Display TUI tab additionally embeds the interactive layout canvas.
-  - package: '^conf/internal/tui/tabs/display$'
+  - package: '^conf/internal/tui/tabs/brightness$'
     shouldOnlyDependsOn:
       internal:
         - '^conf/internal/cli$'
         - '^conf/internal/domain$'
         - '^conf/internal/term$'
         - '^conf/internal/tui$'
-        - '^conf/internal/tui/layoutcanvas$'
       external:
         - '^charm\.land/bubbletea/v2$'
         - '^charm\.land/lipgloss/v2(/.+)?$'
 
-  - package: '^conf/internal/tui/tabs/display$'
+  - package: '^conf/internal/tui/tabs/brightness$'
     shouldNotDependsOn:
       standard:
         - '^os/exec$'
@@ -370,7 +284,6 @@ dependenciesRules:
         - '^conf/internal/domain$'
         - '^conf/internal/term$'
         - '^conf/internal/tui$'
-        - '^conf/internal/tui/layoutcanvas$'
       external:
         - '^charm\.land/bubbletea/v2$'
         - '^charm\.land/lipgloss/v2(/.+)?$'
@@ -429,6 +342,7 @@ dependenciesRules:
       internal:
         - '^conf/internal/app$'
         - '^conf/internal/audit$'
+        - '^conf/internal/backends/backlight$'
         - '^conf/internal/config$'
         - '^conf/internal/dbusmock$'
         - '^conf/internal/domain$'

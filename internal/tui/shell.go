@@ -453,7 +453,7 @@ func (m Model) helpText() string {
 	}
 
 	if m.focus == FocusSidebar {
-		hints := "j/k move · enter/tab focus · 1-9 jump"
+		hints := fmt.Sprintf("j/k move · enter/tab focus · 1-%d jump", min(len(m.tabs), 9))
 		if _, ok := m.tabs[m.active].(RefreshableTab); ok {
 			hints += " · R refresh"
 		}

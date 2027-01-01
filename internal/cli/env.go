@@ -33,21 +33,13 @@ type Env struct {
 	NoColor    bool
 
 	Audio       *registry.Registry[domain.Audio]
-	Display     *registry.Registry[domain.Display]
 	Backlight   *registry.Registry[domain.Backlight]
-	Session     *registry.Registry[domain.Session]
-	ScreenOff   *registry.Registry[domain.IdleTimer]
-	Sleep       *registry.Registry[domain.IdleTimer]
 	Power       *registry.Registry[domain.Power]
 	Battery     *registry.Registry[domain.Battery]
 	Bluetooth   *registry.Registry[domain.Bluetooth]
 	Wifi        *registry.Registry[domain.Wifi]
-	Notify      *registry.Registry[domain.Notify]
 	DefaultApps *registry.Registry[domain.DefaultApps]
 	DefaultDirs *registry.Registry[domain.DefaultDirs]
-	Background  *registry.Registry[domain.Background]
-	Cursor      *registry.Registry[domain.Cursor]
-	ColorScheme *registry.Registry[domain.ColorScheme]
 
 	mutated bool
 }
@@ -109,20 +101,8 @@ func (e *Env) Registries() []DomainRegistry {
 	if e.Audio != nil {
 		regs = append(regs, e.Audio)
 	}
-	if e.Display != nil {
-		regs = append(regs, e.Display)
-	}
 	if e.Backlight != nil {
 		regs = append(regs, e.Backlight)
-	}
-	if e.Session != nil {
-		regs = append(regs, e.Session)
-	}
-	if e.ScreenOff != nil {
-		regs = append(regs, e.ScreenOff)
-	}
-	if e.Sleep != nil {
-		regs = append(regs, e.Sleep)
 	}
 	if e.Power != nil {
 		regs = append(regs, e.Power)
@@ -136,23 +116,11 @@ func (e *Env) Registries() []DomainRegistry {
 	if e.Wifi != nil {
 		regs = append(regs, e.Wifi)
 	}
-	if e.Notify != nil {
-		regs = append(regs, e.Notify)
-	}
 	if e.DefaultApps != nil {
 		regs = append(regs, e.DefaultApps)
 	}
 	if e.DefaultDirs != nil {
 		regs = append(regs, e.DefaultDirs)
-	}
-	if e.Background != nil {
-		regs = append(regs, e.Background)
-	}
-	if e.Cursor != nil {
-		regs = append(regs, e.Cursor)
-	}
-	if e.ColorScheme != nil {
-		regs = append(regs, e.ColorScheme)
 	}
 	return regs
 }

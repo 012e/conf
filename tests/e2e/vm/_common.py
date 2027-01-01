@@ -1,4 +1,4 @@
-"""Shared helpers for ephemeral KVM desktop E2E VM scripts."""
+"""Shared helpers for the ephemeral KVM E2E VM scripts."""
 
 from __future__ import annotations
 
@@ -103,12 +103,11 @@ def tester_user_cloud_config(pubkey: str) -> str:
         # system groups, such as network-manager, fail to install.
         "bootcmd:\n"
         "  - groupadd -f -r netdev\n"
-        "  - groupadd -f -r bluetooth\n"
         "users:\n"
         "  - name: tester\n"
         '    uid: "1000"\n'
         "    sudo: ALL=(ALL) NOPASSWD:ALL\n"
-        "    groups: sudo,video,audio,render,input,netdev,bluetooth\n"
+        "    groups: sudo,audio,netdev\n"
         "    shell: /bin/bash\n"
         "    lock_passwd: false\n"
         "    plain_text_passwd: tester\n"
@@ -139,10 +138,6 @@ def build_qemu_cmd(
         str(vm_cpus),
         "-m",
         vm_mem,
-        "-vga",
-        "none",
-        "-device",
-        "virtio-vga,id=video0,max_outputs=2,xres=1920,yres=1080",
         "-drive",
         disk_drive,
         "-drive",

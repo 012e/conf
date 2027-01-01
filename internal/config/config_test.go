@@ -16,7 +16,7 @@ func TestParseString(t *testing.T) {
 # top comment
 [backends]
 audio = "pactl" # inline comment
-display = 'xrandr'
+backlight = 'sysfs'
 
 [defaults]
 touchpad = "ELAN06FA"
@@ -32,8 +32,8 @@ headset = "alsa_output.usb-Plantronics#1"
 	if cfg.BackendOverride("audio") != "pactl" {
 		t.Fatalf("expected audio=pactl, got %q", cfg.BackendOverride("audio"))
 	}
-	if cfg.BackendOverride("display") != "xrandr" {
-		t.Fatalf("expected display=xrandr, got %q", cfg.BackendOverride("display"))
+	if cfg.BackendOverride("backlight") != "sysfs" {
+		t.Fatalf("expected backlight=sysfs, got %q", cfg.BackendOverride("backlight"))
 	}
 	if cfg.GetDefault("touchpad", "fallback") != "ELAN06FA" {
 		t.Fatalf("unexpected touchpad default: %q", cfg.GetDefault("touchpad", "fallback"))
@@ -73,16 +73,16 @@ func TestEnvOverride(t *testing.T) {
 
 func TestLoadWithDomains(t *testing.T) {
 	t.Setenv("CONF_BACKENDS_CUSTOM", "mybackend")
-	t.Setenv("CONF_BACKENDS_SESSION", "xset")
-	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " session "})
+	t.Setenv("CONF_BACKENDS_WIFI", "iwd")
+	cfg, err := config.LoadWithDomains(t.TempDir()+"/missing.toml", []string{"CUSTOM", " wifi "})
 	if err != nil {
 		t.Fatalf("LoadWithDomains failed: %v", err)
 	}
 	if got := cfg.BackendOverride("custom"); got != "mybackend" {
 		t.Fatalf("expected custom override mybackend from env, got %q", got)
 	}
-	if got := cfg.BackendOverride("session"); got != "xset" {
-		t.Fatalf("expected session override xset from env, got %q", got)
+	if got := cfg.BackendOverride("wifi"); got != "iwd" {
+		t.Fatalf("expected wifi override iwd from env, got %q", got)
 	}
 
 	// Built-in Load should also bind all known domains.
@@ -92,8 +92,8 @@ func TestLoadWithDomains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
-	if got := cfg.BackendOverride("session"); got != "xset" {
-		t.Fatalf("expected session override xset, got %q", got)
+	if got := cfg.BackendOverride("wifi"); got != "iwd" {
+		t.Fatalf("expected wifi override iwd, got %q", got)
 	}
 	if got := cfg.BackendOverride("backlight"); got != "blctl" {
 		t.Fatalf("expected backlight override blctl, got %q", got)
@@ -325,51 +325,6 @@ func TestBatteryConfig(t *testing.T) {
 	}
 }
 
-func TestPersonalizationConfig(t *testing.T) {
-	known := config.KnownDomains()
-	if !slices.Contains(known, "background") || !slices.Contains(known, "cursor") {
-		t.Fatalf("expected KnownDomains() to include background and cursor, got %v", known)
-	}
-
-	t.Setenv("CONF_BACKENDS_BACKGROUND", "xwallpaper")
-	t.Setenv("CONF_BACKENDS_CURSOR", "xcursor")
-	t.Setenv("CONF_DEFAULTS_BACKGROUND_MODE", "fit")
-	t.Setenv("CONF_DEFAULTS_CURSOR_SIZE", "32")
-
-	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
-	if err != nil {
-		t.Fatalf("Load failed: %v", err)
-	}
-	if got := cfg.BackendOverride("background"); got != "xwallpaper" {
-		t.Errorf("background override = %q, want xwallpaper", got)
-	}
-	if got := cfg.BackendOverride("cursor"); got != "xcursor" {
-		t.Errorf("cursor override = %q, want xcursor", got)
-	}
-	if got := cfg.GetDefault(config.DefaultBackgroundMode, ""); got != "fit" {
-		t.Errorf("background_mode default = %q, want fit", got)
-	}
-	if got := cfg.GetDefault(config.DefaultCursorSize, ""); got != "32" {
-		t.Errorf("cursor_size default = %q, want 32", got)
-	}
-
-	parsed, err := config.ParseString(`
-[aliases.backgrounds]
-nord = "~/Pictures/nord.png"
-
-[aliases.cursors]
-bibata = "Bibata-Modern-Classic"
-`)
-	if err != nil {
-		t.Fatalf("ParseString failed: %v", err)
-	}
-	if got := parsed.ResolveAlias(config.AliasBackgrounds, "nord"); got != "~/Pictures/nord.png" {
-		t.Errorf("backgrounds alias = %q, want ~/Pictures/nord.png", got)
-	}
-	if got := parsed.ResolveAlias(config.AliasCursors, "bibata"); got != "Bibata-Modern-Classic" {
-		t.Errorf("cursors alias = %q, want Bibata-Modern-Classic", got)
-	}
-}
 func TestAuditConfig(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		cfg := config.Default()

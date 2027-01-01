@@ -30,14 +30,14 @@ func SysfsFactoryFunc(defaultDeviceFn func() string) registry.Factory[domain.Bac
 }
 
 // SysfsFactoryWithBase returns the sysfs backlight factory reading from baseDir.
-// It has no dependency on DISPLAY or xrandr so it works under X11, Wayland, and TTY sessions.
+// It has no dependency on a display server so it works under X11, Wayland, and TTY sessions.
 func SysfsFactoryWithBase(baseDir, defaultDevice string) registry.Factory[domain.Backlight] {
 	return SysfsFactoryWithBaseFunc(baseDir, func() string { return defaultDevice })
 }
 
 // SysfsFactoryWithBaseFunc returns the sysfs backlight factory reading from baseDir,
 // resolving the default device name lazily via defaultDeviceFn on each Probe/New call.
-// It has no dependency on DISPLAY or xrandr so it works under X11, Wayland, and TTY sessions.
+// It has no dependency on a display server so it works under X11, Wayland, and TTY sessions.
 func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) registry.Factory[domain.Backlight] {
 	resolveBase := func() string {
 		if baseDir != useDefaultBacklightBase {
