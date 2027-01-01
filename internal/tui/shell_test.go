@@ -462,6 +462,17 @@ func TestLayoutNarrowAndWide(t *testing.T) {
 func TestWidgets(t *testing.T) {
 	t.Parallel()
 
+	plain := term.Plain()
+
+	if got := RenderProgressBar(50, 0, plain); got != "" {
+		t.Fatalf("expected empty bar for width 0, got %q", got)
+	}
+	for percent, want := range map[int]string{-20: "░░░░░░░░░░", 50: "█████░░░░░", 150: "██████████"} {
+		if got := RenderProgressBar(percent, 10, plain); got != want {
+			t.Fatalf("RenderProgressBar(%d) = %q, want %q", percent, got, want)
+		}
+	}
+
 	if got := Truncate("hello", 0); got != "" {
 		t.Fatalf("expected empty string for width 0, got %q", got)
 	}

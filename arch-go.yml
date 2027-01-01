@@ -258,6 +258,23 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
+  - package: '^conf/internal/tui/tabs/brightness$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/cli$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/term$'
+        - '^conf/internal/tui$'
+      external:
+        - '^charm\.land/bubbletea/v2$'
+        - '^charm\.land/lipgloss/v2(/.+)?$'
+
+  - package: '^conf/internal/tui/tabs/brightness$'
+    shouldNotDependsOn:
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
   # Wi-Fi TUI tab may additionally use pure-Go skip2/go-qrcode for QR sharing.
   - package: '^conf/internal/tui/tabs/wifi$'
     shouldOnlyDependsOn:
@@ -325,6 +342,7 @@ dependenciesRules:
       internal:
         - '^conf/internal/app$'
         - '^conf/internal/audit$'
+        - '^conf/internal/backends/backlight$'
         - '^conf/internal/config$'
         - '^conf/internal/dbusmock$'
         - '^conf/internal/domain$'

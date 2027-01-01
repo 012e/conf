@@ -37,6 +37,20 @@ func TestTUICmdRejectsUnknownTab(t *testing.T) {
 	}
 }
 
+// The display tab was removed; its name is now unknown like any other.
+func TestTUICmdRejectsDisplayTab(t *testing.T) {
+	t.Parallel()
+	var out, errBuf bytes.Buffer
+	a := New(config.Default(), "", nil, &out, &errBuf)
+	if code := a.Execute([]string{"tui", "display"}); code != 2 {
+		t.Fatalf("Execute(tui display) exit code = %d, want 2", code)
+	}
+	want := `unknown tab "display" (available: bluetooth, wifi, brightness)`
+	if !strings.Contains(errBuf.String(), want) {
+		t.Errorf("stderr = %q, want %q", errBuf.String(), want)
+	}
+}
+
 func TestTUICmdRejectsExtraArgs(t *testing.T) {
 	t.Parallel()
 	var out, errBuf bytes.Buffer
@@ -62,7 +76,7 @@ func TestTUICmdRejectsRemovedTabFlag(t *testing.T) {
 
 func TestTUICmdRequiresInteractiveTerminal(t *testing.T) {
 	t.Parallel()
-	for _, tabID := range []string{"bluetooth", "wifi"} {
+	for _, tabID := range []string{"bluetooth", "wifi", "brightness"} {
 		var out, errBuf bytes.Buffer
 		a := New(config.Default(), "", nil, &out, &errBuf)
 		code := a.Execute([]string{"tui", tabID})
