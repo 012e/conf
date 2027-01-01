@@ -188,7 +188,7 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 
 	t.Run("summary", func(t *testing.T) {
 		t.Parallel()
-		got := run(t, append(slices.Clone(factories), notifyFactory("good", 0, registry.OK("ready"))), "doctor")
+		got := run(t, append(slices.Clone(factories), powerFactory("good", 0, registry.OK("ready"))), "doctor")
 		if !strings.Contains(got, "good") {
 			t.Errorf("selected tool missing:\n%s", got)
 		}
@@ -199,7 +199,7 @@ func TestDoctorStatusesAndHints(t *testing.T) {
 		}
 
 		got = run(t, factories, "doctor")
-		for _, want := range []string{"none", "notify: install package: dunst\n"} {
+		for _, want := range []string{"none", "power: install package: wireplumber\n"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("summary without a tool missing %q:\n%s", want, got)
 			}

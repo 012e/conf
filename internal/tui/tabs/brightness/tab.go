@@ -138,7 +138,7 @@ func (t *Tab) View(width, _ int) string {
 		lines = append(lines,
 			p.Warn("  No usable backlight."),
 			p.Dim(wrap(t.err.Error(), width)),
-			p.Dim(wrap("Run 'conf doctor' for details.", width)),
+			p.Dim(wrap("Run 'conf doctor -v' for details.", width)),
 		)
 	}
 	return strings.Join(lines, "\n")
