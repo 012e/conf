@@ -1,5 +1,7 @@
 package domain
 
+import "math"
+
 // DisplayOutput describes a monitor output reported by the display server.
 type DisplayOutput struct {
 	Name       string `json:"name"`
@@ -47,14 +49,21 @@ type DisplayScreen struct {
 	Height  int    `json:"height"`
 	Refresh string `json:"refresh,omitempty"`
 	Rotate  string `json:"rotate,omitempty"`
+	// Scale is set only when positions are in scaled (logical) pixels, as on Wayland.
+	Scale float64 `json:"scale,omitempty"`
 }
 
-// EffectiveSize returns the screen dimensions after applying rotation.
+// EffectiveSize returns the screen dimensions in layout coordinates, after rotation and scale.
 func (s DisplayScreen) EffectiveSize() (int, int) {
+	w, h := s.Width, s.Height
 	if s.Rotate == "left" || s.Rotate == "right" {
-		return s.Height, s.Width
+		w, h = h, w
 	}
-	return s.Width, s.Height
+	if s.Scale > 0 {
+		w = int(math.Round(float64(w) / s.Scale))
+		h = int(math.Round(float64(h) / s.Scale))
+	}
+	return w, h
 }
 
 // Display controls monitor outputs and saved layout profiles.

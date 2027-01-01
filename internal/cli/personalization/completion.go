@@ -85,3 +85,32 @@ func completeCursorTheme(detect func() (domain.Cursor, string, error)) func(*cob
 		return comps, cobra.ShellCompDirectiveNoFileComp
 	}
 }
+
+func completeColorScheme(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	return matchPrefix([]string{
+		string(domain.ColorSchemeDark), string(domain.ColorSchemeLight), string(domain.ColorSchemeDefault),
+	}, toComplete), cobra.ShellCompDirectiveNoFileComp
+}
+
+func completeColorSchemeBackend(env *cli.Env) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if env == nil || env.ColorScheme == nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		return matchPrefix(env.ColorScheme.Names(), toComplete), cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+func matchPrefix(values []string, toComplete string) []string {
+	q := strings.ToLower(strings.TrimSpace(toComplete))
+	var comps []string
+	for _, v := range values {
+		if strings.HasPrefix(strings.ToLower(v), q) {
+			comps = append(comps, v)
+		}
+	}
+	return comps
+}

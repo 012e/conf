@@ -260,13 +260,23 @@ func TestDesktopDoctorExpectations(t *testing.T) {
 		"default-apps": "mimeapps",
 		"default-dirs": "user-dirs",
 	}
-	if e2eDE() == "gnome" {
-		want["background"] = "gsettings"
-		want["cursor"] = "gsettings"
-	}
-	if e2eSession() == "x11" {
-		want["display"] = "xrandr"
-		want["session"] = "xset"
+	switch e2eDE() {
+	case "gnome":
+		for _, dom := range []string{"background", "cursor", "color-scheme", "screen-off", "sleep", "notify"} {
+			want[dom] = "gsettings"
+		}
+		want["display"] = "mutter"
+		if e2eSession() == "x11" {
+			want["session"] = "xset"
+		}
+	case "kde":
+		for _, dom := range []string{"background", "cursor", "color-scheme", "notify"} {
+			want[dom] = "plasma"
+		}
+		want["display"] = "kscreen"
+		want["session"] = "kscreenlocker"
+		want["screen-off"] = "powerdevil"
+		want["sleep"] = "powerdevil"
 	}
 
 	for dom, wantBackend := range want {
@@ -291,16 +301,11 @@ func TestDesktopDoctorExpectations(t *testing.T) {
 // knownBackendGaps maps domains without a native backend to what doctor selects today
 // ("" when nothing is usable).
 func knownBackendGaps(de, session string) map[string]string {
-	gaps := map[string]string{"notify": ""}
-	if session == "wayland" {
-		gaps["display"] = ""
-		gaps["session"] = ""
+	if de == "gnome" && session == "wayland" {
+		// GNOME has no screensaver apart from screen-off.
+		return map[string]string{"session": ""}
 	}
-	if de == "kde" {
-		gaps["background"] = "feh"
-		gaps["cursor"] = "xcursor"
-	}
-	return gaps
+	return nil
 }
 
 func TestDesktopGSettingsPersistence(t *testing.T) {

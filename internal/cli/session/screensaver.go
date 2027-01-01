@@ -9,13 +9,22 @@ import (
 	"conf/internal/domain"
 )
 
-func newScreenSaverCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Command {
+func newScreenSaverCmd(env *cli.Env) *cobra.Command {
+	var override string
+	detect := func() (domain.Session, error) {
+		b, _, err := env.Session.Detect(env.OverrideFor(domain.DomainSession, override))
+		return b, err
+	}
+
 	printScreenSaver := func(st domain.SessionState) error {
 		if env.JSONOutput {
 			return env.EmitJSON(st)
 		}
-		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", formatScreenSaverSummary(st, env.Palette(env.Stdout)))
-		return err
+		if _, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", formatScreenSaverSummary(st, env.Palette(env.Stdout))); err != nil {
+			return err
+		}
+		env.PrintWarnings(st.Warnings)
+		return nil
 	}
 
 	cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
@@ -48,6 +57,8 @@ func newScreenSaverCmd(env *cli.Env, detect func() (domain.Session, error)) *cob
 			return printScreenSaver(st)
 		},
 	})
+
+	cli.AddBackendFlag(cmd, &override, domain.DomainSession)
 
 	cmd.AddCommand(cli.MarkMutating(&cobra.Command{
 		Use:   "set <duration>",

@@ -131,6 +131,24 @@ def dbus_has_owner(name: str) -> bool:
     return res.returncode == 0 and "boolean true" in res.stdout
 
 
+def plasmashell_ready() -> bool:
+    """Reports whether plasmashell has loaded its widgets and answers without delay.
+
+    Right after login it is on the bus but can block for seconds, longer than conf waits.
+    """
+    # Provided by the notification widget, one of the last parts of the panel to load.
+    if not dbus_has_owner("org.freedesktop.Notifications"):
+        return False
+    cmd = ["busctl", "--user", "call", "org.kde.plasmashell", "/PlasmaShell"]
+    cmd += ["org.kde.PlasmaShell", "evaluateScript", "s", "print(desktops().length)"]
+    for _ in range(4):
+        start = time.monotonic()
+        if not cmd_succeeds(cmd) or time.monotonic() - start > 0.5:
+            return False
+        time.sleep(0.5)
+    return True
+
+
 def session_env_ready(expected_session: str) -> bool:
     res = run_capture(["systemctl", "--user", "show-environment"])
     if res.returncode != 0:
@@ -296,6 +314,9 @@ def main() -> int:
             40,
             lambda: session_env_ready(session),
         )
+
+        if de == "kde":
+            wait_for("plasmashell to finish loading", 120, plasmashell_ready)
 
         # Import all relevant live session environment variables from systemd --user.
         env_out = run_capture(["systemctl", "--user", "show-environment"]).stdout

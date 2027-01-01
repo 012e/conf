@@ -74,17 +74,6 @@ func TestDesktopCursorApplied(t *testing.T) {
 
 	gotTheme, gotSize := desktopCursor(t)
 	applied := gotTheme == wantTheme && gotSize == strconv.Itoa(wantSize)
-	if e2eDE() == "kde" {
-		if applied {
-			t.Fatal("conf now updates the Plasma cursor; remove this known gap")
-		}
-		// Control: the reader must see a change made by Plasma's own tool.
-		testkit.MustRunTool(t, "plasma-apply-cursortheme", wantTheme)
-		if theme, _ := desktopCursor(t); theme != wantTheme {
-			t.Fatalf("cursor reader broken: plasma-apply-cursortheme set %q but reader got %q", wantTheme, theme)
-		}
-		t.Skipf("known gap: conf reported success but Plasma still has theme=%q size=%q; needs a native KDE cursor backend", gotTheme, gotSize)
-	}
 	if !applied {
 		t.Fatalf("desktop cursor = %q size %s, want %q size %d", gotTheme, gotSize, wantTheme, wantSize)
 	}

@@ -2,7 +2,6 @@ package display
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -145,32 +144,9 @@ func (b *xrandrBackend) GetLayout(ignoreLid bool) ([]domain.DisplayScreen, error
 }
 
 func buildLayoutTarget(cur map[string]*XrandrOutput, screens []domain.DisplayScreen) (map[string]*XrandrOutput, error) {
-	if len(screens) == 0 {
-		return nil, errors.New("no screens to apply")
-	}
-
-	enabledCount := 0
-	minX, minY := 0, 0
-	firstEnabled := true
-	for _, s := range screens {
-		if !s.Enabled {
-			continue
-		}
-		enabledCount++
-		if firstEnabled {
-			minX, minY = s.X, s.Y
-			firstEnabled = false
-			continue
-		}
-		if s.X < minX {
-			minX = s.X
-		}
-		if s.Y < minY {
-			minY = s.Y
-		}
-	}
-	if enabledCount == 0 {
-		return nil, errors.New("at least one screen must remain enabled")
+	minX, minY, err := layoutOrigin(screens)
+	if err != nil {
+		return nil, err
 	}
 
 	target := cloneConfig(cur)

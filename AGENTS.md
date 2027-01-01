@@ -9,6 +9,10 @@
 - `internal/domain/` — pure capability interfaces and types.
 - `internal/registry/` — generic `Registry[T]` / `Factory[T]` (`--backend` > `config.toml` > highest-priority passing `Probe()`).
 - `internal/backends/<domain>/` — backend implementations; run external commands via `execx.Runner` (not `os/exec`) so probes/commands stay testable and bounded by `execx.DefaultTimeout`.
+- `internal/tools/<tool>/` — reusable wrappers for external CLIs used by several backends (`gsettings`, `kconfig`, `xfconf`, `busctl`, `cosmicconfig`, `dde`, `inifile`, `lxqtpower`, `xscreensaver`), plus `idleservice` and `screenlock`, which run idle tools and lockers as systemd user services on window managers. Use them instead of running those tools directly; add a wrapper when a second backend needs the same tool.
+- `internal/desktop/` — session detection shared by `Probe()` functions (desktop name, Plasma version, compositor, X11, Wayland).
+- `internal/fsx/` — atomic file writes.
+- `docs/desktop-support.md`, `docs/implementation-notes.md` — what works on each desktop, and each backend's quirks. Update both when changing a desktop backend.
 - `internal/cli/<group>/` — Cobra command groups sharing helpers in `internal/cli/` (`Env`, `NewBoolSwitchCmd`, `AddBackendFlag`, `AllowNegativeArgs`, `EmitJSON`, `NonNilSlice`).
 - `internal/tui/` — interactive Bubble Tea shell (`tab.go`, `shell.go`, `layoutcanvas/`, `tabs/<name>/`).
 - `internal/config/`, `internal/term/`, `internal/execx/` — Viper config (`CONF_*` env overrides), TTY-aware Lipgloss palettes, command runner.
@@ -19,7 +23,7 @@
 ## Conventions
 
 - **Version control**: use the GitButler CLI (`but`) for all git write operations (commit, branch, push, pull, stash, etc.) instead of `git` write commands.
-- **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()`, register it in `internal/app/app.go`, and add the package to `arch-go.yml` if creating a new package under `internal/backends/`.
+- **New backend**: implement the `internal/domain` interface in `internal/backends/<domain>/`, export a `registry.Factory` with `Priority` and `Probe()` (return `registry.OtherDesktop` on other desktops), register it in `internal/app/app.go`, and add the package to `arch-go.yml` if creating a new package under `internal/backends/`.
 - **New domain**: also update `knownDomains` in `internal/config/config.go`, `Env` + `Registries()` in `internal/cli/env.go`, `NewRootCmd()` in `internal/app/app.go`, and `arch-go.yml` (for the new backend and CLI packages).
 - **New TUI tab**: implement `tui.Tab` in `internal/tui/tabs/<name>/`, register it in `buildTUITabs` in `internal/app/tui_cmd.go`, and add the tab package to `arch-go.yml`.
 - **CLI flags & output**:

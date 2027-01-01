@@ -11,12 +11,11 @@ import (
 )
 
 const (
-	envDisplay           = "DISPLAY"
-	envXDGConfigHome     = "XDG_CONFIG_HOME"
-	envXDGDataHome       = "XDG_DATA_HOME"
-	envXDGDataDirs       = "XDG_DATA_DIRS"
-	envXDGCurrentDesktop = "XDG_CURRENT_DESKTOP"
-	defaultXDGDataDirs   = "/usr/local/share:/usr/share"
+	envDisplay         = "DISPLAY"
+	envXDGConfigHome   = "XDG_CONFIG_HOME"
+	envXDGDataHome     = "XDG_DATA_HOME"
+	envXDGDataDirs     = "XDG_DATA_DIRS"
+	defaultXDGDataDirs = "/usr/local/share:/usr/share"
 )
 
 type cursorEnv struct {
@@ -83,20 +82,6 @@ func (e cursorEnv) iconSearchDirs() []string {
 		dirs = append(dirs, filepath.Join(dd, "icons"))
 	}
 	return dirs
-}
-
-func isGNOMEDesktop(getenv func(string) string) bool {
-	desktop := strings.ToLower(getenv(envXDGCurrentDesktop))
-	if desktop == "" {
-		return false
-	}
-	for tok := range strings.SplitSeq(desktop, ":") {
-		switch strings.TrimSpace(tok) {
-		case "gnome", "cinnamon", "unity", "budgie", "pantheon":
-			return true
-		}
-	}
-	return false
 }
 
 func listInstalledThemes(env cursorEnv, activeTheme string) ([]domain.CursorTheme, error) {

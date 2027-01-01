@@ -27,13 +27,7 @@ func XwallpaperFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn
 		Name:     xwallpaperBackendName,
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
-			if env.getenv(envDisplay) == "" {
-				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
-			}
-			if ok, _ := execx.HasCommand(r, xwallpaperBackendName); !ok {
-				return registry.Missing("xwallpaper")
-			}
-			return registry.OK("X11 session with xwallpaper")
+			return probeRootWindow(r, env.getenv, xwallpaperBackendName)
 		},
 		New: func() (domain.Background, error) {
 			return &xwallpaperBackend{r: r, env: env}, nil

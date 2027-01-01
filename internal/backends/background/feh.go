@@ -27,13 +27,7 @@ func FehFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn func()
 		Name:     fehBackendName,
 		Priority: 90,
 		Probe: func() registry.ProbeResult {
-			if env.getenv(envDisplay) == "" {
-				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
-			}
-			if ok, _ := execx.HasCommand(r, fehBackendName); !ok {
-				return registry.Missing("feh")
-			}
-			return registry.OK("X11 session with feh")
+			return probeRootWindow(r, env.getenv, fehBackendName)
 		},
 		New: func() (domain.Background, error) {
 			return &fehBackend{r: r, env: env}, nil

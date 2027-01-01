@@ -63,7 +63,7 @@ func newCursorCmd(env *cli.Env) *cobra.Command {
 	}
 
 	getCmd := &cobra.Command{
-		Use:   "get",
+		Use:   useGet,
 		Short: "Show current cursor theme and size",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {

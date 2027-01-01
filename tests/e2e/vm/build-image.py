@@ -84,9 +84,12 @@ if [[ "$DE" == "gnome" ]]; then
   )
 else
   DE_PKGS=(
+    breeze-cursor-theme
+    kde-style-breeze-data
     kscreen
     kwin-wayland
     kwin-x11
+    plasma-desktop
     plasma-workspace
     powerdevil
     qdbus-qt6

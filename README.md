@@ -18,12 +18,19 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 - `VERSION` — release tag to install (defaults to the latest GitHub release).
 - `INSTALL_DIR` — destination directory (defaults to `/usr/local/bin` if writable, otherwise `~/.local/bin`).
 
+## Desktop support
+
+`conf` works on GNOME, KDE Plasma, XFCE, Cinnamon, MATE, Budgie, LXQt, LXDE, COSMIC, Pantheon, Deepin, Unity,
+Enlightenment, standalone X11 window managers and wlroots compositors. See [what works on each](docs/desktop-support.md) and
+the [implementation notes](docs/implementation-notes.md). Only GNOME and KDE Plasma 6 are tested on a real desktop.
+
 ## Architecture
 
 - **Composition Root** (`internal/app`): wires registries, config, root Cobra command, `doctor`, `config`, and `version`. Explicit backend registration lives in `internal/app/app.go` (no hidden `init()` side effects).
 - **CLI Command Groups** (`internal/cli/<group>`): one package per top-level command (`audio`, `display`, `session`, `power`, `bluetooth`, `notify`, `default-apps`, `default-dirs`, `personalization`) sharing `internal/cli` runtime helpers (`Env`, `NewBoolSwitchCmd`, scoped `--backend` flags, JSON/table output).
-- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`, `background.go`, `cursor.go`).
-- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`, `background`, `cursor`).
+- **Domain Interfaces** (`internal/domain`): pure interfaces and types split per capability (`audio.go`, `display.go`, `backlight.go`, `session.go`, `idle.go`, `power.go`, `battery.go`, `bluetooth.go`, `notify.go`, `defaultapps.go`, `defaultdirs.go`, `background.go`, `cursor.go`, `colorscheme.go`).
+- **Backends** (`internal/backends/<domain>`): one package per registry (`audio`, `display`, `backlight`, `session`, `idle` for both `screen-off` and `sleep`, `power`, `battery`, `bluetooth`, `notify`, `defaultapps`, `defaultdirs`, `background`, `cursor`, `colorscheme`).
+- **CLI tool wrappers** (`internal/tools/<tool>`): shared clients for `gsettings`, KConfig, `xfconf-query`, `busctl` and other desktop settings stores, plus idle tools and screen lockers for window managers. `internal/desktop` detects the session for backend probes.
 - **Generic Factory + Registry** (`internal/registry`): `Registry[T]` and `Factory[T]{Name, Priority, Probe, New}` with `Detect(override)` and `Inspect(override)`.
 - Resolution order: scoped `--backend` flag > `[backends]` in `~/.config/conf/config.toml` > highest-priority factory whose `Probe()` returns `OK`.
 - Built with:
@@ -69,10 +76,10 @@ conf display brightness set 50%      # set screen brightness
 conf display brightness up 10%       # increase screen brightness
 conf display brightness down 10%     # decrease screen brightness
 
-conf session idle get                # show screen sleep and screensaver state
-conf session idle set 10m            # turn screen off after 10m (or `0`/`off`/`never`)
-conf session idle set --standby 5m --suspend 10m --off 15m
-conf session idle toggle             # get/on/off/toggle screen sleep
+conf session idle get                # show when the screen turns off and the computer sleeps
+conf session idle screen-off set 10m # turn the screen off after 10m idle (or `never`)
+conf session idle sleep set 30m      # go to sleep after 30m idle (or `never`)
+conf session idle sleep set --ac never --battery 15m  # separate timeouts per power source
 conf session screensaver toggle      # get/on/off/toggle screensaver
 conf session screensaver set 10m     # set screensaver timeout (or `0`/`off`/`never`)
 
@@ -107,11 +114,12 @@ conf personalization background set --bg-color '#1e1e2e'   # set solid backgroun
 conf personalization cursor list                           # list installed cursor themes
 conf personalization cursor get                            # show active cursor theme, size, and target sync status
 conf personalization cursor set Bibata-Modern-Classic --size 24  # change cursor theme and/or size (--force, --dry-run)
+conf personalization color-scheme set dark                 # prefer dark or light apps (or `default`)
 ```
 
-When a domain has no usable backend, the error output and `conf doctor` name the package to install, or the service to check, without printing install commands. `conf doctor` marks unusable tools as `missing`, `unreachable`, `n/a` (wrong session, desktop or hardware) or `unavailable`.
+When a domain has no usable backend, the error output and `conf doctor` name the package to install, or the service to check, without printing install commands. `conf doctor` lists backends for other desktops on one line (use `--json` for all of them) and marks unusable tools as `missing`, `unreachable`, `n/a` (wrong session, desktop or hardware) or `unavailable`.
 
-Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`).
+Add `--json` to any command for script/`dwmbar` consumption, or `--backend <name>` on the relevant command/subgroup to force a specific backend (e.g. `conf audio --backend pactl volume get`, `conf display brightness --backend sysfs get`, `conf power battery --backend upower get`, `conf personalization background --backend xwallpaper set ...`, `conf personalization cursor --backend xcursor list`). Note that `display`, `power`, and `personalization` put `--backend` on their subcommands (`display monitor`/`arrange`/`profile`/`brightness`, `power profile`/`battery`, `personalization background`/`cursor`/`color-scheme`).
 
 ## Color output
 

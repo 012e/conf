@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"conf/internal/desktop"
 	"conf/internal/domain"
 	"conf/internal/execx"
 	"conf/internal/registry"
+	"conf/internal/tools/gsettings"
 )
 
 const xcursorBackendName = "xcursor"
@@ -31,6 +33,10 @@ func XcursorFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn fu
 		Name:     xcursorBackendName,
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
+			// Plasma keeps its own cursor setting and ignores these files.
+			if desktop.ProbePlasma(env.getenv).OK {
+				return registry.NotApplicable("KDE Plasma ignores cursor config files (use the plasma backend)")
+			}
 			home, err := env.homeDir()
 			if err != nil {
 				return registry.Fail("cannot resolve home directory: " + err.Error())
@@ -231,13 +237,13 @@ func (b *xcursorBackend) SetCursor(opts domain.CursorSetOptions) (domain.CursorS
 		}
 
 		if b.r != nil {
-			if ok, _ := execx.HasCommand(b.r, gsettingsBackendName); ok {
-				if found, err := hasGsettingsSchema(b.r, gnomeInterfaceSchema); err == nil && found {
-					_, _ = b.r.Run(gsettingsBackendName, "set", gnomeInterfaceSchema, "cursor-theme", theme)
-					_, _ = b.r.Run(gsettingsBackendName, "set", gnomeInterfaceSchema, "cursor-size", strconv.Itoa(size))
-				}
+			// Best effort: GTK apps may follow the GNOME keys even outside GNOME.
+			if c := gsettings.New(b.r); c.Probe(gnomeInterfaceSchema).OK {
+				_ = c.Set(gnomeInterfaceSchema, "cursor-theme", theme)
+				_ = c.SetInt(gnomeInterfaceSchema, "cursor-size", size)
 			}
 		}
+		warnings = append(warnings, b.applyToCompositor(theme, size)...)
 		warnings = append(warnings, "already-running applications may need to be restarted to apply the new cursor")
 	}
 

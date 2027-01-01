@@ -38,6 +38,8 @@ type ProbeResult struct {
 	Reason string
 	Kind   FailKind
 	Tool   string
+	// OtherDesktop is set by the OtherDesktop constructor.
+	OtherDesktop bool
 }
 
 // OK returns a passing ProbeResult with an optional reason.
@@ -65,13 +67,19 @@ func NotApplicable(reason string) ProbeResult {
 	return ProbeResult{Kind: KindNotApplicable, Reason: reason}
 }
 
+// OtherDesktop is NotApplicable for a backend that serves a desktop other than the running one.
+// Text output folds these together, because there are many and none of them can be fixed.
+func OtherDesktop(reason string) ProbeResult {
+	return ProbeResult{Kind: KindNotApplicable, Reason: reason, OtherDesktop: true}
+}
+
 // failure converts a failing probe result into a BackendFailure.
 func (p ProbeResult) failure(name string) BackendFailure {
 	kind := p.Kind
 	if kind == "" {
 		kind = KindUnavailable
 	}
-	return BackendFailure{Name: name, Kind: kind, Tool: p.Tool, Reason: p.Reason}
+	return BackendFailure{Name: name, Kind: kind, Tool: p.Tool, Reason: p.Reason, OtherDesktop: p.OtherDesktop}
 }
 
 // BackendFailure explains why a single backend could not be used.
@@ -80,6 +88,8 @@ type BackendFailure struct {
 	Kind   FailKind
 	Tool   string
 	Reason string
+	// OtherDesktop marks a backend that serves a desktop other than the running one.
+	OtherDesktop bool
 }
 
 // NoBackendError reports that no usable backend was found for a domain.
@@ -90,13 +100,20 @@ type NoBackendError struct {
 }
 
 func (e *NoBackendError) Error() string {
-	reasons := make([]string, len(e.Failures))
-	for i, f := range e.Failures {
-		if e.Backend != "" {
-			reasons[i] = f.Reason
-		} else {
-			reasons[i] = f.Name + ": " + f.Reason
+	reasons := make([]string, 0, len(e.Failures))
+	var others []string
+	for _, f := range e.Failures {
+		switch {
+		case e.Backend != "":
+			reasons = append(reasons, f.Reason)
+		case f.OtherDesktop:
+			others = append(others, f.Name)
+		default:
+			reasons = append(reasons, f.Name+": "+f.Reason)
 		}
+	}
+	if len(others) > 0 {
+		reasons = append(reasons, "for other desktops: "+strings.Join(others, ", "))
 	}
 	joined := strings.Join(reasons, "; ")
 	if e.Backend != "" {
@@ -126,6 +143,8 @@ type BackendReport struct {
 	Tool string   `json:"tool,omitempty"`
 	// Package is not set by the registry; the app layer fills it.
 	Package string `json:"package,omitempty"`
+	// OtherDesktop lets text output fold the backend away. JSON consumers have Kind and Reason.
+	OtherDesktop bool `json:"-"`
 }
 
 // DomainReport captures the full inspection outcome for a domain registry.
@@ -306,7 +325,7 @@ func (r *Registry[T]) Inspect(override string) DomainReport {
 		}
 		if !res.OK {
 			failed := res.failure(f.Name)
-			br.Kind, br.Tool = failed.Kind, failed.Tool
+			br.Kind, br.Tool, br.OtherDesktop = failed.Kind, failed.Tool, failed.OtherDesktop
 		}
 		if override != "" && f.Name == override {
 			overrideFound = true

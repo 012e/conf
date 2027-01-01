@@ -65,61 +65,37 @@ func TestSessionScreensaverAndSleep(t *testing.T) {
 	if ssSet0.ScreenSaver || ssSet0.ScreenSaverSec != 0 {
 		t.Fatalf("expected screensaver disabled (0s) after 'set 0': %+v", ssSet0)
 	}
+}
 
-	idleText := testkit.MustRunConf(t, []string{"session", "idle", "get"}, env...)
-	if !strings.Contains(idleText.Stdout, "screen-sleep:") || !strings.Contains(idleText.Stdout, "screensaver:") {
-		t.Errorf("unexpected session idle get text output: %q", idleText.Stdout)
+func TestXsetScreenOff(t *testing.T) {
+	t.Parallel() // sole xset DPMS mutator
+	requireX11Session(t)
+	requireTool(t, "xset")
+	_, env := testkit.IsolatedConfigOpts(t)
+	screenOff := func(args ...string) domain.IdleTimeouts {
+		t.Helper()
+		full := append([]string{"--json", "session", "idle", "screen-off", "--backend", "xset"}, args...)
+		return testkit.MustJSON[domain.IdleTimeouts](t, testkit.MustRunConf(t, full, env...).Stdout)
 	}
 
-	// DPMS idle round-trip: Xvfb may or may not include the DPMS extension.
+	orig := screenOff("get")
+	if orig.Backend != "xset" {
+		t.Fatalf("expected xset backend, got %q", orig.Backend)
+	}
+
+	// Xvfb may or may not include the DPMS extension.
 	xsetQ := testkit.MustRunTool(t, "xset", "q")
 	if !strings.Contains(xsetQ, "DPMS (") || strings.Contains(xsetQ, "Server does not have the DPMS Extension") {
-		t.Log("Xvfb does not support the DPMS extension; verifying session idle get still parses cleanly")
-		st := testkit.MustJSON[domain.SessionState](t, testkit.MustRunConf(t, []string{"--json", "session", "idle", "get"}, env...).Stdout)
-		if st.Backend != "xset" {
-			t.Errorf("idle get backend = %q, want xset", st.Backend)
-		}
-		return
-	}
-
-	if strings.Contains(xsetQ, "DPMS is disabled") || strings.Contains(xsetQ, "server does not have extension for +dpms") {
-		requireOrSkip(t, false, "DPMS extension disabled on X server")
+		t.Skip("X server does not support the DPMS extension")
 	}
 
 	t.Cleanup(func() {
-		_ = testkit.RunConf(t, []string{
-			"session", "idle", "set",
-			"--standby", strconv.Itoa(orig.StandbySec),
-			"--suspend", strconv.Itoa(orig.SuspendSec),
-			"--off", strconv.Itoa(orig.OffSec),
-		}, env...)
-		mode := "off"
-		if orig.Enabled {
-			mode = "on"
-		}
-		_ = testkit.RunConf(t, []string{"session", "idle", mode}, env...)
+		_ = testkit.RunConf(t, []string{"session", "idle", "screen-off", "--backend", "xset", "set", strconv.Itoa(orig.ACSec)}, env...)
 	})
-
-	idleOn := testkit.MustJSON[domain.SessionState](t, testkit.MustRunConf(t, []string{"--json", "session", "idle", "on"}, env...).Stdout)
-	if !idleOn.Enabled {
-		t.Fatalf("expected idle enabled after 'on': %+v", idleOn)
+	if st := screenOff("set", "10m"); st.ACSec != 600 || st.BatterySec != 600 {
+		t.Fatalf("expected 600s after 'set 10m': %+v", st)
 	}
-	idleOff := testkit.MustJSON[domain.SessionState](t, testkit.MustRunConf(t, []string{"--json", "session", "idle", "off"}, env...).Stdout)
-	if idleOff.Enabled {
-		t.Fatalf("expected idle disabled after 'off': %+v", idleOff)
-	}
-	idleTog := testkit.MustJSON[domain.SessionState](t, testkit.MustRunConf(t, []string{"--json", "session", "idle", "toggle"}, env...).Stdout)
-	if !idleTog.Enabled {
-		t.Fatalf("expected idle enabled after 'toggle': %+v", idleTog)
-	}
-
-	idleSet10m := testkit.MustJSON[domain.SessionState](t, testkit.MustRunConf(t, []string{"--json", "session", "idle", "set", "10m"}, env...).Stdout)
-	if !idleSet10m.Enabled || idleSet10m.StandbySec != 0 || idleSet10m.SuspendSec != 0 || idleSet10m.OffSec != 600 {
-		t.Fatalf("expected idle on (off 600s, standby/suspend 0) after 'set 10m': %+v", idleSet10m)
-	}
-
-	idleSetStaged := testkit.MustJSON[domain.SessionState](t, testkit.MustRunConf(t, []string{"--json", "session", "idle", "set", "--standby", "5m", "--suspend", "10m", "--off", "15m"}, env...).Stdout)
-	if !idleSetStaged.Enabled || idleSetStaged.StandbySec != 300 || idleSetStaged.SuspendSec != 600 || idleSetStaged.OffSec != 900 {
-		t.Fatalf("expected idle on (300/600/900) after staged 'set': %+v", idleSetStaged)
+	if st := screenOff("set", "never"); st.ACSec != 0 || st.BatterySec != 0 {
+		t.Fatalf("expected never after 'set never': %+v", st)
 	}
 }

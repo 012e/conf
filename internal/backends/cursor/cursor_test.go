@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"conf/internal/domain"
+	"conf/internal/execx"
 	"conf/internal/registry"
 )
 
@@ -182,6 +183,34 @@ func TestXcursorGetSetDriftAndPreserve(t *testing.T) {
 	}
 	if themes[1].Name != "Bibata-Modern-Classic" || !themes[1].Active {
 		t.Errorf("unexpected theme 1: %+v", themes[1])
+	}
+}
+
+func TestDesktopSelection(t *testing.T) {
+	t.Parallel()
+	_, _, _, base, homeFn := setupCursorEnv(t)
+	runner := &fakeRunner{bins: map[string]bool{"gsettings": true}}
+
+	for _, tc := range []struct {
+		desktop string
+		factory func(execx.Runner, func(string) string, func() (string, error)) registry.Factory[domain.Cursor]
+		ok      bool
+	}{
+		{"KDE", XcursorFactoryWithEnv, false},
+		{"XFCE", XcursorFactoryWithEnv, true},
+		{"X-Cinnamon", GsettingsFactoryWithEnv, false},
+		{"Cinnamon", GsettingsFactoryWithEnv, false},
+	} {
+		getenv := func(k string) string {
+			if k == "XDG_CURRENT_DESKTOP" {
+				return tc.desktop
+			}
+			return base(k)
+		}
+		res := tc.factory(runner, getenv, homeFn).Probe()
+		if res.OK != tc.ok || (!tc.ok && res.Kind != registry.KindNotApplicable) {
+			t.Errorf("%s: probe = %+v, want ok=%v", tc.desktop, res, tc.ok)
+		}
 	}
 }
 
