@@ -58,7 +58,7 @@ These use system services, kernel interfaces or shared standards, so they do not
 | Budgie | 2 | ⚠️ [10] | ✅ | ✅ | ⚠️ [2] | ✅ | ✅ [9] | ✅ | ✅ [3] |
 | Pantheon | 2 | ⚠️ [10] | ✅ | ✅ | ⚠️ [2] | ✅ | ✅ | ✅ | ✅ [3] |
 | Unity (X11) | 2 | ⚠️ [10] | ✅ | ✅ | ⚠️ [2] | ✅ | ✅ | ⚠️ [5] | ❌ |
-| LXQt | 2 | ⚠️ [10] | ✅ | ✅ [11] | ✅ [11] | ✅ | ⚠️ [9] | ❌ | ✅ [3] |
+| LXQt | 2 | ⚠️ [10] | ✅ [11] | ✅ [11] | ✅ [11] | ✅ | ⚠️ [9] | ❌ | ✅ [3] |
 | LXDE (X11) | 2 | ⚠️ [10] | ✅ | ✅ [4] | ✅ | ⚠️ [12] | ✅ | ⚠️ [5] | ✅ [6] |
 | COSMIC | 2 | ✅ [7] | ✅ | ✅ | ❌ | ✅ | ⚠️ [9] | ✅ | ✅ [3] |
 | Deepin (X11) | 2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ [5] | ✅ |
@@ -88,6 +88,7 @@ cursor files and dark/light mode; Deepin lacks display layout unless it supports
     own value, and the change is lost at logout. On Wayland, display layout on XFCE, LXQt and Budgie uses `wlr-randr`,
     and on Pantheon the same interface as GNOME [1].
 11. **LXQt has one idle action per power source.** Lock and sleep cannot both be set for the same one.
+    Before LXQt 2.4, turning the screen off uses that action too, so only one of the three can be set.
 12. **Wallpaper.** PCManFM on LXDE changes only the first monitor. Enlightenment cannot report its wallpaper, so `get`
     shows the last one that `conf` set.
 

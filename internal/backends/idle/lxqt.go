@@ -36,7 +36,7 @@ func LxqtSleepFactoryWithEnv(r execx.Runner, getenv func(string) string, home fu
 
 // lxqtAction reads and changes one idle action in the power settings.
 type lxqtAction struct {
-	get func(c *lxqtpower.Config, s lxqtpower.Source) int
+	get func(c *lxqtpower.Config, s lxqtpower.Source) (int, error)
 	set func(c *lxqtpower.Config, s lxqtpower.Source, sec int) error
 	// minSec is the shortest time the daemon accepts.
 	minSec int
@@ -46,10 +46,7 @@ type lxqtAction struct {
 
 var lxqtScreenOff = lxqtAction{
 	get: (*lxqtpower.Config).ScreenOffTime,
-	set: func(c *lxqtpower.Config, s lxqtpower.Source, sec int) error {
-		c.SetScreenOffTime(s, sec)
-		return nil
-	},
+	set: (*lxqtpower.Config).SetScreenOffTime,
 	// A minute itself means never.
 	minSec: lxqtpower.MonitorNever + 1,
 	check: func(getenv func(string) string, home func() (string, error), sec int) error {
@@ -65,11 +62,11 @@ var lxqtScreenOff = lxqtAction{
 }
 
 var lxqtSleep = lxqtAction{
-	get: func(c *lxqtpower.Config, s lxqtpower.Source) int {
+	get: func(c *lxqtpower.Config, s lxqtpower.Source) (int, error) {
 		if a := c.Action(s); a != lxqtpower.ActionSuspend && a != lxqtpower.ActionHibernate {
-			return 0
+			return 0, nil
 		}
-		return c.ActionTime(s)
+		return c.ActionTime(s), nil
 	},
 	set: func(c *lxqtpower.Config, s lxqtpower.Source, sec int) error {
 		action := c.Action(s)
@@ -83,9 +80,8 @@ var lxqtSleep = lxqtAction{
 		if action == lxqtpower.ActionLock {
 			return errors.New("LXQt has one idle action per power source and it locks the screen; turn the screensaver off first")
 		}
-		if off := c.ScreenOffTime(s); action == lxqtpower.ActionMonitorOff {
-			// Keep turning the screen off now that the action slot is needed.
-			c.SetScreenOffTime(s, off)
+		if err := c.FreeAction(s); err != nil {
+			return err
 		}
 		if action != lxqtpower.ActionHibernate {
 			c.SetAction(s, lxqtpower.ActionSuspend)
@@ -102,12 +98,13 @@ func lxqtFactory(r execx.Runner, getenv func(string) string, home func() (string
 		Priority: 110,
 		Probe:    func() registry.ProbeResult { return lxqtpower.Probe(r, getenv, home) },
 		New: func() (domain.IdleTimer, error) {
-			return &lxqtTimer{getenv: getenv, home: home, action: action}, nil
+			return &lxqtTimer{r: r, getenv: getenv, home: home, action: action}, nil
 		},
 	}
 }
 
 type lxqtTimer struct {
+	r      execx.Runner
 	getenv func(string) string
 	home   func() (string, error)
 	action lxqtAction
@@ -115,13 +112,19 @@ type lxqtTimer struct {
 
 // Status implements domain.IdleTimer.
 func (b *lxqtTimer) Status() (domain.IdleTimeouts, error) {
-	c, err := lxqtpower.Load(b.getenv, b.home)
+	c, err := lxqtpower.Load(b.r, b.getenv, b.home)
 	if err != nil {
 		return domain.IdleTimeouts{}, err
 	}
 	st := domain.IdleTimeouts{Backend: lxqtName}
-	if c.WatcherEnabled() {
-		st.ACSec, st.BatterySec = b.action.get(c, lxqtpower.AC), b.action.get(c, lxqtpower.Battery)
+	if !c.WatcherEnabled() {
+		return st, nil
+	}
+	if st.ACSec, err = b.action.get(c, lxqtpower.AC); err != nil {
+		return domain.IdleTimeouts{}, err
+	}
+	if st.BatterySec, err = b.action.get(c, lxqtpower.Battery); err != nil {
+		return domain.IdleTimeouts{}, err
 	}
 	return st, nil
 }
@@ -149,7 +152,7 @@ func (b *lxqtTimer) SetTimeouts(update domain.IdleTimeoutUpdate) (domain.IdleTim
 			}
 		}
 	}
-	c, err := lxqtpower.Load(b.getenv, b.home)
+	c, err := lxqtpower.Load(b.r, b.getenv, b.home)
 	if err != nil {
 		return domain.IdleTimeouts{}, err
 	}

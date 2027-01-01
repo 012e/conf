@@ -53,7 +53,7 @@ func TestLxqtIdle(t *testing.T) {
 	sec := func(v int) *int { return &v }
 	for _, tc := range []struct {
 		name, settings string
-		sleep          bool
+		sleep, old     bool
 		update         domain.IdleTimeoutUpdate
 		want           [2]int
 		wantErr        string
@@ -61,6 +61,19 @@ func TestLxqtIdle(t *testing.T) {
 		{name: "screen-off", update: domain.IdleTimeoutUpdate{ACSec: sec(300)}, want: [2]int{300, 0}},
 		{name: "screen-off replaces monitor action", settings: "idlenessACAction=5\n",
 			update: domain.IdleTimeoutUpdate{ACSec: sec(0)}},
+		{name: "old screen-off", old: true, update: domain.IdleTimeoutUpdate{ACSec: sec(300), BatterySec: sec(90)}, want: [2]int{300, 90}},
+		{name: "old screen-off never", old: true, settings: "idlenessACAction=5\nidlenessBatteryAction=5\n",
+			update: domain.IdleTimeoutUpdate{ACSec: sec(0)}, want: [2]int{0, 900}},
+		{name: "old screen-off never keeps lock", old: true, settings: "idlenessACAction=-2\n", update: domain.IdleTimeoutUpdate{ACSec: sec(0)}},
+		{name: "old screen-off refuses to replace lock", old: true, settings: "idlenessACAction=-2\n",
+			update: domain.IdleTimeoutUpdate{ACSec: sec(300)}, wantErr: "already in use"},
+		{name: "old screen-off refuses to replace sleep", old: true, settings: "idlenessBatteryAction=4\n",
+			update: domain.IdleTimeoutUpdate{BatterySec: sec(300)}, wantErr: "already in use"},
+		{name: "old sleep refuses to replace screen-off", old: true, sleep: true, settings: "idlenessACAction=5\n",
+			update: domain.IdleTimeoutUpdate{ACSec: sec(600)}, wantErr: "turns the screen off"},
+		{name: "sleep moves monitor action", sleep: true, settings: "idlenessACAction=5\n",
+			update: domain.IdleTimeoutUpdate{ACSec: sec(600)}, want: [2]int{600, 0}},
+		{name: "screen-off beside lock", settings: "idlenessACAction=-2\n", update: domain.IdleTimeoutUpdate{ACSec: sec(300)}, want: [2]int{300, 0}},
 		{name: "screen-off one minute", update: domain.IdleTimeoutUpdate{ACSec: sec(60)}, wantErr: "invalid argument"},
 		{name: "sleep", sleep: true, update: domain.IdleTimeoutUpdate{ACSec: sec(600), BatterySec: sec(90)}, want: [2]int{600, 90}},
 		{name: "sleep off", sleep: true, settings: "idlenessACAction=4\nidlenessBatteryAction=1\n",
@@ -76,7 +89,14 @@ func TestLxqtIdle(t *testing.T) {
 			if tc.sleep {
 				factory = LxqtSleepFactoryWithEnv
 			}
-			timer, err := factory(&xfconftest.Runner{}, getenv, home).New()
+			version := "2.4.0"
+			if tc.old {
+				version = "2.1.0"
+			}
+			r := &xfconftest.Runner{Output: map[string]string{
+				"lxqt-powermanagement --version": "lxqt-powermanagement " + version + "\nliblxqt   " + version + "\nQt        6.8.2\n",
+			}}
+			timer, err := factory(r, getenv, home).New()
 			if err != nil {
 				t.Fatal(err)
 			}

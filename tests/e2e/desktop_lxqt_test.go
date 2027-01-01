@@ -45,6 +45,11 @@ func lxqtSpec(string) desktopSpec {
 				return configValue(t, "lxqt/session.conf", "Mouse", "cursor_theme") +
 					" " + configValue(t, "lxqt/session.conf", "Mouse", "cursor_size")
 			},
+			setScreenOff: func(t *testing.T) string {
+				t.Helper()
+				// LXQt::Power::PowerMonitorOff. Debian 13 has 2.1, which has no separate monitor time.
+				return lxqtIdleSec(t, "AC", "5") + "/" + lxqtIdleSec(t, "Battery", "5")
+			},
 			setSleep: func(t *testing.T) string {
 				t.Helper()
 				// LXQt::Power::PowerSuspend.
@@ -71,19 +76,17 @@ func lxqtSpec(string) desktopSpec {
 		unsupported: map[string]string{
 			setColorScheme: "LXQt has no dark/light setting",
 			setPortal:      "LXQt's portal does not report a color scheme",
-			// Product bug: conf reports success, but nothing reads the keys that it writes.
-			setScreenOff: "conf writes monitorIdleness*Time, which lxqt-powermanagement reads from 2.4 on; Debian 13 has 2.1",
-			seeScreenOff: "conf cannot set screen-off on lxqt-powermanagement 2.1 (see screen-off)",
 		},
 		paused:      "true",
 		resumed:     "false",
 		cursorTheme: gnomeCursorTheme,
 		// The settings hold at most 59:59.
-		sleepSec:    3300,
-		autoLockSec: 3300,
-		splitIdle:   map[string]bool{setSleep: true},
-		moveMonitor: moveByXrandr,
-		shortestSec: map[string]int{seeAutoLock: 60, seeSleep: 60},
+		screenOffSec: 3300,
+		sleepSec:     3300,
+		autoLockSec:  3300,
+		splitIdle:    map[string]bool{setScreenOff: true, setSleep: true},
+		moveMonitor:  moveByXrandr,
+		shortestSec:  map[string]int{seeScreenOff: 61, seeAutoLock: 60, seeSleep: 60},
 		// LXQt locks with `xdg-screensaver lock`, which asks XScreenSaver.
 		locked: xscreensaverLocked,
 		unlock: func(t *testing.T) {
@@ -167,6 +170,13 @@ func TestLXQtOneIdleActionPerSource(t *testing.T) {
 	testkit.AssertCleanJSONError(t, testkit.RunConf(t, append(setSleepTo, sec)), 1, "it locks the screen")
 	if got := sleep(t) + " " + lock(t); got != "0/0 "+sec {
 		t.Fatalf("sleep and auto-lock = %q after refusing sleep", got)
+	}
+
+	// Before 2.4, screen-off needs the same action.
+	screenOff := []string{"--json", "session", "idle", setScreenOff, "set", sec}
+	testkit.AssertCleanJSONError(t, testkit.RunConf(t, screenOff), 1, "already in use")
+	if got := lock(t); got != sec {
+		t.Fatalf("auto-lock = %q after refusing screen-off", got)
 	}
 
 	testkit.MustRunConf(t, append(screensaver, "off"))

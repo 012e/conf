@@ -82,6 +82,16 @@ func TestLxqtSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	runDesktopSession(t, b, []desktopSessionStep{{name: "sleep takes the slot", run: desktopSessionTimeout(300), wantErr: "set to sleep"}})
+
+	for version, wantErr := range map[string]string{"2.1.0": "turns the screen off", "2.4.0": ""} {
+		getenv, home = desktopTestHome(t, "LXQt", conf, "[General]\nenableIdlenessWatcher=true\nidlenessACAction=5\n")
+		r := &xfconftest.Runner{Output: map[string]string{"lxqt-powermanagement --version": "lxqt-powermanagement " + version + "\n"}}
+		b, err = LxqtFactoryWithEnv(r, getenv, home).New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		runDesktopSession(t, b, []desktopSessionStep{{name: version + " screen-off takes the slot", run: desktopSessionTimeout(300), on: true, sec: 300, wantErr: wantErr}})
+	}
 }
 
 func TestXfceSession(t *testing.T) {
