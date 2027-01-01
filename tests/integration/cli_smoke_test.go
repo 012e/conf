@@ -58,7 +58,7 @@ func TestCLIBinaryContract(t *testing.T) {
 			{"no-such-command"},
 			{"--no-such-flag"},
 			{"--color", "purple", "version"},
-			{"display", "--backend", "xrandr"},
+			{"display", "--backend", "sysfs"},
 			{"power", "--backend", "powerprofilesctl"},
 		}
 		for _, args := range usageCases {
