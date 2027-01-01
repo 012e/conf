@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Docker E2E suite against virtual X11, dunst, PulseAudio, and PipeWire."""
+"""Run the Docker E2E suite against PulseAudio and PipeWire."""
 
 from __future__ import annotations
 
@@ -17,14 +17,7 @@ from typing import IO
 
 REQUIRED_CMDS = (
     "dbus-run-session",
-    "dbus-send",
     "go",
-    "Xvfb",
-    "xrandr",
-    "xset",
-    "dunst",
-    "dunstctl",
-    "notify-send",
     "pulseaudio",
     "pactl",
     "amixer",
@@ -109,26 +102,6 @@ def cmd_succeeds(cmd: list[str], env: dict[str, str] | None = None) -> bool:
         check=False,
     )
     return res.returncode == 0
-
-
-def dbus_has_owner(name: str) -> bool:
-    res = subprocess.run(
-        [
-            "dbus-send",
-            "--session",
-            "--dest=org.freedesktop.DBus",
-            "--type=method_call",
-            "--print-reply",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus.NameHasOwner",
-            f"string:{name}",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        check=False,
-    )
-    return res.returncode == 0 and "boolean true" in res.stdout
 
 
 def dump_log(path: Path | None) -> None:
@@ -230,8 +203,6 @@ def main(argv: list[str] | None = None) -> int:
             ["dbus-run-session", "--", sys.executable, script_path, *args],
         )
 
-    display = os.environ.get("DISPLAY") or ":99"
-    os.environ["DISPLAY"] = display
     xdg_runtime_dir = Path(tempfile.mkdtemp(prefix="conf-e2e-runtime-"))
     xdg_runtime_dir.chmod(0o700)
     os.environ["XDG_RUNTIME_DIR"] = str(xdg_runtime_dir)
@@ -244,8 +215,6 @@ def main(argv: list[str] | None = None) -> int:
     pa_runtime: Path | None = None
     pw_runtime: Path | None = None
 
-    xvfb_proc: subprocess.Popen[bytes] | None = None
-    dunst_proc: subprocess.Popen[bytes] | None = None
     pa_proc: subprocess.Popen[bytes] | None = None
     pw_proc: subprocess.Popen[bytes] | None = None
     wp_proc: subprocess.Popen[bytes] | None = None
@@ -254,45 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     log_handles: list[IO[bytes]] = []
 
     try:
-        # 1. Start virtual X11 display with RANDR + XTEST extensions.
-        xvfb_log = log_dir / "xvfb.log"
-        xvfb_proc, fh = start_daemon(
-            [
-                "Xvfb",
-                display,
-                "-screen",
-                "0",
-                "1920x1080x24",
-                "+extension",
-                "RANDR",
-                "+extension",
-                "XTEST",
-                "-noreset",
-                "-nolisten",
-                "tcp",
-            ],
-            xvfb_log,
-        )
-        log_handles.append(fh)
-        if not wait_for(
-            f"Xvfb ({display})", xvfb_log, 50, lambda: cmd_succeeds(["xset", "q"])
-        ):
-            return 1
-
-        # 2. Start dunst notification daemon on the virtual display + session D-Bus.
-        # Wait for NameHasOwner rather than calling dunstctl first, to avoid racing D-Bus auto-activation.
-        dunst_log = log_dir / "dunst.log"
-        dunst_proc, fh = start_daemon(["dunst"], dunst_log)
-        log_handles.append(fh)
-        if not wait_for(
-            "dunst",
-            dunst_log,
-            50,
-            lambda: dbus_has_owner("org.freedesktop.Notifications"),
-        ):
-            return 1
-
-        # 3. Start PulseAudio (-n skips host/udev/ALSA defaults) with two null sinks and two non-monitor remap sources.
+        # 1. Start PulseAudio (-n skips host/udev/ALSA defaults) with two null sinks and two non-monitor remap sources.
         pa_runtime = Path(tempfile.mkdtemp(prefix="conf-e2e-pa-"))
         pa_runtime.chmod(0o700)
         os.environ["PULSE_SERVER"] = f"unix:{pa_runtime}/native"
@@ -330,8 +261,8 @@ def main(argv: list[str] | None = None) -> int:
             encoding="utf-8",
         )
 
-        # 4. Run full e2e suite (CLI, config, doctor, Xvfb display/session, dunst, pactl, amixer).
-        print("=== Running e2e suite (CLI, Xvfb, dunst, PulseAudio) ===", flush=True)
+        # 2. Run the e2e suite (brightness, default apps and dirs, pactl, amixer).
+        print("=== Running e2e suite (PulseAudio) ===", flush=True)
         subprocess.run(
             [
                 "go",
@@ -347,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
             check=True,
         )
 
-        # 5. Stop PulseAudio and run wpctl e2e against headless PipeWire + WirePlumber (if available).
+        # 3. Stop PulseAudio and run wpctl e2e against headless PipeWire + WirePlumber (if available).
         stop_process(pa_proc)
         pa_proc = None
         shutil.rmtree(pa_runtime, ignore_errors=True)
@@ -544,8 +475,6 @@ def main(argv: list[str] | None = None) -> int:
             wp_proc,
             pw_proc,
             pa_proc,
-            dunst_proc,
-            xvfb_proc,
         ):
             stop_process(proc)
         for fh in log_handles:
