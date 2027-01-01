@@ -12,7 +12,6 @@ const (
 	DomainBattery     = "battery"
 	DomainBluetooth   = "bluetooth"
 	DomainWifi        = "wifi"
-	DomainNotify      = "notify"
 	DomainDefaultApps = "default-apps"
 	DomainDefaultDirs = "default-dirs"
 	DomainBackground  = "background"
