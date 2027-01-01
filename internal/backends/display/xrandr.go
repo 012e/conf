@@ -76,7 +76,7 @@ func ParseXrandrOutputs(out string) []domain.DisplayOutput {
 			o := domain.DisplayOutput{
 				Name:      m[1],
 				Connected: m[2] == "connected",
-				Primary:   m[3] == "primary",
+				Primary:   m[3] == optPrimary,
 			}
 			if m[4] != "" {
 				if idx := strings.Index(m[4], "+"); idx > 0 {

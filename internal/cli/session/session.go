@@ -9,24 +9,13 @@ import (
 
 // New builds the session command tree.
 func New(env *cli.Env) *cobra.Command {
-	var override string
 	cmd := &cobra.Command{
 		Use:   domain.DomainSession,
-		Short: "Manage idle screen sleep and screensaver",
+		Short: "Manage screen-off, sleep, and screensaver timeouts",
 	}
-	cli.AddBackendFlag(cmd, &override, domain.DomainSession)
-
-	detect := func() (domain.Session, error) {
-		b, _, err := env.Session.Detect(env.OverrideFor(domain.DomainSession, override))
-		if err != nil {
-			return nil, err
-		}
-		return b, nil
-	}
-
 	cmd.AddCommand(
-		newIdleCmd(env, detect),
-		newScreenSaverCmd(env, detect),
+		newIdleCmd(env),
+		newScreenSaverCmd(env),
 	)
 	return cmd
 }

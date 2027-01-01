@@ -75,15 +75,8 @@ func TestFehBackend(t *testing.T) {
 	state := t.TempDir()
 	getenv, homeFn := makeEnv(home, state, nil)
 
-	// Probe fails without DISPLAY.
-	noDisp := func(string) string { return "" }
-	f := FehFactoryWithEnv(&fakeRunner{bins: map[string]bool{"feh": true}}, noDisp, homeFn)
-	if res := f.Probe(); res.OK || !strings.Contains(res.Reason, "DISPLAY") {
-		t.Errorf("expected DISPLAY probe failure, got %+v", res)
-	}
-
 	// Probe fails without feh binary.
-	f = FehFactoryWithEnv(&fakeRunner{bins: map[string]bool{}}, getenv, homeFn)
+	f := FehFactoryWithEnv(&fakeRunner{bins: map[string]bool{}}, getenv, homeFn)
 	if res := f.Probe(); res.OK || !strings.Contains(res.Reason, "not found in PATH") {
 		t.Errorf("expected PATH probe failure, got %+v", res)
 	}
@@ -292,13 +285,128 @@ func TestGsettingsBackend(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SetBackground failed: %v", err)
 	}
-	if len(runner.calls) != 4 {
-		t.Fatalf("expected 4 gsettings calls, got %+v", runner.calls)
+	want := [][]string{
+		{"list-keys", gnomeBackgroundSchema},
+		{"set", gnomeBackgroundSchema, "picture-uri", "file:///tmp/test%20wall.png"},
+		{"set", gnomeBackgroundSchema, "picture-options", "scaled"},
+		{"set", gnomeBackgroundSchema, "primary-color", "#000000"},
 	}
-	if !slices.Equal(runner.calls[0].args, []string{"set", gnomeBackgroundSchema, "picture-uri", "file:///tmp/test%20wall.png"}) {
-		t.Errorf("call 0 = %+v", runner.calls[0])
+	if !slices.EqualFunc(runner.calls, want, func(c fakeCall, args []string) bool { return slices.Equal(c.args, args) }) {
+		t.Errorf("calls = %+v, want %v", runner.calls, want)
 	}
-	if !slices.Equal(runner.calls[2].args, []string{"set", gnomeBackgroundSchema, "picture-options", "scaled"}) {
-		t.Errorf("call 2 = %+v", runner.calls[2])
+}
+
+func TestGsettingsSet(t *testing.T) {
+	t.Parallel()
+	const dark = "picture-uri-dark"
+	tests := []struct {
+		name    string
+		opts    domain.BackgroundSetOptions
+		fail    string
+		want    []string
+		wantErr bool
+	}{
+		{name: "dark uri when present", opts: domain.BackgroundSetOptions{Path: "/tmp/it's 100%.png"}, want: []string{"picture-uri", dark, "picture-options"}},
+		{name: "solid color", opts: domain.BackgroundSetOptions{Color: "#112233"}, want: []string{"picture-options", "primary-color", "color-shading-type"}},
+		{name: "dark uri failure", opts: domain.BackgroundSetOptions{Path: "/tmp/a.png"}, fail: dark, wantErr: true},
+		{name: "color failure", opts: domain.BackgroundSetOptions{Color: "#112233"}, fail: "primary-color", wantErr: true},
+		{name: "output", opts: domain.BackgroundSetOptions{Path: "/tmp/a.png", Output: "DP-1"}, wantErr: true},
+		{name: "nothing", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var set []string
+			runner := &fakeRunner{handler: func(_ string, args ...string) (string, error) {
+				if args[0] == "list-keys" {
+					return "picture-uri\n" + dark + "\n", nil
+				}
+				if args[2] == tt.fail {
+					return "", errors.New("boom")
+				}
+				set = append(set, args[2])
+				return "", nil
+			}}
+			b, err := GsettingsFactory(runner).New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = b.SetBackground(tt.opts)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && !slices.Equal(set, tt.want) {
+				t.Errorf("set keys = %v, want %v", set, tt.want)
+			}
+		})
+	}
+}
+
+func TestDesktopProbes(t *testing.T) {
+	t.Parallel()
+	factories := map[string]func(*fakeRunner, func(string) string) registry.Factory[domain.Background]{
+		"feh": func(r *fakeRunner, env func(string) string) registry.Factory[domain.Background] {
+			return FehFactoryWithEnv(r, env, nil)
+		},
+		"xwallpaper": func(r *fakeRunner, env func(string) string) registry.Factory[domain.Background] {
+			return XwallpaperFactoryWithEnv(r, env, nil)
+		},
+		"gsettings": func(r *fakeRunner, env func(string) string) registry.Factory[domain.Background] {
+			return GsettingsFactoryWithEnv(r, env)
+		},
+		"plasma": func(r *fakeRunner, env func(string) string) registry.Factory[domain.Background] {
+			return PlasmaFactoryWithEnv(r, env)
+		},
+		"swww": func(r *fakeRunner, env func(string) string) registry.Factory[domain.Background] {
+			return SwwwFactoryWithEnv(r, env)
+		},
+	}
+	x11 := func(current string) map[string]string {
+		return map[string]string{"DISPLAY": ":0", "XDG_CURRENT_DESKTOP": current}
+	}
+	wayland := func(current string) map[string]string {
+		return map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": current}
+	}
+	tests := []struct {
+		name string
+		env  map[string]string
+		ok   []string
+	}{
+		{"tty", map[string]string{}, nil},
+		{"bare X11", x11(""), []string{"feh", "xwallpaper"}},
+		{"i3", x11("i3"), []string{"feh", "xwallpaper"}},
+		{"GNOME X11", x11("ubuntu:GNOME"), []string{"gsettings"}},
+		{"Budgie", x11("Budgie:GNOME"), []string{"gsettings"}},
+		{"Unity", x11("Unity:Unity7:ubuntu"), []string{"gsettings"}},
+		{"Pantheon", x11("Pantheon"), []string{"gsettings"}},
+		{"KDE X11", x11("KDE"), []string{"plasma"}},
+		{"KDE Wayland", wayland("KDE"), []string{"plasma"}},
+		{"Cinnamon", x11("X-Cinnamon"), nil},
+		{"XFCE", x11("XFCE"), nil},
+		{"MATE", x11("MATE"), nil},
+		{"Deepin", x11("DDE"), nil},
+		{"Enlightenment", x11("Enlightenment"), nil},
+		{"LXQt", x11("LXQt"), nil},
+		{"LXDE", x11("LXDE"), nil},
+		{"COSMIC", x11("COSMIC"), nil},
+		{"GNOME Wayland", wayland("GNOME"), []string{"gsettings"}},
+		{"Sway", wayland("sway"), []string{"swww"}},
+		{"niri", wayland("niri"), []string{"swww"}},
+		{"Hyprland", wayland("Hyprland"), []string{"swww"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			for name, factory := range factories {
+				runner := &fakeRunner{
+					bins:    map[string]bool{"feh": true, "xwallpaper": true, "gsettings": true, "busctl": true, "swww": true},
+					handler: func(string, ...string) (string, error) { return gnomeBackgroundSchema + "\n", nil },
+				}
+				res := factory(runner, func(k string) string { return tt.env[k] }).Probe()
+				if want := slices.Contains(tt.ok, name); res.OK != want {
+					t.Errorf("%s: OK = %v, want %v (%s)", name, res.OK, want, res.Reason)
+				}
+			}
+		})
 	}
 }

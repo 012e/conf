@@ -40,12 +40,14 @@ display brightness set
 display brightness up
 display brightness down
 session: idle screensaver
-session idle: get on off toggle set
+session idle: get screen-off sleep
 session idle get
-session idle on
-session idle off
-session idle toggle
-session idle set
+session idle screen-off: get set
+session idle screen-off get
+session idle screen-off set
+session idle sleep: get set
+session idle sleep get
+session idle sleep set
 session screensaver: get on off toggle set
 session screensaver get
 session screensaver on
@@ -87,10 +89,13 @@ default-dirs list
 default-dirs get
 default-dirs set
 default-dirs unset
-personalization: background cursor
+personalization: background color-scheme cursor
 personalization background: get set
 personalization background get
 personalization background set
+personalization color-scheme: get set
+personalization color-scheme get
+personalization color-scheme set
 personalization cursor: list get set
 personalization cursor list
 personalization cursor get

@@ -36,6 +36,8 @@ type Env struct {
 	Display     *registry.Registry[domain.Display]
 	Backlight   *registry.Registry[domain.Backlight]
 	Session     *registry.Registry[domain.Session]
+	ScreenOff   *registry.Registry[domain.IdleTimer]
+	Sleep       *registry.Registry[domain.IdleTimer]
 	Power       *registry.Registry[domain.Power]
 	Battery     *registry.Registry[domain.Battery]
 	Bluetooth   *registry.Registry[domain.Bluetooth]
@@ -45,6 +47,7 @@ type Env struct {
 	DefaultDirs *registry.Registry[domain.DefaultDirs]
 	Background  *registry.Registry[domain.Background]
 	Cursor      *registry.Registry[domain.Cursor]
+	ColorScheme *registry.Registry[domain.ColorScheme]
 
 	mutated bool
 }
@@ -115,6 +118,12 @@ func (e *Env) Registries() []DomainRegistry {
 	if e.Session != nil {
 		regs = append(regs, e.Session)
 	}
+	if e.ScreenOff != nil {
+		regs = append(regs, e.ScreenOff)
+	}
+	if e.Sleep != nil {
+		regs = append(regs, e.Sleep)
+	}
 	if e.Power != nil {
 		regs = append(regs, e.Power)
 	}
@@ -141,6 +150,9 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.Cursor != nil {
 		regs = append(regs, e.Cursor)
+	}
+	if e.ColorScheme != nil {
+		regs = append(regs, e.ColorScheme)
 	}
 	return regs
 }

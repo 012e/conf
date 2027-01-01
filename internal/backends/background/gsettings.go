@@ -3,19 +3,36 @@ package background
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"strings"
 
+	"conf/internal/desktop"
 	"conf/internal/domain"
 	"conf/internal/execx"
 	"conf/internal/registry"
+	"conf/internal/tools/gsettings"
 )
 
 const (
-	gsettingsBackendName  = "gsettings"
+	gsettingsBackendName  = gsettings.Tool
 	gnomeBackgroundSchema = "org.gnome.desktop.background"
+	gnomeOptionsKey       = "picture-options"
+	gnomeColorKey         = "primary-color"
+	gsettingsURIKey       = "picture-uri"
+	gsettingsCinnamon     = "cinnamon"
+	gsettingsMate         = "mate"
 )
+
+// gsettingsSchema describes where one desktop keeps its wallpaper.
+type gsettingsSchema struct {
+	name     string // backend name
+	priority int
+	schema   string
+	desktops []string
+	// plainPath stores a file path under picture-filename instead of a URI under picture-uri.
+	// Such schemas also lack the "none" picture option.
+	plainPath bool
+}
 
 var _ domain.Background = (*gsettingsBackend)(nil)
 
@@ -26,93 +43,115 @@ func GsettingsFactory(r execx.Runner) registry.Factory[domain.Background] {
 
 // GsettingsFactoryWithEnv returns the gsettings background factory using a custom env lookup.
 func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Background] {
+	return gsettingsFactory(r, getenv, gsettingsSchema{
+		name: gsettingsBackendName, priority: 95, schema: gnomeBackgroundSchema,
+		// Cinnamon and MATE read their own schemas.
+		desktops: []string{"gnome", "unity", "budgie", "pantheon"},
+	})
+}
+
+// CinnamonFactory returns the registry factory for the Cinnamon wallpaper.
+func CinnamonFactory(r execx.Runner) registry.Factory[domain.Background] {
+	return CinnamonFactoryWithEnv(r, os.Getenv)
+}
+
+// CinnamonFactoryWithEnv is CinnamonFactory with a custom environment lookup.
+func CinnamonFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Background] {
+	return gsettingsFactory(r, getenv, gsettingsSchema{
+		name: gsettingsCinnamon, priority: 110, schema: "org.cinnamon.desktop.background",
+		desktops: []string{"x-cinnamon", gsettingsCinnamon},
+	})
+}
+
+// MateFactory returns the registry factory for the MATE wallpaper.
+func MateFactory(r execx.Runner) registry.Factory[domain.Background] {
+	return MateFactoryWithEnv(r, os.Getenv)
+}
+
+// MateFactoryWithEnv is MateFactory with a custom environment lookup.
+func MateFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.Factory[domain.Background] {
+	return gsettingsFactory(r, getenv, gsettingsSchema{
+		name: gsettingsMate, priority: 110, schema: "org.mate.background",
+		desktops: []string{gsettingsMate}, plainPath: true,
+	})
+}
+
+func gsettingsFactory(r execx.Runner, getenv func(string) string, s gsettingsSchema) registry.Factory[domain.Background] {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 	return registry.Factory[domain.Background]{
-		Name:     gsettingsBackendName,
-		Priority: 95,
+		Name:     s.name,
+		Priority: s.priority,
 		Probe: func() registry.ProbeResult {
-			if !isGNOMEDesktop(getenv) {
-				return registry.NotApplicable("not a GNOME/GTK desktop session")
+			if !desktop.Is(getenv, s.desktops...) {
+				return registry.OtherDesktop("not a " + strings.Join(s.desktops, "/") + " desktop session")
 			}
-			if ok, _ := execx.HasCommand(r, gsettingsBackendName); !ok {
-				return registry.Missing("gsettings")
-			}
-			out, err := r.Run(gsettingsBackendName, "list-schemas")
-			if err != nil {
-				return registry.Fail("gsettings unavailable: " + err.Error())
-			}
-			for line := range strings.SplitSeq(out, "\n") {
-				if strings.TrimSpace(line) == gnomeBackgroundSchema {
-					return registry.OK("GNOME background schema available")
-				}
-			}
-			return registry.NotApplicable(gnomeBackgroundSchema + " schema not found")
+			return gsettings.New(r).Probe(s.schema)
 		},
 		New: func() (domain.Background, error) {
-			return &gsettingsBackend{r: r}, nil
+			return &gsettingsBackend{gs: gsettings.New(r), s: s}, nil
 		},
 	}
 }
 
 type gsettingsBackend struct {
-	r execx.Runner
+	gs gsettings.Client
+	s  gsettingsSchema
+}
+
+func (b *gsettingsBackend) pathKey() string {
+	if b.s.plainPath {
+		return "picture-filename"
+	}
+	return gsettingsURIKey
 }
 
 func (b *gsettingsBackend) GetBackground() (domain.BackgroundState, error) {
-	uriRaw, err := b.r.Run(gsettingsBackendName, "get", gnomeBackgroundSchema, "picture-uri")
-	if err != nil {
-		return domain.BackgroundState{}, err
+	values := map[string]string{}
+	for _, key := range []string{b.pathKey(), gnomeOptionsKey, gnomeColorKey} {
+		v, err := b.gs.String(b.s.schema, key)
+		if err != nil {
+			return domain.BackgroundState{}, err
+		}
+		values[key] = v
 	}
-	optRaw, err := b.r.Run(gsettingsBackendName, "get", gnomeBackgroundSchema, "picture-options")
-	if err != nil {
-		return domain.BackgroundState{}, err
-	}
-	colorRaw, _ := b.r.Run(gsettingsBackendName, "get", gnomeBackgroundSchema, "primary-color")
 
-	opt := unquoteGsettings(optRaw)
-	color := unquoteGsettings(colorRaw)
-	uri := unquoteGsettings(uriRaw)
-
+	opt, uri := values[gnomeOptionsKey], values[b.pathKey()]
 	entry := domain.BackgroundEntry{
-		Color: color,
+		Color: values[gnomeColorKey],
 		Mode:  gsettingsOptionToMode(opt),
 	}
 	if opt != "none" && uri != "" {
 		entry.Path = decodeFileURI(uri)
+		if b.s.plainPath {
+			entry.Path = uri
+		}
 	}
-	return domain.BackgroundState{
-		Backend: gsettingsBackendName,
-		Entries: []domain.BackgroundEntry{entry},
-		Source:  gnomeBackgroundSchema,
-	}, nil
+	if b.s.plainPath && entry.Path == "" {
+		entry.Mode = ""
+	}
+	return b.state(entry), nil
 }
 
 func (b *gsettingsBackend) SetBackground(opts domain.BackgroundSetOptions) (domain.BackgroundState, error) {
 	if strings.TrimSpace(opts.Output) != "" {
-		return domain.BackgroundState{}, errors.New("gsettings backend does not support per-output backgrounds")
-	}
-
-	if opts.Path == "" && opts.Color != "" {
-		if _, err := b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "picture-options", "none"); err != nil {
-			return domain.BackgroundState{}, err
-		}
-		if _, err := b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "primary-color", opts.Color); err != nil {
-			return domain.BackgroundState{}, err
-		}
-		if _, err := b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "color-shading-type", "solid"); err != nil {
-			return domain.BackgroundState{}, err
-		}
-		return domain.BackgroundState{
-			Backend: gsettingsBackendName,
-			Entries: []domain.BackgroundEntry{{Color: opts.Color}},
-			Source:  gnomeBackgroundSchema,
-		}, nil
+		return domain.BackgroundState{}, fmt.Errorf("%s backend does not support per-output backgrounds", b.s.name)
 	}
 
 	if opts.Path == "" {
-		return domain.BackgroundState{}, errors.New("invalid argument: specify an image path or --bg-color")
+		if opts.Color == "" {
+			return domain.BackgroundState{}, errors.New("invalid argument: specify an image path or --bg-color")
+		}
+		hide := [2]string{gnomeOptionsKey, "none"}
+		if b.s.plainPath {
+			hide = [2]string{b.pathKey(), ""}
+		}
+		err := b.set(hide, [2]string{gnomeColorKey, opts.Color}, [2]string{"color-shading-type", "solid"})
+		if err != nil {
+			return domain.BackgroundState{}, err
+		}
+		return b.state(domain.BackgroundEntry{Color: opts.Color}), nil
 	}
 
 	mode := opts.Mode
@@ -124,54 +163,48 @@ func (b *gsettingsBackend) SetBackground(opts domain.BackgroundSetOptions) (doma
 		return domain.BackgroundState{}, err
 	}
 
-	fileURI := encodeFileURI(opts.Path)
-	if _, err := b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "picture-uri", fileURI); err != nil {
-		return domain.BackgroundState{}, err
-	}
-	// Best-effort dark mode URI (present on GNOME 42+).
-	_, _ = b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "picture-uri-dark", fileURI)
-	if _, err := b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "picture-options", optVal); err != nil {
-		return domain.BackgroundState{}, err
-	}
-	if opts.Color != "" {
-		if _, err := b.r.Run(gsettingsBackendName, "set", gnomeBackgroundSchema, "primary-color", opts.Color); err != nil {
+	var settings [][2]string
+	if b.s.plainPath {
+		// MATE draws nothing while draw-background is off.
+		settings = [][2]string{{"draw-background", "true"}, {b.pathKey(), opts.Path}}
+	} else {
+		fileURI := encodeFileURI(opts.Path)
+		settings = [][2]string{{gsettingsURIKey, fileURI}}
+		// The dark mode URI exists only on GNOME 42+.
+		dark, err := b.gs.HasKey(b.s.schema, "picture-uri-dark")
+		if err != nil {
 			return domain.BackgroundState{}, err
 		}
+		if dark {
+			settings = append(settings, [2]string{"picture-uri-dark", fileURI})
+		}
 	}
+	settings = append(settings, [2]string{gnomeOptionsKey, optVal})
+	if opts.Color != "" {
+		settings = append(settings, [2]string{gnomeColorKey, opts.Color})
+	}
+	if err := b.set(settings...); err != nil {
+		return domain.BackgroundState{}, err
+	}
+	return b.state(domain.BackgroundEntry{Path: opts.Path, Color: opts.Color, Mode: mode}), nil
+}
 
+// set writes key/value pairs to the background schema in order.
+func (b *gsettingsBackend) set(settings ...[2]string) error {
+	for _, kv := range settings {
+		if err := b.gs.Set(b.s.schema, kv[0], kv[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *gsettingsBackend) state(entry domain.BackgroundEntry) domain.BackgroundState {
 	return domain.BackgroundState{
-		Backend: gsettingsBackendName,
-		Entries: []domain.BackgroundEntry{{
-			Path:  opts.Path,
-			Color: opts.Color,
-			Mode:  mode,
-		}},
-		Source: gnomeBackgroundSchema,
-	}, nil
-}
-
-func unquoteGsettings(raw string) string {
-	s := strings.TrimSpace(raw)
-	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
-		s = s[1 : len(s)-1]
+		Backend: b.s.name,
+		Entries: []domain.BackgroundEntry{entry},
+		Source:  b.s.schema,
 	}
-	return s
-}
-
-func encodeFileURI(path string) string {
-	u := url.URL{Scheme: "file", Path: path}
-	return u.String()
-}
-
-func decodeFileURI(raw string) string {
-	if !strings.HasPrefix(raw, "file://") {
-		return raw
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return strings.TrimPrefix(raw, "file://")
-	}
-	return u.Path
 }
 
 func gsettingsOptionToMode(opt string) domain.BackgroundMode {

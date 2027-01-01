@@ -528,5 +528,25 @@ func RemoveProfile(dir, name string) error {
 		}
 		return err
 	}
+	// Other backends keep their own profile in the same directory; leave it in place.
+	if _, err := os.Stat(filepath.Join(pdir, layoutFile)); err == nil {
+		return removeAutorandrFiles(pdir, name)
+	}
 	return os.RemoveAll(pdir)
+}
+
+func removeAutorandrFiles(pdir, name string) error {
+	removed := false
+	for _, file := range []string{"config", "setup"} {
+		err := os.Remove(filepath.Join(pdir, file))
+		if err == nil {
+			removed = true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if !removed {
+		return profileNotFoundError{name: name}
+	}
+	return nil
 }

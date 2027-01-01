@@ -17,10 +17,12 @@ import (
 	"conf/internal/backends/backlight"
 	"conf/internal/backends/battery"
 	"conf/internal/backends/bluetooth"
+	"conf/internal/backends/colorscheme"
 	"conf/internal/backends/cursor"
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
+	"conf/internal/backends/idle"
 	"conf/internal/backends/notify"
 	"conf/internal/backends/power"
 	"conf/internal/backends/session"
@@ -131,6 +133,11 @@ func (a *App) registerBackends() {
 	audioReg.Register(audio.AmixerFactory(a.Runner))
 
 	displayReg := registry.New[domain.Display](domain.DomainDisplay)
+	displayReg.Register(display.MutterFactory())
+	displayReg.Register(display.MuffinFactory())
+	displayReg.Register(display.KscreenFactory(a.Runner))
+	displayReg.Register(display.DeepinFactory(a.Runner))
+	displayReg.Register(display.WlrRandrFactory(a.Runner))
 	displayReg.Register(display.XrandrFactory(a.Runner))
 
 	backlightDefault := func() string {
@@ -142,7 +149,43 @@ func (a *App) registerBackends() {
 	backlightReg.Register(backlight.XrandrFactoryFunc(a.Runner, backlightDefault))
 
 	sessionReg := registry.New[domain.Session](domain.DomainSession)
+	sessionReg.Register(session.KscreenlockerFactory(a.Runner))
+	sessionReg.Register(session.CinnamonFactory(a.Runner))
+	sessionReg.Register(session.MateFactory(a.Runner))
+	sessionReg.Register(session.XfceFactory(a.Runner))
+	sessionReg.Register(session.LxqtFactory(a.Runner))
+	sessionReg.Register(session.DeepinFactory(a.Runner, nil))
+	sessionReg.Register(session.XscreensaverFactory(a.Runner))
 	sessionReg.Register(session.XsetFactory(a.Runner))
+	sessionReg.Register(session.SwayidleFactory(a.Runner))
+	sessionReg.Register(session.XSSLockFactory(a.Runner))
+
+	screenOffReg := registry.New[domain.IdleTimer](domain.DomainScreenOff)
+	screenOffReg.Register(idle.GsettingsScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.PowerdevilScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.CinnamonScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.MateScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.XfceScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.LxqtScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.CosmicScreenOffFactory(nil))
+	screenOffReg.Register(idle.DeepinScreenOffFactory(a.Runner, nil))
+	screenOffReg.Register(idle.XscreensaverScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.XsetScreenOffFactory(a.Runner))
+	screenOffReg.Register(idle.SwayidleScreenOffFactory(a.Runner))
+
+	sleepReg := registry.New[domain.IdleTimer](domain.DomainSleep)
+	sleepReg.Register(idle.GsettingsSleepFactory(a.Runner))
+	sleepReg.Register(idle.PowerdevilSleepFactory(a.Runner))
+	sleepReg.Register(idle.CinnamonSleepFactory(a.Runner))
+	sleepReg.Register(idle.MateSleepFactory(a.Runner))
+	sleepReg.Register(idle.UnitySleepFactory(a.Runner))
+	sleepReg.Register(idle.XfceSleepFactory(a.Runner))
+	sleepReg.Register(idle.LxqtSleepFactory(a.Runner))
+	sleepReg.Register(idle.CosmicSleepFactory(nil))
+	sleepReg.Register(idle.DeepinSleepFactory(a.Runner, nil))
+	sleepReg.Register(idle.SwayidleSleepFactory(a.Runner))
+	sleepReg.Register(idle.XidlehookSleepFactory(a.Runner))
+	sleepReg.Register(idle.XautolockSleepFactory(a.Runner))
 
 	powerReg := registry.New[domain.Power](domain.DomainPower)
 	powerReg.Register(power.PowerProfilesFactory(a.Runner))
@@ -160,7 +203,18 @@ func (a *App) registerBackends() {
 	wifiReg.Register(wifi.IwdFactory())
 
 	notifyReg := registry.New[domain.Notify](domain.DomainNotify)
+	notifyReg.Register(notify.GsettingsFactory(a.Runner))
+	notifyReg.Register(notify.PlasmaFactory(a.Runner))
+	notifyReg.Register(notify.CinnamonFactory(a.Runner))
+	notifyReg.Register(notify.MateFactory(a.Runner))
+	notifyReg.Register(notify.PantheonFactory(a.Runner))
+	notifyReg.Register(notify.BudgieFactory(a.Runner))
+	notifyReg.Register(notify.XfceFactory(a.Runner))
+	notifyReg.Register(notify.LxqtFactory(a.Runner))
+	notifyReg.Register(notify.CosmicFactory(nil))
+	notifyReg.Register(notify.DeepinFactory(a.Runner, nil))
 	notifyReg.Register(notify.DunstctlFactory(a.Runner))
+	notifyReg.Register(notify.SwayncFactory(a.Runner))
 
 	defaultAppsReg := registry.New[domain.DefaultApps](domain.DomainDefaultApps)
 	defaultAppsReg.Register(defaultapps.MimeappsFactory())
@@ -171,18 +225,49 @@ func (a *App) registerBackends() {
 	defaultDirsReg.Register(defaultdirs.XdgUserDirsFactory(a.Runner))
 
 	backgroundReg := registry.New[domain.Background](domain.DomainBackground)
+	backgroundReg.Register(background.PlasmaFactory(a.Runner))
 	backgroundReg.Register(background.GsettingsFactory(a.Runner))
+	backgroundReg.Register(background.CinnamonFactory(a.Runner))
+	backgroundReg.Register(background.MateFactory(a.Runner))
+	backgroundReg.Register(background.XfceFactory(a.Runner))
+	backgroundReg.Register(background.LxqtFactory(a.Runner))
+	backgroundReg.Register(background.LxdeFactory(a.Runner))
+	backgroundReg.Register(background.CosmicFactory(a.Runner))
+	backgroundReg.Register(background.DeepinFactory(a.Runner))
+	backgroundReg.Register(background.EnlightenmentFactory(a.Runner))
+	backgroundReg.Register(background.SwwwFactory(a.Runner))
 	backgroundReg.Register(background.FehFactory(a.Runner))
 	backgroundReg.Register(background.XwallpaperFactory(a.Runner))
 
 	cursorReg := registry.New[domain.Cursor](domain.DomainCursor)
+	cursorReg.Register(cursor.PlasmaFactory(a.Runner))
 	cursorReg.Register(cursor.GsettingsFactory(a.Runner))
+	cursorReg.Register(cursor.CinnamonFactory(a.Runner))
+	cursorReg.Register(cursor.MateFactory(a.Runner))
+	cursorReg.Register(cursor.XfceFactory(a.Runner))
+	cursorReg.Register(cursor.LxqtFactory(a.Runner))
+	cursorReg.Register(cursor.LxdeFactory(a.Runner))
+	cursorReg.Register(cursor.CosmicFactory())
+	cursorReg.Register(cursor.DeepinFactory(a.Runner))
 	cursorReg.Register(cursor.XcursorFactory(a.Runner))
+
+	colorSchemeReg := registry.New[domain.ColorScheme](domain.DomainColorScheme)
+	colorSchemeReg.Register(colorscheme.PlasmaFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.GsettingsFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.XappFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.PantheonFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.XfceFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.LxdeFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.CosmicFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.DeepinFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.EnlightenmentFactory(a.Runner))
 
 	a.Audio = audioReg
 	a.Display = displayReg
 	a.Backlight = backlightReg
 	a.Session = sessionReg
+	a.ScreenOff = screenOffReg
+	a.Sleep = sleepReg
 	a.Power = powerReg
 	a.Battery = batteryReg
 	a.Bluetooth = btReg
@@ -192,6 +277,7 @@ func (a *App) registerBackends() {
 	a.DefaultDirs = defaultDirsReg
 	a.Background = backgroundReg
 	a.Cursor = cursorReg
+	a.ColorScheme = colorSchemeReg
 }
 
 func skipConfigLoad(cmd *cobra.Command) bool {
@@ -295,8 +381,16 @@ func (a *App) printError(err error) {
 	}
 	if nbe.Backend == "" && err.Error() == nbe.Error() {
 		_, _ = fmt.Fprintf(a.Stderr, "%s %s: no available backend\n", prefix, nbe.Domain)
+		var others []string
 		for _, f := range nbe.Failures {
+			if f.OtherDesktop {
+				others = append(others, f.Name)
+				continue
+			}
 			_, _ = fmt.Fprintf(a.Stderr, "  - %s: %s\n", f.Name, f.Reason)
+		}
+		if len(others) > 0 {
+			_, _ = fmt.Fprintf(a.Stderr, "  - for other desktops: %s\n", strings.Join(others, ", "))
 		}
 	} else {
 		_, _ = fmt.Fprintf(a.Stderr, "%s %v\n", prefix, err)
@@ -327,12 +421,18 @@ func deriveDomainFromCommandPath(commandPath string) string {
 	switch {
 	case strings.HasPrefix(commandPath, "display brightness"):
 		return domain.DomainBacklight
+	case strings.HasPrefix(commandPath, "session idle screen-off"):
+		return domain.DomainScreenOff
+	case strings.HasPrefix(commandPath, "session idle sleep"):
+		return domain.DomainSleep
 	case strings.HasPrefix(commandPath, "power battery"):
 		return domain.DomainBattery
 	case strings.HasPrefix(commandPath, "personalization background"):
 		return domain.DomainBackground
 	case strings.HasPrefix(commandPath, "personalization cursor"):
 		return domain.DomainCursor
+	case strings.HasPrefix(commandPath, "personalization color-scheme"):
+		return domain.DomainColorScheme
 	}
 	if first, _, _ := strings.Cut(commandPath, " "); first != "" {
 		return first

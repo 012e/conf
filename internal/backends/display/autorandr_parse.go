@@ -277,7 +277,7 @@ func parseXrandrVerboseOrdered(out string, ignoreLid bool, lidClosed func(string
 
 func parseOutputHeaderRest(cur *parsedOutput, rest string) {
 	s := strings.TrimSpace(rest)
-	if strings.HasPrefix(s, "primary ") || s == "primary" {
+	if strings.HasPrefix(s, "primary ") || s == optPrimary {
 		cur.opts["primary"] = ""
 		s = strings.TrimSpace(strings.TrimPrefix(s, "primary"))
 	}

@@ -62,24 +62,18 @@ func formatDurationSec(sec int) string {
 	return b.String()
 }
 
-func formatSleepSummary(st domain.SessionState, p term.Palette) string {
-	if !st.Enabled {
-		return p.Warn("off")
+// formatIdleTimeouts renders idle timeouts, splitting them by power source only when they differ.
+func formatIdleTimeouts(t domain.IdleTimeouts, p term.Palette) string {
+	format := func(sec int) string {
+		if sec <= 0 {
+			return p.Warn("never")
+		}
+		return p.OK(formatDurationSec(sec))
 	}
-	var parts []string
-	if st.StandbySec > 0 {
-		parts = append(parts, "standby "+formatDurationSec(st.StandbySec))
+	if t.ACSec == t.BatterySec {
+		return format(t.ACSec)
 	}
-	if st.SuspendSec > 0 {
-		parts = append(parts, "suspend "+formatDurationSec(st.SuspendSec))
-	}
-	if st.OffSec > 0 {
-		parts = append(parts, "off "+formatDurationSec(st.OffSec))
-	}
-	if len(parts) == 0 {
-		return fmt.Sprintf("%s (no timeouts)", p.OK("on"))
-	}
-	return fmt.Sprintf("%s (%s)", p.OK("on"), strings.Join(parts, ", "))
+	return fmt.Sprintf("%s plugged in, %s on battery", format(t.ACSec), format(t.BatterySec))
 }
 
 func formatScreenSaverSummary(st domain.SessionState, p term.Palette) string {

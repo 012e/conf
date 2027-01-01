@@ -8,6 +8,7 @@ import (
 	"conf/internal/domain"
 	"conf/internal/execx"
 	"conf/internal/registry"
+	"conf/internal/tools/busctl"
 )
 
 const (
@@ -61,10 +62,10 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 			if err != nil {
 				return backlightProbeFailure(err)
 			}
-			if ok, _ := execx.HasCommand(r, "busctl"); !ok {
-				return registry.Missing("busctl")
+			if res := busctl.Probe(r); !res.OK {
+				return res
 			}
-			out, err := r.Run("busctl", "get-property", logindService, logindSession, logindInterface, "Active", "Seat")
+			out, err := logindObject(r).Properties("Active", "Seat")
 			if err != nil {
 				return registry.Fail("systemd-logind session unavailable: " + err.Error())
 			}
@@ -88,6 +89,10 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 			}, nil
 		},
 	}
+}
+
+func logindObject(r execx.Runner) busctl.Object {
+	return busctl.System(r, logindService, logindSession, logindInterface)
 }
 
 type logindBackend struct {
@@ -139,10 +144,7 @@ func (b *logindBackend) GetBrightness() (domain.BrightnessState, error) {
 }
 
 func (b *logindBackend) callSetBrightness(device string, target int) (domain.BrightnessState, error) {
-	if _, err := b.r.Run(
-		"busctl", "call", logindService, logindSession, logindInterface,
-		"SetBrightness", "ssu", "backlight", device, strconv.Itoa(target),
-	); err != nil {
+	if err := logindObject(b.r).Call("SetBrightness", "ssu", "backlight", device, strconv.Itoa(target)); err != nil {
 		return domain.BrightnessState{}, fmt.Errorf("systemd-logind SetBrightness failed: %w", err)
 	}
 	return b.GetBrightness()

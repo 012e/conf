@@ -3,18 +3,26 @@ package cursor
 import (
 	"errors"
 	"os"
-	"strconv"
 	"strings"
 
+	"conf/internal/desktop"
 	"conf/internal/domain"
 	"conf/internal/execx"
 	"conf/internal/registry"
+	"conf/internal/tools/gsettings"
 )
 
 const (
-	gsettingsBackendName = "gsettings"
+	gsettingsBackendName = gsettings.Tool
 	gnomeInterfaceSchema = "org.gnome.desktop.interface"
 )
+
+// gsettingsSchema describes where one desktop keeps its cursor-theme and cursor-size keys.
+type gsettingsSchema struct {
+	name     string // backend name
+	schema   string
+	desktops []string
+}
 
 var (
 	_ domain.Cursor             = (*gsettingsBackend)(nil)
@@ -28,28 +36,49 @@ func GsettingsFactory(r execx.Runner) registry.Factory[domain.Cursor] {
 
 // GsettingsFactoryWithEnv returns the gsettings cursor factory using custom env and home lookup functions.
 func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn func() (string, error)) registry.Factory[domain.Cursor] {
+	// Cinnamon and MATE read their own schemas, so the GNOME key has no effect there.
+	return gsettingsFactory(r, getenv, homeFn, gsettingsSchema{
+		gsettingsBackendName, gnomeInterfaceSchema, []string{"gnome", "unity", "budgie", "pantheon"},
+	})
+}
+
+// CinnamonFactory returns the registry factory for the Cinnamon cursor.
+func CinnamonFactory(r execx.Runner) registry.Factory[domain.Cursor] {
+	return CinnamonFactoryWithEnv(r, os.Getenv, os.UserHomeDir)
+}
+
+// CinnamonFactoryWithEnv is CinnamonFactory with custom env and home lookup functions.
+func CinnamonFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn func() (string, error)) registry.Factory[domain.Cursor] {
+	return gsettingsFactory(r, getenv, homeFn, gsettingsSchema{
+		"cinnamon", "org.cinnamon.desktop.interface", []string{"x-cinnamon", "cinnamon"},
+	})
+}
+
+// MateFactory returns the registry factory for the MATE cursor.
+func MateFactory(r execx.Runner) registry.Factory[domain.Cursor] {
+	return MateFactoryWithEnv(r, os.Getenv, os.UserHomeDir)
+}
+
+// MateFactoryWithEnv is MateFactory with custom env and home lookup functions.
+func MateFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn func() (string, error)) registry.Factory[domain.Cursor] {
+	return gsettingsFactory(r, getenv, homeFn, gsettingsSchema{
+		"mate", "org.mate.peripherals-mouse", []string{"mate"},
+	})
+}
+
+func gsettingsFactory(r execx.Runner, getenv func(string) string, homeFn func() (string, error), s gsettingsSchema) registry.Factory[domain.Cursor] {
 	env := normalizeEnv(getenv, homeFn)
 	return registry.Factory[domain.Cursor]{
-		Name:     gsettingsBackendName,
+		Name:     s.name,
 		Priority: 110,
 		Probe: func() registry.ProbeResult {
-			if !isGNOMEDesktop(env.getenv) {
-				return registry.NotApplicable("not a GNOME/GTK desktop session")
+			if !desktop.Is(env.getenv, s.desktops...) {
+				return registry.OtherDesktop("not a " + strings.Join(s.desktops, "/") + " desktop session")
 			}
-			if ok, _ := execx.HasCommand(r, gsettingsBackendName); !ok {
-				return registry.Missing("gsettings")
-			}
-			found, err := hasGsettingsSchema(r, gnomeInterfaceSchema)
-			if err != nil {
-				return registry.Fail("gsettings unavailable: " + err.Error())
-			}
-			if found {
-				return registry.OK("GNOME interface schema available")
-			}
-			return registry.NotApplicable(gnomeInterfaceSchema + " schema not found")
+			return gsettings.New(r).Probe(s.schema)
 		},
 		New: func() (domain.Cursor, error) {
-			return &gsettingsBackend{r: r, env: env}, nil
+			return &gsettingsBackend{r: r, env: env, s: s}, nil
 		},
 	}
 }
@@ -57,31 +86,35 @@ func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn 
 type gsettingsBackend struct {
 	r   execx.Runner
 	env cursorEnv
+	s   gsettingsSchema
 }
 
 func (b *gsettingsBackend) GetCursor() (domain.CursorState, error) {
-	themeRaw, err := b.r.Run(gsettingsBackendName, "get", gnomeInterfaceSchema, "cursor-theme")
+	c := gsettings.New(b.r)
+	theme, err := c.String(b.s.schema, "cursor-theme")
 	if err != nil {
 		return domain.CursorState{}, err
 	}
-	sizeRaw, err := b.r.Run(gsettingsBackendName, "get", gnomeInterfaceSchema, "cursor-size")
+	size, err := c.Int(b.s.schema, "cursor-size")
 	if err != nil {
 		return domain.CursorState{}, err
 	}
-	theme := unquoteGsettings(themeRaw)
-	size, _ := strconv.Atoi(strings.TrimSpace(sizeRaw))
 	if size <= 0 {
 		size = domain.DefaultCursorSize
 	}
+	return b.state(theme, size), nil
+}
+
+func (b *gsettingsBackend) state(theme string, size int) domain.CursorState {
 	return domain.CursorState{
-		Backend:    gsettingsBackendName,
+		Backend:    b.s.name,
 		Theme:      theme,
 		Size:       size,
 		Consistent: true,
 		Targets: []domain.CursorTarget{
-			{Target: gsettingsBackendName, Theme: theme, Size: size, Path: gnomeInterfaceSchema},
+			{Target: b.s.name, Theme: theme, Size: size, Path: b.s.schema},
 		},
-	}, nil
+	}
 }
 
 func (b *gsettingsBackend) SetCursor(opts domain.CursorSetOptions) (domain.CursorState, error) {
@@ -109,23 +142,15 @@ func (b *gsettingsBackend) SetCursor(opts domain.CursorSetOptions) (domain.Curso
 	}
 
 	if !opts.DryRun {
-		if _, err := b.r.Run(gsettingsBackendName, "set", gnomeInterfaceSchema, "cursor-theme", theme); err != nil {
+		c := gsettings.New(b.r)
+		if err := c.Set(b.s.schema, "cursor-theme", theme); err != nil {
 			return domain.CursorState{}, err
 		}
-		if _, err := b.r.Run(gsettingsBackendName, "set", gnomeInterfaceSchema, "cursor-size", strconv.Itoa(size)); err != nil {
+		if err := c.SetInt(b.s.schema, "cursor-size", size); err != nil {
 			return domain.CursorState{}, err
 		}
 	}
-
-	return domain.CursorState{
-		Backend:    gsettingsBackendName,
-		Theme:      theme,
-		Size:       size,
-		Consistent: true,
-		Targets: []domain.CursorTarget{
-			{Target: gsettingsBackendName, Theme: theme, Size: size, Path: gnomeInterfaceSchema},
-		},
-	}, nil
+	return b.state(theme, size), nil
 }
 
 func (b *gsettingsBackend) ListCursorThemes() ([]domain.CursorTheme, error) {
@@ -134,25 +159,4 @@ func (b *gsettingsBackend) ListCursorThemes() ([]domain.CursorTheme, error) {
 		active = st.Theme
 	}
 	return listInstalledThemes(b.env, active)
-}
-
-func hasGsettingsSchema(r execx.Runner, schema string) (bool, error) {
-	out, err := r.Run(gsettingsBackendName, "list-schemas")
-	if err != nil {
-		return false, err
-	}
-	for line := range strings.SplitSeq(out, "\n") {
-		if strings.TrimSpace(line) == schema {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func unquoteGsettings(raw string) string {
-	s := strings.TrimSpace(raw)
-	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
-		s = s[1 : len(s)-1]
-	}
-	return s
 }

@@ -1,7 +1,10 @@
 package session
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -9,128 +12,190 @@ import (
 	"conf/internal/domain"
 )
 
-func newIdleCmd(env *cli.Env, detect func() (domain.Session, error)) *cobra.Command {
-	printIdle := func(st domain.SessionState) error {
+// idleAction describes one idle timer command and the domain that owns it.
+type idleAction struct {
+	domain string
+	short  string
+	does   string
+	detect func(override string) (domain.IdleTimer, string, error)
+}
+
+func (a idleAction) status(env *cli.Env) (domain.IdleTimeouts, error) {
+	b, _, err := a.detect(env.OverrideFor(a.domain, ""))
+	if err != nil {
+		return domain.IdleTimeouts{}, err
+	}
+	return b.Status()
+}
+
+// idleOverview reports both idle timers; a nil timer could not be read.
+type idleOverview struct {
+	ScreenOff *domain.IdleTimeouts `json:"screen_off"`
+	Sleep     *domain.IdleTimeouts `json:"sleep"`
+	Warnings  []string             `json:"warnings,omitempty"`
+}
+
+func newIdleCmd(env *cli.Env) *cobra.Command {
+	// env registries are read lazily because they may be replaced after the command is built.
+	screenOff := idleAction{
+		domain: domain.DomainScreenOff,
+		short:  "Manage when the screen turns off",
+		does:   "its screen turns off",
+		detect: func(o string) (domain.IdleTimer, string, error) { return env.ScreenOff.Detect(o) },
+	}
+	sleep := idleAction{
+		domain: domain.DomainSleep,
+		short:  "Manage when the computer goes to sleep",
+		does:   "it goes to sleep",
+		detect: func(o string) (domain.IdleTimer, string, error) { return env.Sleep.Detect(o) },
+	}
+
+	cmd := &cobra.Command{
+		Use:   "idle",
+		Short: "Manage when an idle computer turns its screen off and goes to sleep",
+	}
+	cmd.AddCommand(
+		&cobra.Command{
+			Use:   "get",
+			Short: "Show screen-off and sleep timeouts",
+			Args:  cobra.NoArgs,
+			RunE: func(_ *cobra.Command, _ []string) error {
+				return printIdleOverview(env, screenOff, sleep)
+			},
+		},
+		newIdleActionCmd(env, screenOff),
+		newIdleActionCmd(env, sleep),
+	)
+	return cmd
+}
+
+// printIdleOverview shows whichever timers are available and fails only when neither is.
+func printIdleOverview(env *cli.Env, screenOff, sleep idleAction) error {
+	var out idleOverview
+	p := env.Palette(env.Stdout)
+	var text strings.Builder
+	var errs []error
+	for _, item := range []struct {
+		action idleAction
+		dst    **domain.IdleTimeouts
+	}{{screenOff, &out.ScreenOff}, {sleep, &out.Sleep}} {
+		st, err := item.action.status(env)
+		if err != nil {
+			errs = append(errs, err)
+			out.Warnings = append(out.Warnings, err.Error())
+			fmt.Fprintf(&text, "%s: %s\n", item.action.domain, p.Warn("unavailable"))
+			continue
+		}
+		*item.dst = &st
+		for _, w := range st.Warnings {
+			if !slices.Contains(out.Warnings, w) {
+				out.Warnings = append(out.Warnings, w)
+			}
+		}
+		fmt.Fprintf(&text, "%s: %s\n", item.action.domain, formatIdleTimeouts(st, p))
+	}
+	if len(errs) == 2 {
+		return errors.Join(errs...)
+	}
+	if env.JSONOutput {
+		return env.EmitJSON(out)
+	}
+	if _, err := fmt.Fprint(env.Stdout, text.String()); err != nil {
+		return err
+	}
+	env.PrintWarnings(out.Warnings)
+	return nil
+}
+
+func newIdleActionCmd(env *cli.Env, action idleAction) *cobra.Command {
+	var override string
+	cmd := &cobra.Command{
+		Use:   action.domain,
+		Short: action.short,
+	}
+	cli.AddBackendFlag(cmd, &override, action.domain)
+
+	run := func(op func(domain.IdleTimer) (domain.IdleTimeouts, error)) error {
+		b, _, err := action.detect(env.OverrideFor(action.domain, override))
+		if err != nil {
+			return err
+		}
+		st, err := op(b)
+		if err != nil {
+			return err
+		}
 		if env.JSONOutput {
 			return env.EmitJSON(st)
 		}
-		p := env.Palette(env.Stdout)
-		if _, err := fmt.Fprintf(env.Stdout, "screen-sleep: %s\n", formatSleepSummary(st, p)); err != nil {
+		if _, err := fmt.Fprintf(env.Stdout, "%s: %s\n", action.domain, formatIdleTimeouts(st, env.Palette(env.Stdout))); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(env.Stdout, "screensaver: %s\n", formatScreenSaverSummary(st, p))
-		return err
+		env.PrintWarnings(st.Warnings)
+		return nil
 	}
 
-	cmd := cli.NewBoolSwitchCmd(cli.BoolSwitchSpec{
-		Use:     "idle",
-		Short:   "Manage automatic screen sleep and idle timeouts",
-		GetDesc: "Show current idle timeouts and screensaver state",
-		OnDesc:  "Turn automatic screen sleep on",
-		OffDesc: "Turn automatic screen sleep off",
-		TogDesc: "Toggle automatic screen sleep",
-		Get: func() error {
-			b, err := detect()
-			if err != nil {
-				return err
-			}
-			st, err := b.Status()
-			if err != nil {
-				return err
-			}
-			return printIdle(st)
-		},
-		Set: func(mode string) error {
-			b, err := detect()
-			if err != nil {
-				return err
-			}
-			st, err := b.SetSleep(mode)
-			if err != nil {
-				return err
-			}
-			return printIdle(st)
-		},
-	})
-
-	var (
-		standbyRaw string
-		suspendRaw string
-		offRaw     string
-	)
+	var acRaw, batteryRaw string
 	setCmd := &cobra.Command{
 		Use:   "set [duration]",
-		Short: "Set screen idle timeouts (e.g. 10m, or --standby 5m --suspend 10m --off 15m)",
-		Long: "Set screen idle timeouts.\n\n" +
-			"Passing a positional duration sets screen-off only and clears standby and suspend " +
-			"(use 0, off, or never to disable).\n" +
-			"Passing --standby, --suspend, and/or --off updates only the specified stages and preserves " +
-			"the others (non-zero stages must satisfy standby <= suspend <= off).",
+		Short: "Set the timeout (e.g. 10m or never, or --ac 30m --battery 10m)",
+		Long: "Set how long the computer is idle before " + action.does + ".\n\n" +
+			"A duration applies both plugged in and on battery. Use --ac and/or --battery to set them " +
+			"separately; the one you leave out keeps its value. Use never, off, or 0 to disable.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			standbyChanged := c.Flags().Changed("standby")
-			suspendChanged := c.Flags().Changed("suspend")
-			offChanged := c.Flags().Changed("off")
-			anyFlagChanged := standbyChanged || suspendChanged || offChanged
-
-			if len(args) == 1 && anyFlagChanged {
-				return fmt.Errorf("invalid argument: cannot combine positional duration with --standby, --suspend, or --off")
-			}
-			if len(args) == 0 && !anyFlagChanged {
-				return fmt.Errorf("requires at least one of a duration argument, --standby, --suspend, or --off")
-			}
-
-			var timeouts domain.SleepTimeouts
-			if len(args) == 1 {
-				secs, err := parseTimeoutSec(args[0])
-				if err != nil {
-					return err
-				}
-				zero := 0
-				timeouts = domain.SleepTimeouts{
-					StandbySec: &zero,
-					SuspendSec: &zero,
-					OffSec:     &secs,
-				}
-			} else {
-				if standbyChanged {
-					v, err := parseTimeoutSec(standbyRaw)
-					if err != nil {
-						return err
-					}
-					timeouts.StandbySec = &v
-				}
-				if suspendChanged {
-					v, err := parseTimeoutSec(suspendRaw)
-					if err != nil {
-						return err
-					}
-					timeouts.SuspendSec = &v
-				}
-				if offChanged {
-					v, err := parseTimeoutSec(offRaw)
-					if err != nil {
-						return err
-					}
-					timeouts.OffSec = &v
-				}
-			}
-
-			b, err := detect()
+			update, err := parseIdleUpdate(c, args, acRaw, batteryRaw)
 			if err != nil {
 				return err
 			}
-			st, err := b.SetSleepTimeouts(timeouts)
-			if err != nil {
-				return err
-			}
-			return printIdle(st)
+			return run(func(b domain.IdleTimer) (domain.IdleTimeouts, error) { return b.SetTimeouts(update) })
 		},
 	}
-	setCmd.Flags().StringVar(&standbyRaw, "standby", "", "Time before standby (e.g. 5m, 300, or 0/off/never to disable)")
-	setCmd.Flags().StringVar(&suspendRaw, "suspend", "", "Time before screen suspend/sleep (e.g. 10m, 600, or 0/off/never to disable)")
-	setCmd.Flags().StringVar(&offRaw, "off", "", "Time before turning the screen off (e.g. 15m, 900, or 0/off/never to disable)")
+	setCmd.Flags().StringVar(&acRaw, "ac", "", "Timeout when plugged in (e.g. 30m or never)")
+	setCmd.Flags().StringVar(&batteryRaw, "battery", "", "Timeout on battery (e.g. 10m or never)")
 
-	cmd.AddCommand(cli.MarkMutating(setCmd))
+	cmd.AddCommand(
+		&cobra.Command{
+			Use:   "get",
+			Short: "Show the timeout",
+			Args:  cobra.NoArgs,
+			RunE: func(_ *cobra.Command, _ []string) error {
+				return run(domain.IdleTimer.Status)
+			},
+		},
+		cli.MarkMutating(setCmd),
+	)
 	return cmd
+}
+
+func parseIdleUpdate(c *cobra.Command, args []string, acRaw, batteryRaw string) (domain.IdleTimeoutUpdate, error) {
+	var update domain.IdleTimeoutUpdate
+	acChanged, batteryChanged := c.Flags().Changed("ac"), c.Flags().Changed("battery")
+	if len(args) == 1 {
+		if acChanged || batteryChanged {
+			return update, errors.New("invalid argument: cannot combine a duration with --ac or --battery")
+		}
+		sec, err := parseTimeoutSec(args[0])
+		if err != nil {
+			return update, err
+		}
+		return domain.IdleTimeoutUpdate{ACSec: &sec, BatterySec: &sec}, nil
+	}
+	if !acChanged && !batteryChanged {
+		return update, errors.New("requires at least one of a duration, --ac, or --battery")
+	}
+	if acChanged {
+		sec, err := parseTimeoutSec(acRaw)
+		if err != nil {
+			return update, err
+		}
+		update.ACSec = &sec
+	}
+	if batteryChanged {
+		sec, err := parseTimeoutSec(batteryRaw)
+		if err != nil {
+			return update, err
+		}
+		update.BatterySec = &sec
+	}
+	return update, nil
 }

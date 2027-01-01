@@ -168,6 +168,8 @@ var knownDomains = []string{
 	domain.DomainDisplay,
 	domain.DomainBacklight,
 	domain.DomainSession,
+	domain.DomainScreenOff,
+	domain.DomainSleep,
 	domain.DomainPower,
 	domain.DomainBattery,
 	domain.DomainBluetooth,
@@ -177,6 +179,7 @@ var knownDomains = []string{
 	domain.DomainDefaultDirs,
 	domain.DomainBackground,
 	domain.DomainCursor,
+	domain.DomainColorScheme,
 }
 var knownDefaults = []string{DefaultBacklight, DefaultBattery, DefaultBackgroundMode, DefaultCursorSize}
 
@@ -331,18 +334,21 @@ func Template() string {
 
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
-# display = "xrandr"          # xrandr
+# display = "xrandr"          # mutter | muffin | deepin | kscreen | wlr-randr | xrandr
 # backlight = "logind"        # logind | sysfs | xrandr
-# session = "xset"            # xset
+# session = "xset"            # cinnamon | mate | xfce | lxqt | deepin | xscreensaver | kscreenlocker | xset | swayidle | xss-lock (screensaver)
+# screen-off = "xset"         # gsettings | cinnamon | mate | xfce | lxqt | cosmic | deepin | xscreensaver | powerdevil | xset | swayidle
+# sleep = "powerdevil"        # gsettings | cinnamon | mate | unity | xfce | lxqt | cosmic | deepin | powerdevil | swayidle | xidlehook | xautolock
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl
 # wifi = "networkmanager"     # networkmanager | iwd
-# notify = "dunstctl"
+# notify = "dunstctl"         # gsettings | cinnamon | mate | pantheon | budgie | xfce | lxqt | cosmic | deepin | plasma | dunstctl | swaync
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
-# background = "feh"          # gsettings | feh | xwallpaper
-# cursor = "xcursor"          # gsettings | xcursor
+# background = "feh"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | enlightenment | swww | feh | xwallpaper
+# cursor = "xcursor"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | xcursor
+# color-scheme = "gsettings"  # plasma | gsettings | xapp | pantheon | xfce | lxde | cosmic | deepin | enlightenment
 
 [defaults]
 # backlight = "intel_backlight"  # sysfs/logind device or xrandr output name

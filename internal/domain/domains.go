@@ -6,6 +6,8 @@ const (
 	DomainDisplay     = "display"
 	DomainBacklight   = "backlight"
 	DomainSession     = "session"
+	DomainScreenOff   = "screen-off"
+	DomainSleep       = "sleep"
 	DomainPower       = "power"
 	DomainBattery     = "battery"
 	DomainBluetooth   = "bluetooth"
@@ -15,4 +17,5 @@ const (
 	DomainDefaultDirs = "default-dirs"
 	DomainBackground  = "background"
 	DomainCursor      = "cursor"
+	DomainColorScheme = "color-scheme"
 )

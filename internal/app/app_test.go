@@ -141,30 +141,20 @@ type stubSession struct {
 }
 
 func (s stubSession) Status() (domain.SessionState, error) { return s.state, nil }
-func (s stubSession) SetSleep(string) (domain.SessionState, error) {
-	return s.state, nil
-}
-func (s stubSession) SetSleepTimeouts(t domain.SleepTimeouts) (domain.SessionState, error) {
-	standby, suspend, off := s.state.StandbySec, s.state.SuspendSec, s.state.OffSec
-	if t.StandbySec != nil {
-		standby = *t.StandbySec
-	}
-	if t.SuspendSec != nil {
-		suspend = *t.SuspendSec
-	}
-	if t.OffSec != nil {
-		off = *t.OffSec
-	}
-	if err := domain.ValidateSleepTimeouts(standby, suspend, off); err != nil {
-		return s.state, err
-	}
-	return s.state, nil
-}
 func (s stubSession) SetScreenSaver(string) (domain.SessionState, error) {
 	return s.state, nil
 }
 func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
 	return s.state, nil
+}
+
+type stubIdleTimer struct {
+	state domain.IdleTimeouts
+}
+
+func (s stubIdleTimer) Status() (domain.IdleTimeouts, error) { return s.state, nil }
+func (s stubIdleTimer) SetTimeouts(u domain.IdleTimeoutUpdate) (domain.IdleTimeouts, error) {
+	return s.state, u.Validate()
 }
 
 func TestNewPreservesInjectedConfigAndRegistries(t *testing.T) {
@@ -280,8 +270,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 13 {
-			t.Fatalf("expected 13 domains in doctor report, got %d", len(payload.Domains))
+		if len(payload.Domains) != 16 {
+			t.Fatalf("expected 16 domains in doctor report, got %d", len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -481,15 +471,11 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 			}, nil
 		},
 	})
-	a.Session = registry.New[domain.Session]("session")
-	a.Session.Register(registry.Factory[domain.Session]{
-		Name:     "xset",
-		Priority: 100,
-		Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
-		New: func() (domain.Session, error) {
-			return stubSession{
-				state: domain.SessionState{Enabled: true, OffSec: 600, ScreenSaver: false},
-			}, nil
+	a.ScreenOff = registry.New[domain.IdleTimer](domain.DomainScreenOff)
+	a.ScreenOff.Register(registry.Factory[domain.IdleTimer]{
+		Name: "stub",
+		New: func() (domain.IdleTimer, error) {
+			return stubIdleTimer{state: domain.IdleTimeouts{ACSec: 600, BatterySec: 600}}, nil
 		},
 	})
 
@@ -504,15 +490,12 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 
 	out.Reset()
 	root = a.NewRootCmd()
-	root.SetArgs([]string{"session", "idle", "get", "--backend", "xset"})
+	root.SetArgs([]string{"session", "idle", "screen-off", "get", "--backend", "stub"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("session idle get failed without Display backend: %v", err)
+		t.Fatalf("session idle screen-off get failed without Display backend: %v", err)
 	}
-	if !strings.Contains(out.String(), "screen-sleep:") {
-		t.Errorf("unexpected session idle get output: %q", out.String())
-	}
-	if !strings.Contains(out.String(), "screensaver:") {
-		t.Errorf("unexpected session idle get output (missing screensaver): %q", out.String())
+	if out.String() != "screen-off: 10m\n" {
+		t.Errorf("unexpected session idle screen-off get output: %q", out.String())
 	}
 }
 
@@ -569,6 +552,8 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"display", "brightness"},
 		{"session"},
 		{"session", "idle"},
+		{"session", "idle", "screen-off"},
+		{"session", "idle", "sleep"},
 		{"session", "screensaver"},
 		{"power"},
 		{"power", "profile"},
@@ -582,6 +567,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"personalization"},
 		{"personalization", "background"},
 		{"personalization", "cursor"},
+		{"personalization", "color-scheme"},
 		{"audit"},
 	}
 
@@ -600,6 +586,7 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.DefaultDirs = registry.New[domain.DefaultDirs]("default-dirs")
 		a.Background = registry.New[domain.Background]("background")
 		a.Cursor = registry.New[domain.Cursor]("cursor")
+		a.ColorScheme = registry.New[domain.ColorScheme]("color-scheme")
 
 		root := a.NewRootCmd()
 		root.SetOut(&out)
@@ -926,10 +913,11 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 func TestSessionUsageExitCodes(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
-		{"session", "idle", "set"},
-		{"session", "idle", "set", "10m", "--standby", "5m"},
-		{"session", "idle", "set", "--standby", "10m", "--off", "5m"},
-		{"session", "idle", "set", "soon"},
+		{"session", "idle", "set", "10m"},
+		{"session", "idle", "sleep", "set"},
+		{"session", "idle", "sleep", "set", "10m", "--ac", "5m"},
+		{"session", "idle", "sleep", "set", "soon"},
+		{"session", "idle", "screen-off", "set", "--battery", "soon"},
 		{"session", "screensaver", "set", "soon"},
 	} {
 		var out, errBuf bytes.Buffer

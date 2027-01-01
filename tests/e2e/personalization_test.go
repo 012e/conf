@@ -78,7 +78,8 @@ func TestPersonalizationBackgroundFehE2E(t *testing.T) {
 	altWall := writeTestPNG(t, "alt wall.png")
 	home := t.TempDir()
 	_, base := testkit.IsolatedConfigOpts(t)
-	env := testkit.ExtendEnv(base, testkit.WithEnv("HOME", home))
+	// Under Wayland, drive Xwayland as a plain X server: feh rejects Wayland sessions.
+	env := testkit.ExtendEnv(base, testkit.WithEnv("HOME", home), testkit.WithoutEnv("WAYLAND_DISPLAY"))
 
 	// set --mode fill creates ~/.fehbg, get reads it back.
 	testkit.MustRunConf(t, []string{"--json", "personalization", "background", "--backend", "feh", "set", wall, "--mode", "fill"}, env...)

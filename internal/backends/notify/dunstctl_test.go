@@ -120,8 +120,8 @@ func TestDunstctlSetPaused(t *testing.T) {
 		{name: "off", initial: true, mode: "off", wantArg: "false", wantPaused: false},
 		{name: "resume", initial: true, mode: "resume", wantArg: "false", wantPaused: false},
 		{name: "unpause", initial: true, mode: "unpause", wantArg: "false", wantPaused: false},
-		{name: "toggle from false", initial: false, mode: "toggle", wantArg: "toggle", wantPaused: true},
-		{name: "toggle from true", initial: true, mode: "toggle", wantArg: "toggle", wantPaused: false},
+		{name: "toggle from false", initial: false, mode: "toggle", wantArg: "true", wantPaused: true},
+		{name: "toggle from true", initial: true, mode: "toggle", wantArg: "false", wantPaused: false},
 		{name: "invalid", initial: false, mode: "invalid", wantErr: true},
 	}
 	for _, tc := range cases {
@@ -139,8 +139,6 @@ func TestDunstctlSetPaused(t *testing.T) {
 							paused = true
 						case "false":
 							paused = false
-						case "toggle":
-							paused = !paused
 						}
 						return "", nil
 					}

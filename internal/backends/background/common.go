@@ -4,20 +4,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"conf/internal/desktop"
 	"conf/internal/domain"
 	"conf/internal/execx"
+	"conf/internal/registry"
 )
 
 const (
-	envDisplay           = "DISPLAY"
-	envXDGStateHome      = "XDG_STATE_HOME"
-	envXDGCurrentDesktop = "XDG_CURRENT_DESKTOP"
-	stateFileName        = "background.json"
-	confDirName          = "conf"
+	envXDGStateHome = "XDG_STATE_HOME"
+	stateFileName   = "background.json"
+	confDirName     = "conf"
 )
 
 type bgEnv struct {
@@ -138,18 +139,56 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-func isGNOMEDesktop(getenv func(string) string) bool {
-	desktop := strings.ToLower(getenv(envXDGCurrentDesktop))
-	if desktop == "" {
-		return false
+// ownBackgroundDesktops paint over the X11 root window. The spellings follow XDG_CURRENT_DESKTOP.
+var ownBackgroundDesktops = []string{
+	"gnome", "kde", "xfce", "x-cinnamon", "cinnamon", "mate", "budgie", "unity",
+	"pantheon", "deepin", "dde", "enlightenment", "lxqt", "lxde", "cosmic",
+}
+
+// probeRootWindow passes where tool can visibly draw on the X11 root window.
+func probeRootWindow(r execx.Runner, getenv desktop.Getenv, tool string) registry.ProbeResult {
+	if res := desktop.ProbeX11(getenv, tool); !res.OK {
+		return res
 	}
-	for tok := range strings.SplitSeq(desktop, ":") {
-		switch strings.TrimSpace(tok) {
-		case "gnome", "cinnamon", "unity", "budgie", "pantheon":
-			return true
+	if desktop.Is(getenv, ownBackgroundDesktops...) {
+		return registry.NotApplicable("this desktop draws its own background, so " + tool + " has no visible effect")
+	}
+	if ok, _ := execx.HasCommand(r, tool); !ok {
+		return registry.Missing(tool)
+	}
+	return registry.OK("X11 session with " + tool)
+}
+
+// mergeEntries returns a single entry for all outputs when every output shows the same background.
+func mergeEntries(entries []domain.BackgroundEntry) []domain.BackgroundEntry {
+	if len(entries) == 0 {
+		return entries
+	}
+	first := entries[0]
+	first.Output = ""
+	for _, e := range entries[1:] {
+		e.Output = ""
+		if e != first {
+			return entries
 		}
 	}
-	return false
+	return []domain.BackgroundEntry{first}
+}
+
+func encodeFileURI(path string) string {
+	u := url.URL{Scheme: "file", Path: path}
+	return u.String()
+}
+
+func decodeFileURI(raw string) string {
+	if !strings.HasPrefix(raw, "file://") {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return strings.TrimPrefix(raw, "file://")
+	}
+	return u.Path
 }
 
 func applySolidColorX11(r execx.Runner, color string) error {

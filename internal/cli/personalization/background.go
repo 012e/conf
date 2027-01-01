@@ -33,7 +33,7 @@ func newBackgroundCmd(env *cli.Env) *cobra.Command {
 	}
 
 	getCmd := &cobra.Command{
-		Use:   "get",
+		Use:   useGet,
 		Short: "Show current desktop background",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
