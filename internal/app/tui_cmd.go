@@ -9,6 +9,7 @@ import (
 	"conf/internal/term"
 	"conf/internal/tui"
 	bluetoothtab "conf/internal/tui/tabs/bluetooth"
+	brightnesstab "conf/internal/tui/tabs/brightness"
 	wifitab "conf/internal/tui/tabs/wifi"
 )
 
@@ -16,6 +17,7 @@ func (a *App) buildTUITabs(p term.Palette) []tui.Tab {
 	return []tui.Tab{
 		bluetoothtab.New(a.Env, p),
 		wifitab.New(a.Env, p),
+		brightnesstab.New(a.Env, p),
 	}
 }
 

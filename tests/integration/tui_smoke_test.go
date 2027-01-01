@@ -1,9 +1,13 @@
 package integration
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"conf/internal/audit"
+	"conf/internal/backends/backlight"
 	"conf/internal/dbusmock"
 	"conf/internal/domain"
 	"conf/tests/testkit"
@@ -36,7 +40,7 @@ func TestTUIShellSmoke(t *testing.T) {
 	if badTab.Code != 2 {
 		t.Errorf("tui nonexistent exit code = %d, want 2", badTab.Code)
 	}
-	for _, want := range []string{"bluetooth", "wifi"} {
+	for _, want := range []string{"bluetooth", "wifi", "brightness"} {
 		if !strings.Contains(badTab.Stderr, want) {
 			t.Errorf("tui nonexistent stderr missing %q: %q", want, badTab.Stderr)
 		}
@@ -44,7 +48,7 @@ func TestTUIShellSmoke(t *testing.T) {
 
 	// Shell completion lists tabs.
 	comp := testkit.MustRunConf(t, []string{"__complete", "tui", ""}, tuiEnv...)
-	for _, want := range []string{"bluetooth", "wifi"} {
+	for _, want := range []string{"bluetooth", "wifi", "brightness"} {
 		if !strings.Contains(comp.Stdout, want) {
 			t.Errorf("__complete tui missing %q: %q", want, comp.Stdout)
 		}
@@ -52,7 +56,7 @@ func TestTUIShellSmoke(t *testing.T) {
 
 	// Real PTY interactive shell smoke.
 	s := testkit.StartTUI(t, []string{"tui"}, testkit.WithTUIEnv(tuiEnv...))
-	s.WaitForAll(testkit.DefaultTUITimeout, "Bluetooth", "Wi-Fi", "j/k move")
+	s.WaitForAll(testkit.DefaultTUITimeout, "Bluetooth", "Wi-Fi", "Brightness", "1-3 jump")
 
 	s.SendText("2")
 	s.WaitForCursorLine("Wi-Fi", testkit.DefaultTUITimeout)
@@ -83,6 +87,77 @@ func TestTUIShellSmoke(t *testing.T) {
 	s2.WaitFor("Wi-Fi", testkit.DefaultTUITimeout)
 	s2.PressCtrlC()
 	s2.MustExitZero(testkit.DefaultTUITimeout)
+}
+
+func TestTUIBrightnessSmoke(t *testing.T) {
+	t.Parallel()
+
+	// start forces the sysfs backend on a fake directory: logind would change
+	// the real backlight.
+	start := func(t *testing.T, dir string) (*testkit.TUISession, []testkit.EnvOption) {
+		t.Helper()
+		_, baseOpts := testkit.IsolatedConfigOpts(t)
+		opts := testkit.ExtendEnv(baseOpts,
+			testkit.WithEnv(backlight.EnvBacklightSysfsDir, dir),
+			testkit.WithEnv("CONF_BACKENDS_BACKLIGHT", "sysfs"),
+		)
+		return testkit.StartTUI(t, []string{"tui", "brightness"}, testkit.WithTUIEnv(opts...)), opts
+	}
+
+	t.Run("adjust", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		device := filepath.Join(dir, "fake_backlight")
+		if err := os.Mkdir(device, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		level := filepath.Join(device, "brightness")
+		for path, value := range map[string]string{level: "500", filepath.Join(device, "max_brightness"): "1000"} {
+			if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		s, opts := start(t, dir)
+		s.WaitForAll(testkit.DefaultTUITimeout, "50%", "h/l -/+5%")
+		for _, step := range []struct{ key, raw, shown string }{
+			{"h", "450", "45%"},
+			{"l", "500", "50%"},
+			{"L", "600", "60%"},
+			{"H", "500", "50%"},
+		} {
+			s.SendText(step.key)
+			s.WaitFor("brightness: "+step.shown, testkit.DefaultTUITimeout)
+			got, err := os.ReadFile(level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != step.raw {
+				t.Fatalf("after %q: brightness = %q, want %q", step.key, got, step.raw)
+			}
+		}
+		s.SendText("q")
+		s.MustExitZero(testkit.DefaultTUITimeout)
+
+		entries := testkit.MustJSON[[]audit.Entry](t, testkit.MustRunConf(t, []string{"--json", "audit", "list"}, opts...).Stdout)
+		if len(entries) != 1 || entries[0].Command != "tui" || !entries[0].Mutating {
+			t.Errorf("audit entries = %+v, want one mutating tui entry", entries)
+		}
+	})
+
+	t.Run("no_device", func(t *testing.T) {
+		t.Parallel()
+		s, _ := start(t, t.TempDir())
+		s.WaitForAll(testkit.DefaultTUITimeout, "No usable backlight", "conf doctor")
+
+		// The other tabs still work.
+		s.PressEsc()
+		s.WaitFor("j/k move", testkit.DefaultTUITimeout)
+		s.SendText("1")
+		s.WaitForCursorLine("Bluetooth", testkit.DefaultTUITimeout)
+		s.SendText("q")
+		s.MustExitZero(testkit.DefaultTUITimeout)
+	})
 }
 
 func TestTUIBluetoothSmoke(t *testing.T) {

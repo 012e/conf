@@ -38,7 +38,7 @@ VERSION=v0.2.0 INSTALL_DIR=~/.local/bin \
 ## Usage
 
 ```sh
-conf tui                             # open the interactive TUI (Bluetooth and Wi-Fi tabs)
+conf tui                             # open the interactive TUI (Bluetooth, Wi-Fi and Brightness tabs)
 conf tui wifi                        # open the TUI directly on a tab
 
 conf doctor                          # check which system tools conf detected
