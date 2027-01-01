@@ -28,7 +28,7 @@ var (
 		domain.ColorSchemeDark:    "prefer-dark",
 		domain.ColorSchemeLight:   "prefer-light",
 	}}
-	// XApp's key backs the portal of Cinnamon and MATE.
+	// XApp's key backs the portal of Cinnamon.
 	xappColors     = gsettingsSchema{"xapp", "org.x.apps.portal", gnomeColors.values}
 	pantheonColors = gsettingsSchema{"pantheon", "io.elementary.settings-daemon.prefers-color-scheme", map[domain.ColorSchemePreference]string{
 		domain.ColorSchemeDefault: "no-preference",
@@ -57,7 +57,7 @@ func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string, sleep f
 	})
 }
 
-// XappFactory returns the color-scheme factory for Cinnamon and MATE.
+// XappFactory returns the color-scheme factory for Cinnamon.
 func XappFactory(r execx.Runner) registry.Factory[domain.ColorScheme] {
 	return XappFactoryWithEnv(r, os.Getenv, time.Sleep)
 }
@@ -65,8 +65,8 @@ func XappFactory(r execx.Runner) registry.Factory[domain.ColorScheme] {
 // XappFactoryWithEnv is XappFactory with a custom environment lookup and portal poll delay.
 func XappFactoryWithEnv(r execx.Runner, getenv func(string) string, sleep func(time.Duration)) registry.Factory[domain.ColorScheme] {
 	return gsettingsFactory(r, sleep, xappColors, 110, func() registry.ProbeResult {
-		if !desktop.Is(getenv, "X-Cinnamon", "Cinnamon", "MATE") {
-			return registry.OtherDesktop("not a Cinnamon or MATE desktop session")
+		if !desktop.Is(getenv, "X-Cinnamon", "Cinnamon") {
+			return registry.OtherDesktop("not a Cinnamon desktop session")
 		}
 		return registry.OK("")
 	})

@@ -64,7 +64,6 @@ func TestDesktopColorSchemes(t *testing.T) {
 		factory                                        factory
 	}{
 		{name: "xapp", desktop: "X-Cinnamon", schema: "org.x.apps.portal", none: "default", factory: colorscheme.XappFactoryWithEnv},
-		{name: "xapp", desktop: "MATE", schema: "org.x.apps.portal", none: "default", factory: colorscheme.XappFactoryWithEnv},
 		{name: "pantheon", desktop: "Pantheon", schema: "io.elementary.settings-daemon.prefers-color-scheme", none: "no-preference", schedule: "disabled", factory: colorscheme.PantheonFactoryWithEnv},
 		{name: "pantheon", desktop: "Pantheon", schema: "io.elementary.settings-daemon.prefers-color-scheme", none: "no-preference", schedule: "manual", warning: "schedule", factory: colorscheme.PantheonFactoryWithEnv},
 	} {

@@ -257,6 +257,7 @@ func (a *App) registerBackends() {
 	colorSchemeReg.Register(colorscheme.XappFactory(a.Runner))
 	colorSchemeReg.Register(colorscheme.PantheonFactory(a.Runner))
 	colorSchemeReg.Register(colorscheme.XfceFactory(a.Runner))
+	colorSchemeReg.Register(colorscheme.MateFactory(a.Runner))
 	colorSchemeReg.Register(colorscheme.LxdeFactory(a.Runner))
 	colorSchemeReg.Register(colorscheme.CosmicFactory(a.Runner))
 	colorSchemeReg.Register(colorscheme.DeepinFactory(a.Runner))
