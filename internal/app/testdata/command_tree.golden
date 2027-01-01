@@ -1,5 +1,5 @@
 # root sections
-Desktop Settings: audio display session power bluetooth notify default-apps default-dirs personalization tui
+System Settings: audio display power bluetooth default-apps default-dirs tui
 Configuration & Diagnostics: doctor config audit
 Additional Commands: version help completion
 
@@ -23,37 +23,12 @@ audio mic: list get set
 audio mic list
 audio mic get
 audio mic set
-display: monitor arrange profile brightness
-display monitor: list
-display monitor list
-display arrange
-display profile: list get apply auto save remove
-display profile list
-display profile get
-display profile apply
-display profile auto
-display profile save
-display profile remove
+display: brightness
 display brightness: get set up down
 display brightness get
 display brightness set
 display brightness up
 display brightness down
-session: idle screensaver
-session idle: get screen-off sleep
-session idle get
-session idle screen-off: get set
-session idle screen-off get
-session idle screen-off set
-session idle sleep: get set
-session idle sleep get
-session idle sleep set
-session screensaver: get on off toggle set
-session screensaver get
-session screensaver on
-session screensaver off
-session screensaver toggle
-session screensaver set
 power: profile battery
 power profile: list get set
 power profile list
@@ -67,12 +42,6 @@ bluetooth get
 bluetooth on
 bluetooth off
 bluetooth toggle
-notify: get pause resume toggle clear
-notify get
-notify pause
-notify resume
-notify toggle
-notify clear
 default-apps: role mime
 default-apps role: list get set unset
 default-apps role list
@@ -89,17 +58,6 @@ default-dirs list
 default-dirs get
 default-dirs set
 default-dirs unset
-personalization: background color-scheme cursor
-personalization background: get set
-personalization background get
-personalization background set
-personalization color-scheme: get set
-personalization color-scheme get
-personalization color-scheme set
-personalization cursor: list get set
-personalization cursor list
-personalization cursor get
-personalization cursor set
 tui
 doctor
 config: show path init

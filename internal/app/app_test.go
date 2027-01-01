@@ -54,7 +54,6 @@ func TestLegacyAliasesRemoved(t *testing.T) {
 		{"pointer"},
 		{"keyboard"},
 		{"default-apps", "list"},
-		{"notify", "dnd"},
 	}
 
 	for _, args := range removed {
@@ -116,9 +115,9 @@ type stubAudioNoSwitch struct {
 }
 
 func (s stubAudioNoSwitch) Status() (domain.AudioStatus, error) { return s.status, nil }
-func (s stubAudioNoSwitch) SetVolume(int) (int, error)         { return s.status.Volume, nil }
-func (s stubAudioNoSwitch) AdjustVolume(int) (int, error)      { return s.status.Volume, nil }
-func (s stubAudioNoSwitch) SetMute(string) (bool, error)       { return s.status.Muted, nil }
+func (s stubAudioNoSwitch) SetVolume(int) (int, error)          { return s.status.Volume, nil }
+func (s stubAudioNoSwitch) AdjustVolume(int) (int, error)       { return s.status.Volume, nil }
+func (s stubAudioNoSwitch) SetMute(string) (bool, error)        { return s.status.Muted, nil }
 func (s stubAudioNoSwitch) ListSinks() ([]domain.AudioDevice, error) {
 	if s.status.Sink == nil {
 		return nil, nil
@@ -130,31 +129,10 @@ type stubBacklight struct {
 	state domain.BrightnessState
 }
 
-func (s stubBacklight) GetBrightness() (domain.BrightnessState, error)  { return s.state, nil }
+func (s stubBacklight) GetBrightness() (domain.BrightnessState, error)    { return s.state, nil }
 func (s stubBacklight) SetBrightness(int) (domain.BrightnessState, error) { return s.state, nil }
 func (s stubBacklight) AdjustBrightness(int) (domain.BrightnessState, error) {
 	return s.state, nil
-}
-
-type stubSession struct {
-	state domain.SessionState
-}
-
-func (s stubSession) Status() (domain.SessionState, error) { return s.state, nil }
-func (s stubSession) SetScreenSaver(string) (domain.SessionState, error) {
-	return s.state, nil
-}
-func (s stubSession) SetScreenSaverTimeout(int) (domain.SessionState, error) {
-	return s.state, nil
-}
-
-type stubIdleTimer struct {
-	state domain.IdleTimeouts
-}
-
-func (s stubIdleTimer) Status() (domain.IdleTimeouts, error) { return s.state, nil }
-func (s stubIdleTimer) SetTimeouts(u domain.IdleTimeoutUpdate) (domain.IdleTimeouts, error) {
-	return s.state, u.Validate()
 }
 
 func TestNewPreservesInjectedConfigAndRegistries(t *testing.T) {
@@ -270,8 +248,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
 			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
 		}
-		if len(payload.Domains) != 16 {
-			t.Fatalf("expected 16 domains in doctor report, got %d", len(payload.Domains))
+		if want := len(config.KnownDomains()); len(payload.Domains) != want {
+			t.Fatalf("expected %d domains in doctor report, got %d", want, len(payload.Domains))
 		}
 
 		sawAudio := false
@@ -311,14 +289,14 @@ func TestDoctorBackendOverride(t *testing.T) {
 	}
 
 	// Repeatable --backend overrides work across domains and reject malformed/conflicting entries.
-	displayReg := registry.New[domain.Display]("display")
-	displayReg.Register(registry.Factory[domain.Display]{
-		Name:     "xrandr",
+	backlightReg := registry.New[domain.Backlight]("backlight")
+	backlightReg.Register(registry.Factory[domain.Backlight]{
+		Name:     "sysfs",
 		Priority: 90,
 		Probe:    func() registry.ProbeResult { return registry.OK("ready") },
-		New:      func() (domain.Display, error) { return nil, nil },
+		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
 	})
-	a.Display = displayReg
+	a.Backlight = backlightReg
 	audioReg.Register(registry.Factory[domain.Audio]{
 		Name:     "pactl",
 		Priority: 80,
@@ -328,7 +306,7 @@ func TestDoctorBackendOverride(t *testing.T) {
 
 	out.Reset()
 	root = a.NewRootCmd()
-	root.SetArgs([]string{"--json", "doctor", "--backend", "audio=pactl", "--backend", "display=xrandr"})
+	root.SetArgs([]string{"--json", "doctor", "--backend", "audio=pactl", "--backend", "backlight=sysfs"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("repeatable doctor --backend failed: %v", err)
 	}
@@ -342,8 +320,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if dr.Domain == "audio" && dr.Selected != "pactl" {
 			t.Errorf("audio selected = %q, want pactl", dr.Selected)
 		}
-		if dr.Domain == "display" && dr.Selected != "xrandr" {
-			t.Errorf("display selected = %q, want xrandr", dr.Selected)
+		if dr.Domain == "backlight" && dr.Selected != "sysfs" {
+			t.Errorf("backlight selected = %q, want sysfs", dr.Selected)
 		}
 	}
 
@@ -368,98 +346,71 @@ func TestDoctorSharedBackendNameAcrossDomains(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 
-	displayReg := registry.New[domain.Display]("display")
-	displayReg.Register(registry.Factory[domain.Display]{
-		Name:     "xrandr",
+	a.Audio = registry.New[domain.Audio]("audio")
+	a.Audio.Register(registry.Factory[domain.Audio]{
+		Name:     "shared",
 		Priority: 80,
-		Probe:    func() registry.ProbeResult { return registry.OK("display xrandr") },
-		New:      func() (domain.Display, error) { return nil, nil },
+		Probe:    func() registry.ProbeResult { return registry.OK("audio shared") },
+		New:      func() (domain.Audio, error) { return stubAudioNoSwitch{}, nil },
 	})
-	a.Display = displayReg
 
-	backlightReg := registry.New[domain.Backlight]("backlight")
-	backlightReg.Register(registry.Factory[domain.Backlight]{
+	a.Backlight = registry.New[domain.Backlight]("backlight")
+	a.Backlight.Register(registry.Factory[domain.Backlight]{
 		Name:     "logind",
 		Priority: 90,
 		Probe:    func() registry.ProbeResult { return registry.OK("logind ready") },
 		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
 	})
-	backlightReg.Register(registry.Factory[domain.Backlight]{
-		Name:     "xrandr",
+	a.Backlight.Register(registry.Factory[domain.Backlight]{
+		Name:     "shared",
 		Priority: 60,
-		Probe:    func() registry.ProbeResult { return registry.OK("backlight xrandr") },
+		Probe:    func() registry.ProbeResult { return registry.OK("backlight shared") },
 		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
 	})
-	a.Backlight = backlightReg
 
-	// Scoped backlight=xrandr overrides only backlight.
-	root := a.NewRootCmd()
-	root.SetArgs([]string{"--json", "doctor", "--backend", "backlight=xrandr"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("doctor --backend backlight=xrandr failed: %v", err)
-	}
-	var scoped struct {
-		Domains []registry.DomainReport `json:"domains"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &scoped); err != nil {
-		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
-	}
-	for _, dr := range scoped.Domains {
-		if dr.Domain == "backlight" {
-			if dr.Selected != "xrandr" {
-				t.Errorf("backlight selected = %q, want xrandr", dr.Selected)
-			}
+	// overridden runs doctor and reports which domains marked "shared" as override.
+	overridden := func(backend string) map[string]bool {
+		t.Helper()
+		out.Reset()
+		root := a.NewRootCmd()
+		root.SetArgs([]string{"--json", "doctor", "--backend", backend})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("doctor --backend %s failed: %v", backend, err)
+		}
+		var payload struct {
+			Domains []registry.DomainReport `json:"domains"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
+		}
+		got := map[string]bool{}
+		for _, dr := range payload.Domains {
 			for _, br := range dr.Backends {
-				if br.Name == "xrandr" && !br.Override {
-					t.Errorf("expected backlight xrandr marked override: %+v", br)
+				if br.Name == "shared" && br.Override {
+					if dr.Selected != "shared" {
+						t.Errorf("%s selected = %q, want shared", dr.Domain, dr.Selected)
+					}
+					got[dr.Domain] = true
 				}
 			}
 		}
-		if dr.Domain == "display" {
-			for _, br := range dr.Backends {
-				if br.Override {
-					t.Errorf("display backend should not be marked override for backlight=xrandr: %+v", br)
-				}
-			}
-		}
+		return got
 	}
 
-	// Bare --backend xrandr overrides both display and backlight without conflict.
-	out.Reset()
-	root = a.NewRootCmd()
-	root.SetArgs([]string{"--json", "doctor", "--backend", "xrandr"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("doctor --backend xrandr failed: %v", err)
+	// A scoped override applies to its domain only.
+	if got := overridden("backlight=shared"); !got["backlight"] || got["audio"] {
+		t.Errorf("backlight=shared overrode %v, want backlight only", got)
 	}
-	var bare struct {
-		Domains []registry.DomainReport `json:"domains"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &bare); err != nil {
-		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
-	}
-	for _, dr := range bare.Domains {
-		if dr.Domain == "display" || dr.Domain == "backlight" {
-			if dr.Selected != "xrandr" {
-				t.Errorf("%s selected = %q, want xrandr", dr.Domain, dr.Selected)
-			}
-			foundOverride := false
-			for _, br := range dr.Backends {
-				if br.Name == "xrandr" && br.Override {
-					foundOverride = true
-				}
-			}
-			if !foundOverride {
-				t.Errorf("expected %s xrandr marked override: %+v", dr.Domain, dr.Backends)
-			}
-		}
+	// A bare name applies to every domain that has it, without conflict.
+	if got := overridden("shared"); !got["backlight"] || !got["audio"] {
+		t.Errorf("bare shared overrode %v, want audio and backlight", got)
 	}
 }
 
-func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
+func TestDisplayBrightnessGet(t *testing.T) {
 	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
-	a.Display = registry.New[domain.Display]("display")
 	a.Backlight = registry.New[domain.Backlight]("backlight")
 	a.Backlight.Register(registry.Factory[domain.Backlight]{
 		Name:     "sysfs",
@@ -471,31 +422,13 @@ func TestDisplayBrightnessAndSessionDecoupledFromDisplay(t *testing.T) {
 			}, nil
 		},
 	})
-	a.ScreenOff = registry.New[domain.IdleTimer](domain.DomainScreenOff)
-	a.ScreenOff.Register(registry.Factory[domain.IdleTimer]{
-		Name: "stub",
-		New: func() (domain.IdleTimer, error) {
-			return stubIdleTimer{state: domain.IdleTimeouts{ACSec: 600, BatterySec: 600}}, nil
-		},
-	})
-
 	root := a.NewRootCmd()
 	root.SetArgs([]string{"display", "brightness", "get"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("display brightness get failed without Display backend: %v", err)
+		t.Fatalf("display brightness get failed: %v", err)
 	}
 	if !strings.Contains(out.String(), "65% (650/1000 intel_backlight)") {
 		t.Errorf("unexpected output: %q", out.String())
-	}
-
-	out.Reset()
-	root = a.NewRootCmd()
-	root.SetArgs([]string{"session", "idle", "screen-off", "get", "--backend", "stub"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("session idle screen-off get failed without Display backend: %v", err)
-	}
-	if out.String() != "screen-off: 10m\n" {
-		t.Errorf("unexpected session idle screen-off get output: %q", out.String())
 	}
 }
 
@@ -547,27 +480,15 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"audio", "speaker"},
 		{"audio", "mic"},
 		{"display"},
-		{"display", "monitor"},
-		{"display", "profile"},
 		{"display", "brightness"},
-		{"session"},
-		{"session", "idle"},
-		{"session", "idle", "screen-off"},
-		{"session", "idle", "sleep"},
-		{"session", "screensaver"},
 		{"power"},
 		{"power", "profile"},
 		{"power", "battery"},
 		{"bluetooth"},
-		{"notify"},
 		{"default-apps"},
 		{"default-apps", "role"},
 		{"default-apps", "mime"},
 		{"default-dirs"},
-		{"personalization"},
-		{"personalization", "background"},
-		{"personalization", "cursor"},
-		{"personalization", "color-scheme"},
 		{"audit"},
 	}
 
@@ -575,18 +496,12 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		var out, errBuf bytes.Buffer
 		a := New(config.Default(), "", nil, &out, &errBuf)
 		a.Audio = registry.New[domain.Audio]("audio")
-		a.Display = registry.New[domain.Display]("display")
 		a.Backlight = registry.New[domain.Backlight]("backlight")
-		a.Session = registry.New[domain.Session]("session")
 		a.Power = registry.New[domain.Power]("power")
 		a.Battery = registry.New[domain.Battery]("battery")
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
-		a.Notify = registry.New[domain.Notify]("notify")
 		a.DefaultApps = registry.New[domain.DefaultApps]("default-apps")
 		a.DefaultDirs = registry.New[domain.DefaultDirs]("default-dirs")
-		a.Background = registry.New[domain.Background]("background")
-		a.Cursor = registry.New[domain.Cursor]("cursor")
-		a.ColorScheme = registry.New[domain.ColorScheme]("color-scheme")
 
 		root := a.NewRootCmd()
 		root.SetOut(&out)
@@ -910,54 +825,6 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 	}
 }
 
-func TestSessionUsageExitCodes(t *testing.T) {
-	t.Parallel()
-	for _, args := range [][]string{
-		{"session", "idle", "set", "10m"},
-		{"session", "idle", "sleep", "set"},
-		{"session", "idle", "sleep", "set", "10m", "--ac", "5m"},
-		{"session", "idle", "sleep", "set", "soon"},
-		{"session", "idle", "screen-off", "set", "--battery", "soon"},
-		{"session", "screensaver", "set", "soon"},
-	} {
-		var out, errBuf bytes.Buffer
-		cfg := config.Default()
-		cfg.Audit.Enabled = false
-		a := New(cfg, "", nil, &out, &errBuf)
-		a.Session = registry.New[domain.Session](domain.DomainSession)
-		a.Session.Register(registry.Factory[domain.Session]{
-			Name:     "xset",
-			Priority: 100,
-			Probe:    func() registry.ProbeResult { return registry.OK("stubbed") },
-			New:      func() (domain.Session, error) { return stubSession{}, nil },
-		})
-		if code := a.Execute(args); code != 2 {
-			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
-		}
-	}
-}
-
-func TestPersonalizationUsageExitCodes(t *testing.T) {
-	t.Parallel()
-	for _, args := range [][]string{
-		{"personalization", "--backend", "feh"},
-		{"personalization", "background", "set"},
-		{"personalization", "background", "set", "--bg-color", "nope"},
-		{"personalization", "background", "set", "--bg-color", "#1e1e2e", "--mode", "bogus"},
-		{"personalization", "cursor", "set"},
-		{"personalization", "cursor", "set", "--size", "0"},
-		{"personalization", "cursor", "set", "--size", "999"},
-	} {
-		var out, errBuf bytes.Buffer
-		cfg := config.Default()
-		cfg.Audit.Enabled = false
-		a := New(cfg, "", nil, &out, &errBuf)
-		if code := a.Execute(args); code != 2 {
-			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
-		}
-	}
-}
-
 func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
@@ -1114,6 +981,50 @@ func TestConfigShowMergedJSONAndRawFileAndNoArgs(t *testing.T) {
 	}
 }
 
+// A config written for an earlier release may still name removed domains and
+// settings. They are ignored, as any unknown key is.
+func TestRemovedConfigKeysAreIgnored(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	old := `[backends]
+display = "xrandr"
+session = "xset"
+screen-off = "xset"
+sleep = "powerdevil"
+notify = "dunstctl"
+background = "feh"
+cursor = "xcursor"
+color-scheme = "gsettings"
+keyboard = "setxkbmap"
+
+[defaults]
+background_mode = "fill"
+cursor_size = "24"
+
+[aliases.backgrounds]
+nord = "~/Pictures/nord.png"
+
+[aliases.cursors]
+bibata = "Bibata-Modern-Classic"
+
+[audit]
+enabled = false
+`
+	if err := os.WriteFile(cfgPath, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CONF_BACKENDS_DISPLAY", "xrandr")
+
+	for _, args := range [][]string{{"doctor"}, {"config", "show"}} {
+		var out, errBuf bytes.Buffer
+		if code := Run(append([]string{"--config", cfgPath}, args...), &out, &errBuf); code != 0 {
+			t.Errorf("Run(%v) exited %d, stderr: %s", args, code, errBuf.String())
+		}
+		if errBuf.Len() != 0 {
+			t.Errorf("Run(%v) stderr = %q, want empty", args, errBuf.String())
+		}
+	}
+}
+
 func TestKnownDomainsMatchesRegisteredDomains(t *testing.T) {
 	t.Parallel()
 	a := New(config.Default(), "", nil, &bytes.Buffer{}, &bytes.Buffer{})
@@ -1174,7 +1085,7 @@ func TestCommandTreeAndHelpOrdering(t *testing.T) {
 	}
 
 	rootHelp := runHelp()
-	rootSections := []string{"Desktop Settings:", "Configuration & Diagnostics:", "Additional Commands:"}
+	rootSections := []string{"System Settings:", "Configuration & Diagnostics:", "Additional Commands:"}
 	lastIdx := -1
 	for _, sec := range rootSections {
 		idx := strings.Index(rootHelp, sec)

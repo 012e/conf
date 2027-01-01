@@ -5,7 +5,6 @@ package e2e
 import (
 	"os"
 	"os/exec"
-	"strings"
 	"sync"
 	"testing"
 
@@ -18,25 +17,9 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-var (
-	audioDaemonMu sync.Mutex   // serializes tests mutating shared PulseAudio/PipeWire/ALSA
-	xvfbDisplayMu sync.RWMutex // coordinates Xvfb XRandR readers vs mutators
-	xvfbRootMu    sync.Mutex   // serializes tests mutating shared Xvfb root window pixmap
-)
+var audioDaemonMu sync.Mutex // serializes tests mutating shared PulseAudio/PipeWire/ALSA
 
 func lockResource(t *testing.T, mu *sync.Mutex) {
-	t.Helper()
-	mu.Lock()
-	t.Cleanup(mu.Unlock)
-}
-
-func lockShared(t *testing.T, mu *sync.RWMutex) {
-	t.Helper()
-	mu.RLock()
-	t.Cleanup(mu.RUnlock)
-}
-
-func lockExclusive(t *testing.T, mu *sync.RWMutex) {
 	t.Helper()
 	mu.Lock()
 	t.Cleanup(mu.Unlock)
@@ -53,77 +36,28 @@ func requireOrSkip(t *testing.T, cond bool, format string, args ...any) {
 	t.Skipf(format, args...)
 }
 
-func requireEnv(t *testing.T, key string) string {
-	t.Helper()
-	v := strings.TrimSpace(os.Getenv(key))
-	requireOrSkip(t, v != "", "%s is not set", key)
-	return v
-}
-
 func requireTool(t *testing.T, name string) {
 	t.Helper()
 	_, err := exec.LookPath(name)
 	requireOrSkip(t, err == nil, "%s not found in PATH", name)
 }
 
-func e2eDE() string {
-	return strings.TrimSpace(os.Getenv("CONF_E2E_DE"))
-}
-
-func e2eSession() string {
-	return strings.TrimSpace(os.Getenv("CONF_E2E_SESSION"))
-}
-
-func isSystemdE2E() bool {
-	return strings.TrimSpace(os.Getenv("CONF_E2E_SYSTEMD")) == "1"
-}
-
 func isVME2E() bool {
-	return strings.TrimSpace(os.Getenv("CONF_E2E_VM")) == "1"
+	return os.Getenv("CONF_E2E_VM") == "1"
 }
 
-func requireDesktopSession(t *testing.T, de, session string) {
+// skipInVM keeps the tests that the Docker job covers out of the system VM.
+func skipInVM(t *testing.T) {
 	t.Helper()
-	gotDE := e2eDE()
-	gotSession := e2eSession()
-	if de != "" && gotDE != de {
-		t.Skipf("requires CONF_E2E_DE=%q (got %q)", de, gotDE)
-	}
-	if session != "" && gotSession != session {
-		t.Skipf("requires CONF_E2E_SESSION=%q (got %q)", session, gotSession)
-	}
-	if de == "" && session == "" && (gotDE == "" || gotDE == "minimal") {
-		t.Skipf("requires a desktop environment session (CONF_E2E_DE=%q)", gotDE)
+	if isVME2E() {
+		t.Skip("covered by the Docker job")
 	}
 }
 
-func requireSystemd(t *testing.T) {
+// requireSystemVM is for tests of system services, which need the VM.
+func requireSystemVM(t *testing.T) {
 	t.Helper()
-	if !isSystemdE2E() {
-		t.Skip("requires systemd --user E2E environment (CONF_E2E_SYSTEMD=1)")
-	}
-}
-
-// requireX11Display needs any reachable X server, including Xwayland.
-func requireX11Display(t *testing.T) {
-	t.Helper()
-	requireEnv(t, "DISPLAY")
-}
-
-// requireX11Session needs a native X11 session: xrandr and xset backends reject Wayland,
-// where DISPLAY only points at Xwayland.
-func requireX11Session(t *testing.T) {
-	t.Helper()
-	if e2eSession() == "wayland" {
-		t.Skip("requires a native X11 session; running under wayland")
-	}
-	requireX11Display(t)
-}
-
-// requireDunstSession skips on desktops whose shell owns org.freedesktop.Notifications.
-func requireDunstSession(t *testing.T) {
-	t.Helper()
-	if de := e2eDE(); de == "gnome" || de == "kde" {
-		t.Skipf("requires dunst; %s owns org.freedesktop.Notifications", de)
+	if !isVME2E() {
+		t.Skip("requires the system VM (CONF_E2E_VM=1)")
 	}
 }

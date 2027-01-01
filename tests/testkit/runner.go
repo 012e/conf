@@ -181,24 +181,21 @@ func ExtendEnv(base []EnvOption, extra ...EnvOption) []EnvOption {
 	return out
 }
 
-// IsolatedConfigOpts returns isolated XDG config/state/autorandr dirs and disables
-// host system D-Bus and ambient CONF_* / desktop overrides.
+// IsolatedConfigOpts returns isolated XDG config/state dirs and disables
+// host system D-Bus and ambient CONF_* overrides.
 func IsolatedConfigOpts(tb testing.TB) (xdgConfig string, opts []EnvOption) {
 	tb.Helper()
 	xdgConfig = tb.TempDir()
 	xdgState := tb.TempDir()
-	profileDir := filepath.Join(tb.TempDir(), "autorandr")
 	opts = []EnvOption{
 		WithEnv("XDG_CONFIG_HOME", xdgConfig),
 		WithEnv("XDG_STATE_HOME", xdgState),
-		WithEnv("AUTORANDR_PROFILE_FOLDER", profileDir),
 		WithEnv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent"),
 		WithoutEnvPrefix("CONF_"),
 		WithoutEnv(
 			backlight.EnvBacklightSysfsDir,
 			battery.EnvBatterySysfsDir,
 			"XDG_CURRENT_DESKTOP",
-			"GSETTINGS_BACKEND",
 		),
 	}
 	return xdgConfig, opts
@@ -258,7 +255,8 @@ func MustJSON[T any](tb testing.TB, raw string) T {
 // MustRunTool runs an external tool bounded by DefaultCmdTimeout and fails on error.
 func MustRunTool(tb testing.TB, name string, args ...string) string {
 	tb.Helper()
-	ctx, cancel := context.WithTimeout(tb.Context(), DefaultCmdTimeout)
+	// Cleanups run tools too, after tb.Context is canceled.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(tb.Context()), DefaultCmdTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	out, err := cmd.CombinedOutput()

@@ -2,3 +2,4 @@ dist/
 .cache/
 .venv/
 .ruff_cache/
+__pycache__/

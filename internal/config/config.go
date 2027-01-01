@@ -34,16 +34,12 @@ const (
 	AliasInputDevices = "input_devices"
 	AliasDefaultApps  = "default_apps"
 	AliasDefaultDirs  = "default_dirs"
-	AliasBackgrounds  = "backgrounds"
-	AliasCursors      = "cursors"
 )
 
 // Default setting keys used under [defaults].
 const (
-	DefaultBacklight      = "backlight"
-	DefaultBattery        = "battery"
-	DefaultBackgroundMode = "background_mode"
-	DefaultCursorSize     = "cursor_size"
+	DefaultBacklight = "backlight"
+	DefaultBattery   = "battery"
 )
 
 // Audit configuration keys and environment variable overrides.
@@ -165,23 +161,15 @@ func (c *Config) GetDefault(key, fallback string) string {
 // knownDomains lists the canonical domain names registered by internal/app.
 var knownDomains = []string{
 	domain.DomainAudio,
-	domain.DomainDisplay,
 	domain.DomainBacklight,
-	domain.DomainSession,
-	domain.DomainScreenOff,
-	domain.DomainSleep,
 	domain.DomainPower,
 	domain.DomainBattery,
 	domain.DomainBluetooth,
 	domain.DomainWifi,
-	domain.DomainNotify,
 	domain.DomainDefaultApps,
 	domain.DomainDefaultDirs,
-	domain.DomainBackground,
-	domain.DomainCursor,
-	domain.DomainColorScheme,
 }
-var knownDefaults = []string{DefaultBacklight, DefaultBattery, DefaultBackgroundMode, DefaultCursorSize}
+var knownDefaults = []string{DefaultBacklight, DefaultBattery}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
 func KnownDomains() []string {
@@ -334,27 +322,17 @@ func Template() string {
 
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
-# display = "xrandr"          # mutter | muffin | deepin | kscreen | wlr-randr | xrandr
-# backlight = "logind"        # logind | sysfs | xrandr
-# session = "xset"            # cinnamon | mate | xfce | lxqt | deepin | xscreensaver | kscreenlocker | xset | swayidle | xss-lock (screensaver)
-# screen-off = "xset"         # gsettings | cinnamon | mate | xfce | lxqt | cosmic | deepin | xscreensaver | powerdevil | xset | swayidle
-# sleep = "powerdevil"        # gsettings | cinnamon | mate | unity | xfce | lxqt | cosmic | deepin | powerdevil | swayidle | xidlehook | xautolock
+# backlight = "logind"        # logind | sysfs
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower
 # bluetooth = "bluez"         # bluez | bluetoothctl
 # wifi = "networkmanager"     # networkmanager | iwd
-# notify = "dunstctl"         # gsettings | cinnamon | mate | pantheon | budgie | xfce | lxqt | cosmic | deepin | plasma | dunstctl | swaync
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
-# background = "feh"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | enlightenment | swww | feh | xwallpaper
-# cursor = "xcursor"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | xcursor
-# color-scheme = "gsettings"  # plasma | gsettings | xapp | pantheon | xfce | lxde | cosmic | deepin | enlightenment
 
 [defaults]
-# backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
+# backlight = "intel_backlight"  # sysfs/logind device name
 # battery = "BAT0"               # default battery name for 'power battery get'
-# background_mode = "fill"       # fill | fit | stretch | center | tile | span
-# cursor_size = "24"
 
 [aliases.audio_outputs]
 # speakers / headphones
@@ -371,12 +349,6 @@ func Template() string {
 
 [aliases.default_dirs]
 # dl = "download"
-
-[aliases.backgrounds]
-# nord = "~/Pictures/wallpapers/nord.png"
-
-[aliases.cursors]
-# bibata = "Bibata-Modern-Classic"
 
 [audit]
 # enabled = true

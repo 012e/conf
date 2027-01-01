@@ -17,6 +17,7 @@ import (
 
 func TestAudioPactlFullFlow(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockResource(t, &audioDaemonMu)
 	requireTool(t, "pactl")
 	err := exec.CommandContext(t.Context(), "pactl", "info").Run()
@@ -142,6 +143,7 @@ func TestAudioPactlFullFlow(t *testing.T) {
 
 func TestAudioWpctlIfAvailable(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockResource(t, &audioDaemonMu)
 	requireTool(t, "wpctl")
 	err := exec.CommandContext(t.Context(), "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Run()
@@ -241,6 +243,7 @@ func TestAudioWpctlIfAvailable(t *testing.T) {
 
 func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockResource(t, &audioDaemonMu)
 	requireTool(t, "pactl")
 	err := exec.CommandContext(t.Context(), "pactl", "info").Run()
@@ -336,6 +339,7 @@ func TestAudioPactlMatchingAliasesAndErrors(t *testing.T) {
 
 func TestAudioAmixerLifecycleAndFallback(t *testing.T) {
 	t.Parallel()
+	skipInVM(t)
 	lockResource(t, &audioDaemonMu)
 	requireTool(t, "amixer")
 	amixerPath, err := exec.LookPath("amixer")

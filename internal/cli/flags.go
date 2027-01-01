@@ -17,11 +17,6 @@ func AddBackendFlag(cmd *cobra.Command, target *string, domainName string) {
 	cmd.PersistentFlags().StringVar(target, "backend", "", fmt.Sprintf("Force a specific %s tool for this command", domainName))
 }
 
-// AddLocalBackendFlag registers a non-persistent --backend flag for a single command.
-func AddLocalBackendFlag(cmd *cobra.Command, target *string, domainName string) {
-	cmd.Flags().StringVar(target, "backend", "", fmt.Sprintf("Force a specific %s tool for this command", domainName))
-}
-
 // AllowNegativeArgs configures a leaf Cobra command to accept negative numeric
 // positional arguments (such as -5%, -10, -0.5, or -1) without Cobra/pflag
 // treating them as unknown shorthand flags.

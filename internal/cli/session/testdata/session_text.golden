@@ -1,8 +1,0 @@
-=== screensaver_only_off ===
-screensaver: off
-
-=== screensaver_only_on ===
-screensaver: on
-
-=== screensaver_only_on_timeout ===
-screensaver: on (after 1m30s)
