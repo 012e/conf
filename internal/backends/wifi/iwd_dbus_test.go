@@ -126,9 +126,6 @@ func TestIWDBus_StatusPowerAndListDevices(t *testing.T) {
 	if _, ok := findIWDKnownBySSID(dev, "OldNet"); !ok {
 		t.Fatal("expected OldNet in known networks")
 	}
-	if len(dev.Station.HiddenNetworks) == 0 {
-		t.Fatal("expected at least one hidden network")
-	}
 
 	// Power off
 	st, err = b.SetPower("off")
@@ -218,13 +215,6 @@ func TestIWDBus_StationOperations(t *testing.T) {
 	}
 	if _, ok := bus.Known("OldNet"); ok {
 		t.Fatal("expected OldNet to be forgotten")
-	}
-
-	if err := b.ConnectHiddenNetwork(ctx, dev.Path, "SecretOffice"); err != nil {
-		t.Fatalf("ConnectHiddenNetwork: %v", err)
-	}
-	if got := bus.LastHidden(); got != "SecretOffice" {
-		t.Fatalf("LastHidden = %q, want SecretOffice", got)
 	}
 }
 

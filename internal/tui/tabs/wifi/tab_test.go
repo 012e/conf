@@ -76,7 +76,6 @@ type fakeWifiManager struct {
 	savedProfile *domain.WifiEnterpriseProfile
 	lastAPSSID   string
 	lastAPPSK    string
-	lastHidden   string
 	lastMode     domain.WifiMode
 
 	agentCh      chan domain.WifiAuthRequest
@@ -207,14 +206,6 @@ func (f *fakeWifiManager) ConnectNetwork(_ context.Context, networkPath string) 
 
 func (f *fakeWifiManager) DisconnectStation(_ context.Context, devicePath string) error {
 	f.record("disconnect:" + devicePath)
-	return f.actionErr
-}
-
-func (f *fakeWifiManager) ConnectHiddenNetwork(_ context.Context, devicePath, ssid string) error {
-	f.mu.Lock()
-	f.lastHidden = ssid
-	f.mu.Unlock()
-	f.record("connect-hidden:" + devicePath + ":" + ssid)
 	return f.actionErr
 }
 
@@ -378,13 +369,6 @@ func sampleStationDevice() domain.WifiDevice {
 					Name:           "Corp",
 					Type:           domain.WifiNetworkEAP,
 					SignalStrength: -7000,
-				},
-			},
-			HiddenNetworks: []domain.WifiHiddenNetwork{
-				{
-					Address:        "11:22:33:44:55:66",
-					SignalStrength: -7800,
-					Type:           domain.WifiNetworkPSK,
 				},
 			},
 			Diagnostic: &domain.WifiStationDiagnostic{
@@ -633,34 +617,11 @@ func TestStationModeWorkflows(t *testing.T) {
 		t.Errorf("expected scan call, got %v", mgr.callList())
 	}
 
-	// Move to New Networks, toggle hidden, open Connect Hidden modal.
-	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	_, _ = tab.Update(keyRune("a"))
-	if !strings.Contains(tab.View(100, 30), "11:22:33:44:55:66") {
-		t.Errorf("expected hidden AP MAC in view")
-	}
-	_, _ = tab.Update(keyRune("n"))
-	if !tab.(tui.ModalTab).CapturesKeys() {
-		t.Fatal("expected connect hidden modal to capture keys")
-	}
-	// Empty SSID validation.
-	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !strings.Contains(tab.View(100, 30), "SSID cannot be empty") || !tab.(tui.ModalTab).CapturesKeys() {
-		t.Fatalf("expected empty SSID error in view:\n%s", tab.View(100, 30))
-	}
-	typeText(t, tab, "SecretNet")
-	_, cmd = tab.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	_ = execCmdMsgs(cmd)
-	if !mgr.hasCall("connect-hidden:/net/connman/iwd/0/1:SecretNet") {
-		t.Errorf("expected connect-hidden call, got %v", mgr.callList())
-	}
-
 	// Share non-PSK fails gracefully.
 	mgr.mu.Lock()
 	mgr.devices[0].Station.KnownNetworks[0].Type = domain.WifiNetworkEAP
 	mgr.mu.Unlock()
 	loadTab(t, tab)
-	_, _ = tab.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) // back to Known (Home is selected)
 	_, cmd = tab.Update(keyRune("p"))
 	msgs = execCmdMsgs(cmd)
 	if len(msgs) == 0 {
@@ -737,7 +698,7 @@ func TestDegradedBackendAndMouseAndClose(t *testing.T) {
 		X:      25,
 		Y:      2 + y,
 	})
-	if !strings.Contains(tab.ShortHelp(), "hidden ssid") {
+	if !strings.Contains(tab.ShortHelp(), "enter connect") {
 		t.Errorf("expected click on Guest to focus New Networks, got ShortHelp=%q", tab.ShortHelp())
 	}
 

@@ -117,7 +117,7 @@ func TestParseManagedObjects(t *testing.T) {
 	if d0.device.Station == nil || d0.device.Station.ConnectedNetworkName != "Home" {
 		t.Fatalf("unexpected station[0]: %+v", d0.device.Station)
 	}
-	if d0.device.Station.KnownNetworks == nil || d0.device.Station.NewNetworks == nil || d0.device.Station.HiddenNetworks == nil || d0.device.Station.UnavailableKnownNetworks == nil {
+	if d0.device.Station.KnownNetworks == nil || d0.device.Station.NewNetworks == nil || d0.device.Station.UnavailableKnownNetworks == nil {
 		t.Fatalf("expected non-nil station slices")
 	}
 

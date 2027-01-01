@@ -184,12 +184,6 @@ type orderedNetworkEntry struct {
 	Signal int16
 }
 
-type hiddenAPEntry struct {
-	Address string
-	Signal  int16
-	Type    string
-}
-
 type parsedDevice struct {
 	device         domain.WifiDevice
 	hasStation     bool
@@ -277,19 +271,6 @@ func (b *iwdBackend) populateStation(
 	sort.Slice(st.UnavailableKnownNetworks, func(i, j int) bool {
 		return st.UnavailableKnownNetworks[i].Name < st.UnavailableKnownNetworks[j].Name
 	})
-
-	var hidden []hiddenAPEntry
-	if err := conn.Object(iwdBusName, dbus.ObjectPath(dev.Path)).CallWithContext(
-		ctx, iwdStationIface+".GetHiddenAccessPoints", 0,
-	).Store(&hidden); err == nil {
-		for _, h := range hidden {
-			st.HiddenNetworks = append(st.HiddenNetworks, domain.WifiHiddenNetwork{
-				Address:        h.Address,
-				SignalStrength: h.Signal,
-				Type:           domain.WifiNetworkType(strings.ToLower(strings.TrimSpace(h.Type))),
-			})
-		}
-	}
 
 	if st.State == "connected" && hasDiag {
 		var diag map[string]dbus.Variant
@@ -390,17 +371,6 @@ func (b *iwdBackend) DisconnectStation(ctx context.Context, devicePath string) e
 		return err
 	}
 	return b.callMethod(ctx, p, iwdStationIface+".Disconnect")
-}
-
-func (b *iwdBackend) ConnectHiddenNetwork(ctx context.Context, devicePath, ssid string) error {
-	p, err := validateIWDObjectPath(devicePath)
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(ssid) == "" {
-		return errors.New("SSID cannot be empty")
-	}
-	return b.callMethod(ctx, p, iwdStationIface+".ConnectHiddenNetwork", ssid)
 }
 
 func (b *iwdBackend) ForgetKnownNetwork(ctx context.Context, knownPath string) error {
@@ -566,7 +536,6 @@ func parseManagedObjects(objs map[dbus.ObjectPath]map[string]map[string]dbus.Var
 				KnownNetworks:            []domain.WifiNetwork{},
 				UnavailableKnownNetworks: []domain.WifiKnownNetwork{},
 				NewNetworks:              []domain.WifiNetwork{},
-				HiddenNetworks:           []domain.WifiHiddenNetwork{},
 			}
 			if st.ConnectedNetworkPath != "" {
 				if netObj, ok := snap.networks[dbus.ObjectPath(st.ConnectedNetworkPath)]; ok {

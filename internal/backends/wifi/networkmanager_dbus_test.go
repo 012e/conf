@@ -124,9 +124,6 @@ func TestNMBus_StatusPowerAndListDevices(t *testing.T) {
 	if _, ok := findNMKnownBySSID(dev, "OldNet"); !ok {
 		t.Fatal("expected OldNet in known networks")
 	}
-	if len(dev.Station.HiddenNetworks) == 0 {
-		t.Fatal("expected at least one hidden network")
-	}
 
 	// Power off
 	st, err = b.SetPower("off")
@@ -224,13 +221,6 @@ func TestNMBus_StationOperations(t *testing.T) {
 	}
 	if pass != "homesecret" {
 		t.Fatalf("ReadNetworkPassphrase = %q, want homesecret", pass)
-	}
-
-	if err := b.ConnectHiddenNetwork(ctx, dev.Path, "HiddenCorp"); err != nil {
-		t.Fatalf("ConnectHiddenNetwork: %v", err)
-	}
-	if got := bus.LastHidden(); got != "HiddenCorp" {
-		t.Fatalf("LastHidden = %q, want HiddenCorp", got)
 	}
 }
 

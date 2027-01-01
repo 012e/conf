@@ -305,7 +305,7 @@ func TestClassifyNMAPsAndProfiles(t *testing.T) {
 		{path: "/conn/4", ssid: "Airport", secType: domain.WifiNetworkOpen, autoConnect: true},
 	}
 
-	known, unavail, newNets, hidden := classifyNMAPsAndProfiles(aps, profiles, true)
+	known, unavail, newNets := classifyNMAPsAndProfiles(aps, profiles, true)
 
 	if len(known) != 2 {
 		t.Fatalf("len(known) = %d, want 2", len(known))
@@ -323,10 +323,6 @@ func TestClassifyNMAPsAndProfiles(t *testing.T) {
 
 	if len(newNets) != 2 || newNets[0].Name != "Cafe" || newNets[1].Name != "Alpha" {
 		t.Errorf("newNets = %+v, want [Cafe Alpha]", newNets)
-	}
-
-	if len(hidden) != 2 {
-		t.Errorf("len(hidden) = %d, want 2", len(hidden))
 	}
 }
 
@@ -377,7 +373,7 @@ func TestCompatibleProfilesForInterface(t *testing.T) {
 
 func TestBuildMinimalConnectionSettingsWithPassphrase(t *testing.T) {
 	t.Parallel()
-	s := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, false, "supersecret")
+	s := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, "supersecret")
 	sec := s["802-11-wireless-security"]
 	if sec["key-mgmt"].Value() != "wpa-psk" {
 		t.Errorf("key-mgmt = %#v, want wpa-psk", sec["key-mgmt"].Value())
@@ -389,7 +385,7 @@ func TestBuildMinimalConnectionSettingsWithPassphrase(t *testing.T) {
 		t.Errorf("expected interface-name to be omitted from new connection settings")
 	}
 
-	sEmpty := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, false, "")
+	sEmpty := buildMinimalConnectionSettings("Cafe", domain.WifiNetworkPSK, "")
 	if _, hasPSK := sEmpty["802-11-wireless-security"]["psk"]; hasPSK {
 		t.Errorf("expected empty passphrase to omit psk")
 	}

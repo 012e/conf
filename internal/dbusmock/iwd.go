@@ -38,12 +38,6 @@ type iwdOrderedNet struct {
 	Signal int16
 }
 
-type iwdHiddenAP struct {
-	Address string
-	Signal  int16
-	Type    string
-}
-
 type iwdNetwork struct {
 	Path        dbus.ObjectPath
 	Name        string
@@ -94,8 +88,6 @@ type IWDBus struct {
 
 	networks     map[dbus.ObjectPath]*iwdNetwork
 	knownNets    map[dbus.ObjectPath]*IWDKnownNetwork
-	hiddenAPs    []iwdHiddenAP
-	lastHidden   string
 	scanCount    int
 	agentSender  dbus.Sender
 	agentPath    dbus.ObjectPath
@@ -175,9 +167,6 @@ func StartIWDOnAddr(tb testing.TB, addr string) *IWDBus {
 				Hidden:      false,
 				AutoConnect: false,
 			},
-		},
-		hiddenAPs: []iwdHiddenAP{
-			{Address: "11:22:33:44:55:66", Signal: -7700, Type: netTypePSK},
 		},
 	}
 
@@ -303,13 +292,6 @@ func (b *IWDBus) ScanCount() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.scanCount
-}
-
-// LastHidden returns the most recent SSID passed to ConnectHiddenNetwork.
-func (b *IWDBus) LastHidden() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.lastHidden
 }
 
 // EmitStationPropertiesChanged emits PropertiesChanged for net.connman.iwd.Station
@@ -495,21 +477,6 @@ func (s *iwdStationObj) GetOrderedNetworks() ([]iwdOrderedNet, *dbus.Error) {
 		}
 	}
 	return out, nil
-}
-
-func (s *iwdStationObj) GetHiddenAccessPoints() ([]iwdHiddenAP, *dbus.Error) {
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
-	out := make([]iwdHiddenAP, len(s.bus.hiddenAPs))
-	copy(out, s.bus.hiddenAPs)
-	return out, nil
-}
-
-func (s *iwdStationObj) ConnectHiddenNetwork(ssid string) *dbus.Error {
-	s.bus.mu.Lock()
-	defer s.bus.mu.Unlock()
-	s.bus.lastHidden = ssid
-	return nil
 }
 
 type iwdStationDiagObj struct{ bus *IWDBus }

@@ -18,10 +18,10 @@ import (
 )
 
 const (
-	sectionKnown    = 0
-	sectionNew      = 1
-	sectionAdvanced = 2
-	sectionAP       = 3
+	sectionKnown     = 0
+	sectionNew       = 1
+	sectionAdvanced  = 2
+	sectionAP        = 3
 	sectionAPClients = 4
 	// Child advanced subsections use IDs starting here.
 	sectionAdvancedDevice = 5
@@ -30,24 +30,23 @@ const (
 	watchedRefreshInterval = 5 * time.Second
 	defaultSpinnerInterval = 250 * time.Millisecond
 
-	keyLeft      = "left"
-	keyRight     = "right"
-	keyDown      = "down"
-	keyEnter     = "enter"
-	keyEsc       = "esc"
-	keyTab       = "tab"
-	keyShiftTab  = "shift+tab"
-	keySpace     = "space"
-	keyBackspace = "backspace"
-	keyCtrlS     = "ctrl+s"
-	keyCtrlT     = "ctrl+t"
-	actionTimeout          = 20 * time.Second
-	connectTimeout         = 60 * time.Second
+	keyLeft        = "left"
+	keyRight       = "right"
+	keyDown        = "down"
+	keyEnter       = "enter"
+	keyEsc         = "esc"
+	keyTab         = "tab"
+	keyShiftTab    = "shift+tab"
+	keySpace       = "space"
+	keyBackspace   = "backspace"
+	keyCtrlS       = "ctrl+s"
+	keyCtrlT       = "ctrl+t"
+	actionTimeout  = 20 * time.Second
+	connectTimeout = 60 * time.Second
 
-	actionScan          = "scan"
-	actionAPScan        = "ap-scan"
-	actionConnect       = "connect"
-	actionConnectHidden = "connect-hidden"
+	actionScan    = "scan"
+	actionAPScan  = "ap-scan"
+	actionConnect = "connect"
 )
 
 type tabMode int
@@ -56,7 +55,6 @@ const (
 	modeNormal tabMode = iota
 	modeAdapterInfo
 	modeSwitchMode
-	modeConnectHidden
 	modeShareNetwork
 	modeStartAP
 	modeEnterpriseConfig
@@ -133,7 +131,6 @@ type Tab struct {
 	newIdx           int
 	apClientIdx      int
 	showAllKnown     bool
-	showHidden       bool
 	showAdvanced     bool
 	advancedSections []advancedSection
 
@@ -159,8 +156,6 @@ type Tab struct {
 
 	// Modal state.
 	switchSelectedMode domain.WifiMode
-	hiddenSSID         string
-	hiddenErr          string
 
 	shareSSID       string
 	sharePassphrase string
@@ -307,8 +302,6 @@ func (t *Tab) ShortHelp() string {
 		return "enter/esc close"
 	case modeSwitchMode:
 		return "j/k select  enter apply  esc cancel"
-	case modeConnectHidden:
-		return "type ssid  enter connect  esc cancel"
 	case modeShareNetwork:
 		return "enter/esc/q close"
 	case modeStartAP:
@@ -329,7 +322,7 @@ func (t *Tab) ShortHelp() string {
 	case sectionKnown:
 		return "tab section  j/k select  enter dis/connect  a all  t auto  d forget  p share  s scan  ctrl+r mode"
 	case sectionNew:
-		return "tab section  j/k select  enter connect  a hidden  n hidden ssid  s scan  ctrl+r mode"
+		return "tab section  j/k select  enter connect  s scan  ctrl+r mode"
 	case sectionAP:
 		return "tab section  n start ap  x stop ap  s scan  ctrl+r mode"
 	case sectionAPClients:
@@ -444,7 +437,7 @@ func (t *Tab) Update(msg tea.Msg) (tui.Tab, tea.Cmd) {
 		t.mode = modeNormal
 		cmds := []tea.Cmd{
 			emitMutated(domain.DomainWifi, "enterprise-config"),
-			tui.NotifySuccess("configured "+msg.ssid),
+			tui.NotifySuccess("configured " + msg.ssid),
 			t.Refresh(),
 		}
 		if netPath, ok := t.findNetworkPathByName(msg.ssid); ok && t.manager != nil {
@@ -588,50 +581,9 @@ func (t *Tab) handleModalKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 				return t, nil
 			}
 			if d.Mode == target {
-				return t, tui.NotifyInfo("already in "+string(target)+" mode")
+				return t, tui.NotifyInfo("already in " + string(target) + " mode")
 			}
 			return t, t.setDeviceModeCmd(d.Path, target)
-		}
-		return t, nil
-
-	case modeConnectHidden:
-		switch msg.String() {
-		case keyEsc:
-			t.mode = modeNormal
-			t.hiddenSSID = ""
-			t.hiddenErr = ""
-		case keyBackspace:
-			runes := []rune(t.hiddenSSID)
-			if len(runes) > 0 {
-				t.hiddenSSID = string(runes[:len(runes)-1])
-				t.hiddenErr = ""
-			}
-		case keyEnter:
-			ssid := strings.TrimSpace(t.hiddenSSID)
-			if ssid == "" {
-				t.hiddenErr = "SSID cannot be empty"
-				return t, nil
-			}
-			d, ok := t.currentDevice()
-			t.mode = modeNormal
-			t.hiddenSSID = ""
-			t.hiddenErr = ""
-			if !ok || t.manager == nil {
-				return t, nil
-			}
-			return t, t.beginConnect("", ssid, t.connectHiddenCmd(d.Path, ssid))
-		case keySpace:
-			t.hiddenSSID += " "
-			t.hiddenErr = ""
-		default:
-			if msg.Text != "" {
-				for _, r := range msg.Text {
-					if unicode.IsPrint(r) {
-						t.hiddenSSID += string(r)
-					}
-				}
-				t.hiddenErr = ""
-			}
 		}
 		return t, nil
 
@@ -939,21 +891,8 @@ func (t *Tab) handleNewKey(msg tea.KeyPressMsg) (tui.Tab, tea.Cmd) {
 		t.newIdx = wrapIndex(t.newIdx+1, total)
 	case "k", "up":
 		t.newIdx = wrapIndex(t.newIdx-1, total)
-	case "a":
-		t.showHidden = !t.showHidden
-		t.newIdx = clampIndex(t.newIdx, t.newRowCount(st))
-	case "n":
-		t.hiddenSSID = ""
-		t.hiddenErr = ""
-		t.mode = modeConnectHidden
 	case keyEnter, keySpace:
 		if total == 0 || t.manager == nil {
-			return t, nil
-		}
-		if t.newIdx >= len(st.NewNetworks) {
-			t.hiddenSSID = ""
-			t.hiddenErr = ""
-			t.mode = modeConnectHidden
 			return t, nil
 		}
 		netObj := st.NewNetworks[t.newIdx]
@@ -1221,7 +1160,7 @@ func (t *Tab) requestRefresh() tea.Cmd {
 }
 
 func (t *Tab) handleActionDone(msg actionDoneMsg) (tui.Tab, tea.Cmd) {
-	if msg.action == actionConnect || msg.action == actionConnectHidden {
+	if msg.action == actionConnect {
 		t.connectingPath = ""
 		t.connectingName = ""
 	}
@@ -1229,7 +1168,7 @@ func (t *Tab) handleActionDone(msg actionDoneMsg) (tui.Tab, tea.Cmd) {
 		if msg.action == actionScan || msg.action == actionAPScan {
 			t.scanPending = false
 		}
-		if msg.action == actionConnect || msg.action == actionConnectHidden {
+		if msg.action == actionConnect {
 			return t, tea.Batch(tui.NotifyError(msg.err.Error()), t.requestRefresh())
 		}
 		return t, tui.NotifyError(msg.err.Error())
@@ -1549,11 +1488,7 @@ func (t *Tab) newRowCount(st *domain.WifiStation) int {
 	if st == nil {
 		return 0
 	}
-	n := len(st.NewNetworks)
-	if t.showHidden {
-		n += len(st.HiddenNetworks)
-	}
-	return n
+	return len(st.NewNetworks)
 }
 
 func (t *Tab) selectedKnownKey(st *domain.WifiStation) string {
@@ -1596,10 +1531,6 @@ func (t *Tab) selectedNewKey(st *domain.WifiStation) string {
 	if t.newIdx < len(st.NewNetworks) {
 		return st.NewNetworks[t.newIdx].Path
 	}
-	hIdx := t.newIdx - len(st.NewNetworks)
-	if t.showHidden && hIdx < len(st.HiddenNetworks) {
-		return "hidden:" + st.HiddenNetworks[hIdx].Address
-	}
 	return ""
 }
 
@@ -1610,13 +1541,6 @@ func (t *Tab) findNewIndexByKey(st *domain.WifiStation, key string) int {
 	for i, n := range st.NewNetworks {
 		if n.Path == key {
 			return i
-		}
-	}
-	if t.showHidden {
-		for i, h := range st.HiddenNetworks {
-			if "hidden:"+h.Address == key {
-				return len(st.NewNetworks) + i
-			}
 		}
 	}
 	return -1
@@ -1911,18 +1835,6 @@ func (t *Tab) switchNetworkCmd(devicePath, netPath, name string) tea.Cmd {
 	}
 }
 
-func (t *Tab) connectHiddenCmd(devicePath, ssid string) tea.Cmd {
-	mgr := t.manager
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
-		defer cancel()
-		if err := mgr.ConnectHiddenNetwork(ctx, devicePath, ssid); err != nil {
-			return actionDoneMsg{action: actionConnectHidden, err: err}
-		}
-		return actionDoneMsg{action: actionConnectHidden, status: "connected to " + ssid}
-	}
-}
-
 func (t *Tab) forgetKnownCmd(knownPath, name string) tea.Cmd {
 	mgr := t.manager
 	return func() tea.Msg {
@@ -2093,4 +2005,3 @@ func emitMutated(domainName, action string) tea.Cmd {
 		return tui.MutatedMsg{Domain: domainName, Action: action}
 	}
 }
-
