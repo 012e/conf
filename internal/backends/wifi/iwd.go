@@ -58,7 +58,7 @@ func iwdFactoryWithDial(dial dbusx.DialFunc, storageDirFn func() string) registr
 		Probe: func() registry.ProbeResult {
 			conn, err := dial()
 			if err != nil {
-				return registry.Fail("iwd D-Bus unavailable: " + formatIWDError(err).Error())
+				return registry.Unreachable("iwd", "iwd D-Bus unavailable: "+formatIWDError(err).Error())
 			}
 			defer func() { _ = conn.Close() }()
 
@@ -69,12 +69,12 @@ func iwdFactoryWithDial(dial dbusx.DialFunc, storageDirFn func() string) registr
 			if err := conn.Object(iwdBusName, iwdRootPath).CallWithContext(
 				ctx, dbusx.ObjectManagerGetManagedObjects, 0,
 			).Store(&objs); err != nil {
-				return registry.Fail("iwd D-Bus unavailable: " + formatIWDError(err).Error())
+				return registry.Unreachable("iwd", "iwd D-Bus unavailable: "+formatIWDError(err).Error())
 			}
 
 			snap := parseManagedObjects(objs)
 			if len(snap.devices) == 0 {
-				return registry.Fail("iwd D-Bus reachable, no wireless devices found")
+				return registry.NotApplicable("iwd D-Bus reachable, no wireless devices found")
 			}
 			return registry.OK(fmt.Sprintf("iwd D-Bus (%d device(s))", len(snap.devices)))
 		},

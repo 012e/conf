@@ -36,10 +36,10 @@ func SetxkbmapFactoryWithEnv(r execx.Runner, getenv func(string) string) registr
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if getenv("DISPLAY") == "" {
-				return registry.Fail("DISPLAY is unset (not in an X11 session)")
+				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
 			}
 			if ok, _ := execx.HasCommand(r, backendName); !ok {
-				return registry.Fail("setxkbmap not found in PATH")
+				return registry.Missing("setxkbmap")
 			}
 			return registry.OK("X11 session with setxkbmap")
 		},

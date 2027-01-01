@@ -8,6 +8,7 @@ import (
 
 	"conf/internal/backends/pointer"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 type fakeRunner struct {
@@ -105,18 +106,23 @@ func TestXinputFactoryWithEnvProbe(t *testing.T) {
 		env    map[string]string
 		bins   map[string]bool
 		wantOK bool
+		kind   registry.FailKind
+		tool   string
 	}{
 		{
 			name:   "display unset",
 			env:    map[string]string{},
 			bins:   map[string]bool{"xinput": true, "setxkbmap": true},
 			wantOK: false,
+			kind:   registry.KindNotApplicable,
 		},
 		{
 			name:   "only setxkbmap present",
 			env:    map[string]string{"DISPLAY": ":0"},
 			bins:   map[string]bool{"setxkbmap": true},
 			wantOK: false,
+			kind:   registry.KindMissing,
+			tool:   "xinput",
 		},
 		{
 			name:   "only xinput present",
@@ -130,7 +136,7 @@ func TestXinputFactoryWithEnvProbe(t *testing.T) {
 			t.Parallel()
 			f := pointer.XinputFactoryWithEnv(&fakeRunner{bins: tc.bins}, envMap(tc.env))
 			res := f.Probe()
-			if res.OK != tc.wantOK {
+			if res.OK != tc.wantOK || res.Kind != tc.kind || res.Tool != tc.tool {
 				t.Fatalf("Probe() = %+v, want OK=%v", res, tc.wantOK)
 			}
 		})

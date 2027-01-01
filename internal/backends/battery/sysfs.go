@@ -1,7 +1,9 @@
 package battery
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -15,6 +17,8 @@ import (
 const sysfsBackendName = "sysfs"
 
 var _ domain.Battery = (*sysfsBackend)(nil)
+
+var errNoSystemBattery = errors.New("no system battery found")
 
 // SysfsFactory returns the registry factory for Linux sysfs battery status.
 func SysfsFactory() registry.Factory[domain.Battery] {
@@ -36,6 +40,9 @@ func SysfsFactoryWithBase(baseDir string) registry.Factory[domain.Battery] {
 			base := resolveBase()
 			names, err := discoverSysfsBatteries(base)
 			if err != nil {
+				if errors.Is(err, errNoSystemBattery) || errors.Is(err, fs.ErrNotExist) {
+					return registry.NotApplicable(err.Error())
+				}
 				return registry.Fail(err.Error())
 			}
 			return registry.OK("sysfs battery " + strings.Join(names, ", "))
@@ -109,7 +116,7 @@ func discoverSysfsBatteries(baseDir string) ([]string, error) {
 		}
 	}
 	if len(names) == 0 {
-		return nil, fmt.Errorf("no system battery found under %s", baseDir)
+		return nil, fmt.Errorf("%w under %s", errNoSystemBattery, baseDir)
 	}
 	return names, nil
 }

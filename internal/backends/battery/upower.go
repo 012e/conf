@@ -25,15 +25,15 @@ func UpowerFactory(r execx.Runner) registry.Factory[domain.Battery] {
 		Priority: 90,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, upowerBackendName); !ok {
-				return registry.Fail("upower not found in PATH")
+				return registry.Missing("upower")
 			}
 			out, err := r.Run(upowerBackendName, "-e")
 			if err != nil {
-				return registry.Fail("upower unavailable: " + err.Error())
+				return registry.Unreachable("upower", "upower unavailable: "+err.Error())
 			}
 			bats, _, _ := classifyUpowerPaths(out)
 			if len(bats) == 0 {
-				return registry.Fail("no system battery found via upower")
+				return registry.NotApplicable("no system battery found via upower")
 			}
 			noun := "battery"
 			if len(bats) > 1 {

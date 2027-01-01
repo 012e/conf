@@ -57,12 +57,12 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 		Name:     logindBackendName,
 		Priority: 90,
 		Probe: func() registry.ProbeResult {
-			if ok, _ := execx.HasCommand(r, "busctl"); !ok {
-				return registry.Fail("busctl not found in PATH")
-			}
 			_, name, err := resolveBacklightDir(resolveBase(), resolveDevice())
 			if err != nil {
-				return registry.Fail(err.Error())
+				return backlightProbeFailure(err)
+			}
+			if ok, _ := execx.HasCommand(r, "busctl"); !ok {
+				return registry.Missing("busctl")
 			}
 			out, err := r.Run("busctl", "get-property", logindService, logindSession, logindInterface, "Active", "Seat")
 			if err != nil {
@@ -76,7 +76,7 @@ func LogindFactoryWithBaseFunc(r execx.Runner, baseDir string, defaultDeviceFn f
 				return registry.Fail("systemd-logind session is not active")
 			}
 			if seat == "" {
-				return registry.Fail("systemd-logind session has no seat")
+				return registry.NotApplicable("systemd-logind session has no seat")
 			}
 			return registry.OK(fmt.Sprintf("systemd-logind backlight device %s (%s)", name, seat))
 		},

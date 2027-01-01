@@ -7,6 +7,7 @@ import (
 
 	"conf/internal/backends/battery"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 func writeSupplyFiles(t *testing.T, base, name string, files map[string]string) string {
@@ -31,6 +32,9 @@ func TestSysfsProbeFailures(t *testing.T) {
 		if res := f.Probe(); res.OK {
 			t.Fatalf("expected Probe to fail on missing dir, got OK: %s", res.Reason)
 		}
+		if res := f.Probe(); res.Kind != registry.KindNotApplicable {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("empty dir", func(t *testing.T) {
@@ -38,6 +42,9 @@ func TestSysfsProbeFailures(t *testing.T) {
 		f := battery.SysfsFactoryWithBase(t.TempDir())
 		if res := f.Probe(); res.OK {
 			t.Fatalf("expected Probe to fail on empty dir, got OK: %s", res.Reason)
+		}
+		if res := f.Probe(); res.Kind != registry.KindNotApplicable {
+			t.Errorf("unexpected failure kind: %+v", res)
 		}
 	})
 

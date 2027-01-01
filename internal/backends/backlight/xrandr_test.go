@@ -201,6 +201,9 @@ func TestXrandrProbeFailures(t *testing.T) {
 		if res.OK || !strings.Contains(res.Reason, "not found in PATH") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
+		if res.Kind != registry.KindMissing || res.Tool != "xrandr" {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("xrandr query error", func(t *testing.T) {
@@ -211,6 +214,9 @@ func TestXrandrProbeFailures(t *testing.T) {
 		if res.OK || !strings.Contains(res.Reason, "xrandr query failed") {
 			t.Fatalf("unexpected probe result: %+v", res)
 		}
+		if res.Kind != registry.KindUnavailable {
+			t.Errorf("unexpected failure kind: %+v", res)
+		}
 	})
 
 	t.Run("no active outputs", func(t *testing.T) {
@@ -220,6 +226,9 @@ func TestXrandrProbeFailures(t *testing.T) {
 		res := f.Probe()
 		if res.OK || !strings.Contains(res.Reason, "no active xrandr outputs") {
 			t.Fatalf("unexpected probe result: %+v", res)
+		}
+		if res.Kind != registry.KindNotApplicable {
+			t.Errorf("unexpected failure kind: %+v", res)
 		}
 	})
 

@@ -90,7 +90,7 @@ func networkManagerFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.
 		Probe: func() registry.ProbeResult {
 			conn, err := dial()
 			if err != nil {
-				return registry.Fail("NetworkManager D-Bus unavailable: " + formatNMError(err).Error())
+				return registry.Unreachable("NetworkManager", "NetworkManager D-Bus unavailable: "+formatNMError(err).Error())
 			}
 			defer func() { _ = conn.Close() }()
 
@@ -101,7 +101,7 @@ func networkManagerFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.
 			if err := conn.Object(nmBusName, nmRootPath).CallWithContext(
 				ctx, nmIface+".GetDevices", 0,
 			).Store(&devPaths); err != nil {
-				return registry.Fail("NetworkManager D-Bus unavailable: " + formatNMError(err).Error())
+				return registry.Unreachable("NetworkManager", "NetworkManager D-Bus unavailable: "+formatNMError(err).Error())
 			}
 
 			count := 0
@@ -121,7 +121,7 @@ func networkManagerFactoryWithDial(dial dbusx.DialFunc) registry.Factory[domain.
 				count++
 			}
 			if count == 0 {
-				return registry.Fail("NetworkManager D-Bus reachable, no managed Wi-Fi devices found")
+				return registry.NotApplicable("NetworkManager D-Bus reachable, no managed Wi-Fi devices found")
 			}
 			return registry.OK(fmt.Sprintf("NetworkManager D-Bus (%d device(s))", count))
 		},

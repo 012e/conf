@@ -38,13 +38,13 @@ func XrandrFactoryWithEnv(r execx.Runner, getenv func(string) string) registry.F
 		Priority: 80,
 		Probe: func() registry.ProbeResult {
 			if getenv("WAYLAND_DISPLAY") != "" {
-				return registry.Fail("Wayland session (xrandr only controls X11/XWayland)")
+				return registry.NotApplicable("Wayland session (xrandr only controls X11/XWayland)")
 			}
 			if getenv("DISPLAY") == "" {
-				return registry.Fail("DISPLAY is unset (not in an X11 session)")
+				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
 			}
 			if ok, _ := execx.HasCommand(r, xrandrBackendName); !ok {
-				return registry.Fail("xrandr not found in PATH")
+				return registry.Missing("xrandr")
 			}
 			return registry.OK("X11 session with xrandr")
 		},

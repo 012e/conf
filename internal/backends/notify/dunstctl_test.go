@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"conf/internal/backends/notify"
+	"conf/internal/registry"
 )
 
 type fakeRunner struct {
@@ -31,7 +32,7 @@ func TestDunstctlProbe(t *testing.T) {
 	t.Parallel()
 	t.Run("missing binary", func(t *testing.T) {
 		t.Parallel()
-		if res := notify.DunstctlFactory(&fakeRunner{}).Probe(); res.OK {
+		if res := notify.DunstctlFactory(&fakeRunner{}).Probe(); res.OK || res.Kind != registry.KindMissing || res.Tool != "dunstctl" {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})
@@ -44,7 +45,7 @@ func TestDunstctlProbe(t *testing.T) {
 				return "", errors.New("dbus unavailable")
 			},
 		})
-		if res := f.Probe(); res.OK {
+		if res := f.Probe(); res.OK || res.Kind != registry.KindUnreachable || res.Tool != "dunstctl" {
 			t.Fatalf("expected Probe failure, got %+v", res)
 		}
 	})

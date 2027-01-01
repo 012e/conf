@@ -1,7 +1,9 @@
 package backlight
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -55,7 +57,7 @@ func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) reg
 		Probe: func() registry.ProbeResult {
 			_, name, err := resolveBacklightDir(resolveBase(), resolveDevice())
 			if err != nil {
-				return registry.Fail(err.Error())
+				return backlightProbeFailure(err)
 			}
 			return registry.OK(fmt.Sprintf("sysfs backlight device %s", name))
 		},
@@ -71,6 +73,16 @@ func SysfsFactoryWithBaseFunc(baseDir string, defaultDeviceFn func() string) reg
 type sysfsBackend struct {
 	baseDir       string
 	defaultDevice string
+}
+
+var errNoBacklightDevices = errors.New("no backlight devices found")
+
+// backlightProbeFailure marks absent hardware as not applicable.
+func backlightProbeFailure(err error) registry.ProbeResult {
+	if errors.Is(err, errNoBacklightDevices) || errors.Is(err, fs.ErrNotExist) {
+		return registry.NotApplicable(err.Error())
+	}
+	return registry.Fail(err.Error())
 }
 
 func resolveBacklightDir(baseDir, defaultDevice string) (string, string, error) {
@@ -89,7 +101,7 @@ func resolveBacklightDir(baseDir, defaultDevice string) (string, string, error) 
 		return "", "", fmt.Errorf("no backlight sysfs available: %w", err)
 	}
 	if len(entries) == 0 {
-		return "", "", fmt.Errorf("no backlight devices found under %s", baseDir)
+		return "", "", fmt.Errorf("%w under %s", errNoBacklightDevices, baseDir)
 	}
 	name := entries[0].Name()
 	return filepath.Join(baseDir, name), name, nil

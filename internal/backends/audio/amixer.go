@@ -27,7 +27,7 @@ func AmixerFactory(r execx.Runner) registry.Factory[domain.Audio] {
 		Priority: 40,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, amixerBackendName); !ok {
-				return registry.Fail("amixer not found in PATH")
+				return registry.Missing("amixer")
 			}
 			if _, err := r.Run(amixerBackendName, "sget", amixerMasterCtrl); err != nil {
 				return registry.Fail("amixer cannot read Master control: " + err.Error())

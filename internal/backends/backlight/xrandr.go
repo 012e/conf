@@ -67,13 +67,13 @@ func XrandrFactoryWithEnvFunc(r execx.Runner, getenv func(string) string, defaul
 		Priority: xrandrPriority,
 		Probe: func() registry.ProbeResult {
 			if getenv("WAYLAND_DISPLAY") != "" {
-				return registry.Fail("Wayland session (xrandr only controls X11/XWayland)")
+				return registry.NotApplicable("Wayland session (xrandr only controls X11/XWayland)")
 			}
 			if getenv("DISPLAY") == "" {
-				return registry.Fail("DISPLAY is unset (not in an X11 session)")
+				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
 			}
 			if ok, _ := execx.HasCommand(r, xrandrBackendName); !ok {
-				return registry.Fail("xrandr not found in PATH")
+				return registry.Missing("xrandr")
 			}
 			out, err := r.Run(xrandrBackendName, "--verbose")
 			if err != nil {
@@ -81,6 +81,9 @@ func XrandrFactoryWithEnvFunc(r execx.Runner, getenv func(string) string, defaul
 			}
 			target, err := resolveXrandrOutput(out, resolveOutput())
 			if err != nil {
+				if errors.Is(err, errNoBrightnessOutput) {
+					return registry.NotApplicable(err.Error())
+				}
 				return registry.Fail(err.Error())
 			}
 			return registry.OK(fmt.Sprintf("xrandr output %s", target.Name))
@@ -155,6 +158,8 @@ func ParseXrandrBrightness(out string) []XrandrBrightnessOutput {
 	return results
 }
 
+var errNoBrightnessOutput = errors.New("no active xrandr outputs with brightness support found")
+
 func resolveXrandrOutput(out, defaultOutput string) (XrandrBrightnessOutput, error) {
 	outputs := ParseXrandrBrightness(out)
 	if defaultOutput != "" {
@@ -166,7 +171,7 @@ func resolveXrandrOutput(out, defaultOutput string) (XrandrBrightnessOutput, err
 		return XrandrBrightnessOutput{}, fmt.Errorf("xrandr output %q not found or inactive", defaultOutput)
 	}
 	if len(outputs) == 0 {
-		return XrandrBrightnessOutput{}, errors.New("no active xrandr outputs with brightness support found")
+		return XrandrBrightnessOutput{}, errNoBrightnessOutput
 	}
 	for _, o := range outputs {
 		if o.Primary {

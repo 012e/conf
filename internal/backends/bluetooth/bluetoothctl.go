@@ -20,10 +20,10 @@ func BluetoothctlFactory(r execx.Runner) registry.Factory[domain.Bluetooth] {
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, backendName); !ok {
-				return registry.Fail("bluetoothctl not found in PATH")
+				return registry.Missing("bluetoothctl")
 			}
 			if _, err := r.Run(backendName, "show"); err != nil {
-				return registry.Fail("bluetooth controller unavailable: " + err.Error())
+				return registry.Unreachable("bluetoothctl", "bluetooth controller unavailable: "+err.Error())
 			}
 			return registry.OK("BlueZ controller available")
 		},

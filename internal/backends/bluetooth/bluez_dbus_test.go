@@ -9,6 +9,7 @@ import (
 	"conf/internal/dbusmock"
 	"conf/internal/dbusx"
 	"conf/internal/domain"
+	"conf/internal/registry"
 )
 
 func newTestBluezBackend(t *testing.T, adapters ...*dbusmock.BluezAdapter) (*dbusmock.BluezBus, *bluezBackend) {
@@ -60,7 +61,7 @@ func TestBluezProbe(t *testing.T) {
 		t.Parallel()
 		bus := dbusmock.StartBluez(t)
 		res := bluezFactoryWithDial(dbusx.DialAddress(bus.Addr())).Probe()
-		if res.OK {
+		if res.OK || res.Kind != registry.KindNotApplicable {
 			t.Fatalf("Probe() = %+v, want OK=false", res)
 		}
 		if !strings.Contains(res.Reason, "no Bluetooth adapters") {
@@ -71,7 +72,7 @@ func TestBluezProbe(t *testing.T) {
 	t.Run("fails on invalid bus address", func(t *testing.T) {
 		t.Parallel()
 		res := bluezFactoryWithDial(dbusx.DialAddress("unix:path=/nonexistent")).Probe()
-		if res.OK {
+		if res.OK || res.Kind != registry.KindUnreachable || res.Tool != "bluetoothd" {
 			t.Fatalf("Probe() = %+v, want OK=false", res)
 		}
 	})

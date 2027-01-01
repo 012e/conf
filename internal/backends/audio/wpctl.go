@@ -34,10 +34,10 @@ func WpctlFactory(r execx.Runner) registry.Factory[domain.Audio] {
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, wpctlBackendName); !ok {
-				return registry.Fail("wpctl not found in PATH")
+				return registry.Missing("wpctl")
 			}
 			if _, err := r.Run(wpctlBackendName, "get-volume", wpctlDefaultSink); err != nil {
-				return registry.Fail("wpctl cannot reach PipeWire/WirePlumber: " + err.Error())
+				return registry.Unreachable("wpctl", "wpctl cannot reach PipeWire/WirePlumber: "+err.Error())
 			}
 			return registry.OK("wpctl connected to PipeWire/WirePlumber")
 		},

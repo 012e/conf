@@ -17,10 +17,10 @@ func PowerProfilesFactory(r execx.Runner) registry.Factory[domain.Power] {
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, backendName); !ok {
-				return registry.Fail("powerprofilesctl not found in PATH")
+				return registry.Missing("powerprofilesctl")
 			}
 			if _, err := r.Run(backendName, "get"); err != nil {
-				return registry.Fail("power-profiles-daemon unavailable: " + err.Error())
+				return registry.Unreachable("powerprofilesctl", "power-profiles-daemon unavailable: "+err.Error())
 			}
 			return registry.OK("power-profiles-daemon active")
 		},

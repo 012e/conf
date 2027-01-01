@@ -23,11 +23,11 @@ func xdgUserDirsFactoryWithEnv(r execx.Runner, env xdgEnv) registry.Factory[doma
 		Probe: func() registry.ProbeResult {
 			okDir, dirPath := execx.HasCommand(r, "xdg-user-dir")
 			if !okDir {
-				return registry.Fail("xdg-user-dir not found in PATH")
+				return registry.Missing("xdg-user-dir")
 			}
 			okUpdate, _ := execx.HasCommand(r, "xdg-user-dirs-update")
 			if !okUpdate {
-				return registry.Fail("xdg-user-dirs-update not found in PATH")
+				return registry.Missing("xdg-user-dirs-update")
 			}
 			return registry.OK("xdg-user-dir at " + dirPath)
 		},

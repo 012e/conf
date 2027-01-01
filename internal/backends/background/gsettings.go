@@ -33,12 +33,11 @@ func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string) registr
 		Name:     gsettingsBackendName,
 		Priority: 95,
 		Probe: func() registry.ProbeResult {
-			// Check binary first so empty-PATH probes always report "not found in PATH".
-			if ok, _ := execx.HasCommand(r, gsettingsBackendName); !ok {
-				return registry.Fail("gsettings not found in PATH")
-			}
 			if !isGNOMEDesktop(getenv) {
-				return registry.Fail("not a GNOME/GTK desktop session")
+				return registry.NotApplicable("not a GNOME/GTK desktop session")
+			}
+			if ok, _ := execx.HasCommand(r, gsettingsBackendName); !ok {
+				return registry.Missing("gsettings")
 			}
 			out, err := r.Run(gsettingsBackendName, "list-schemas")
 			if err != nil {
@@ -49,7 +48,7 @@ func GsettingsFactoryWithEnv(r execx.Runner, getenv func(string) string) registr
 					return registry.OK("GNOME background schema available")
 				}
 			}
-			return registry.Fail(gnomeBackgroundSchema + " schema not found")
+			return registry.NotApplicable(gnomeBackgroundSchema + " schema not found")
 		},
 		New: func() (domain.Background, error) {
 			return &gsettingsBackend{r: r}, nil

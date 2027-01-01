@@ -28,10 +28,10 @@ func FehFactoryWithEnv(r execx.Runner, getenv func(string) string, homeFn func()
 		Priority: 90,
 		Probe: func() registry.ProbeResult {
 			if env.getenv(envDisplay) == "" {
-				return registry.Fail("DISPLAY is unset (not in an X11 session)")
+				return registry.NotApplicable("DISPLAY is unset (not in an X11 session)")
 			}
 			if ok, _ := execx.HasCommand(r, fehBackendName); !ok {
-				return registry.Fail("feh not found in PATH")
+				return registry.Missing("feh")
 			}
 			return registry.OK("X11 session with feh")
 		},

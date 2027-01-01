@@ -26,7 +26,7 @@ func xdgMimeFactoryWithEnv(r execx.Runner, env xdgEnv) registry.Factory[domain.D
 		Probe: func() registry.ProbeResult {
 			ok, path := execx.HasCommand(r, xdgMimeBackendName)
 			if !ok {
-				return registry.Fail("xdg-mime not found in PATH")
+				return registry.Missing("xdg-mime")
 			}
 			return registry.OK("xdg-mime at " + path)
 		},

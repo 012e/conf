@@ -17,10 +17,10 @@ func DunstctlFactory(r execx.Runner) registry.Factory[domain.Notify] {
 		Priority: 100,
 		Probe: func() registry.ProbeResult {
 			if ok, _ := execx.HasCommand(r, backendName); !ok {
-				return registry.Fail("dunstctl not found in PATH")
+				return registry.Missing("dunstctl")
 			}
 			if _, err := r.Run(backendName, "is-paused"); err != nil {
-				return registry.Fail("dunst daemon unavailable: " + err.Error())
+				return registry.Unreachable("dunstctl", "dunst daemon unavailable: "+err.Error())
 			}
 			return registry.OK("dunst daemon active")
 		},
