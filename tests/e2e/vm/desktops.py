@@ -57,6 +57,59 @@ COMMON_PACKAGES = (
     "xwayland",
 )
 
+# Run while building the "wm" image. Both window managers get a minimal config, because
+# Debian's own start a first-run wizard (i3) or a bar and a wallpaper.
+WM_PROVISION = r"""
+# xautolock is not in Debian 13, so take the Debian 12 package.
+deb=/tmp/xautolock.deb
+curl -fsSL --retry 3 -o "$deb" https://snapshot.debian.org/archive/debian/20221030T150419Z/pool/main/x/xautolock/xautolock_2.2-8_amd64.deb
+echo "8501ba23325762516ade641a4a4485925d1ceec97d1ec1ea37f38f87747a9d76  $deb" | sha256sum -c -
+sudo apt-get install -y -qq --no-install-recommends "$deb"
+
+# Sway renders in software: the VM's graphics card has no 3D.
+printf 'WLR_RENDERER=pixman\nWLR_NO_HARDWARE_CURSORS=1\n' | sudo tee -a /etc/environment >/dev/null
+
+sudo tee /etc/i3/config >/dev/null <<'EOF'
+# i3 config file (v4)
+font pango:monospace 8
+exec --no-startup-id /usr/local/bin/conf-e2e-session i3 XAUTHORITY I3SOCK
+EOF
+
+sudo tee /etc/sway/config >/dev/null <<'EOF'
+seat * xcursor_theme Adwaita 24
+exec /usr/local/bin/conf-e2e-session sway WAYLAND_DISPLAY SWAYSOCK
+EOF
+
+sudo tee /usr/local/bin/conf-e2e-session >/dev/null <<'EOF'
+#!/bin/sh
+# Arguments: the window manager, then the session variables that only it has.
+wm=$1
+shift
+if [ "$wm" = i3 ]; then
+    # Xorg clones the second monitor onto the first.
+    xrandr --output Virtual-2 --auto --right-of Virtual-1
+    # The X server blanks the screen after 10 minutes, less than the test run.
+    xset s off -dpms
+fi
+dbus-update-activation-environment --systemd DISPLAY XDG_CURRENT_DESKTOP \
+    XDG_SESSION_ID XDG_SESSION_TYPE XDG_SEAT XDG_VTNR "$@"
+systemctl --user start "conf-e2e-$wm.target"
+EOF
+sudo chmod 755 /usr/local/bin/conf-e2e-session
+
+# Neither window manager starts graphical-session.target, which the portal and the idle
+# services expect. Each target also starts one notification daemon: both are installed,
+# and D-Bus activation could pick either.
+for wm in i3:dunst sway:swaync; do
+    printf '[Unit]\nBindsTo=graphical-session.target\nWants=%s.service\n' "${wm#*:}" |
+        sudo tee "/etc/systemd/user/conf-e2e-${wm%:*}.target" >/dev/null
+done
+
+# i3 has no portal configuration of its own, unlike Sway.
+sudo mkdir -p /etc/xdg-desktop-portal
+printf '[preferred]\ndefault=gtk\n' | sudo tee /etc/xdg-desktop-portal/i3-portals.conf >/dev/null
+"""
+
 # Keeps the Wi-Fi tools from affecting the VM until a test starts them.
 WIFI_PROVISION = r"""
 # NetworkManager may only manage the simulated radio, never the card that SSH uses.
@@ -118,6 +171,32 @@ IMAGES = {
         ),
         display_manager="sddm",
     ),
+    "wm": Image(
+        packages=(
+            "adwaita-icon-theme",
+            "curl",
+            "dconf-gsettings-backend",
+            "dunst",
+            "feh",
+            "fonts-dejavu-core",
+            "i3-wm",
+            "i3lock",
+            "lightdm",
+            "polkitd",
+            "procps",
+            "sway",
+            "sway-notification-center",
+            "swayidle",
+            "swaylock",
+            "wlr-randr",
+            "xdg-desktop-portal",
+            "xdg-desktop-portal-gtk",
+            "xserver-xorg",
+            "xss-lock",
+        ),
+        display_manager="lightdm",
+        provision=WM_PROVISION,
+    ),
 }
 
 DESKTOPS = {
@@ -134,6 +213,18 @@ DESKTOPS = {
         sessions={"x11": "*plasma*", "wayland": "*plasma*"},
         dbus_names=("org.kde.KWin", "org.kde.Solid.PowerManagement"),
         ready="plasmashell",
+    ),
+    "i3": Desktop(
+        image="wm",
+        tier=1,
+        sessions={"x11": "i3"},
+        dbus_names=("org.freedesktop.Notifications",),
+    ),
+    "sway": Desktop(
+        image="wm",
+        tier=2,
+        sessions={"wayland": "sway"},
+        dbus_names=("org.erikreider.swaync.cc",),
     ),
 }
 
