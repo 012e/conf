@@ -61,12 +61,14 @@ func TestVisualNotification(t *testing.T) {
 		}
 		return false
 	}
+	sent := 0
 	send := func() (id string) {
 		t.Helper()
+		sent++ // Plasma refuses to show the same text again within a short time
 		// Critical notifications may ignore do-not-disturb. Desktops differ in whether they
 		// show the app icon or the image.
 		id = strings.TrimSpace(testkit.MustRunTool(t, "notify-send", "-p", "-u", "normal", "-i", icon,
-			"-h", "string:image-path:"+icon, "CONFTEST", "conf e2e"))
+			"-h", "string:image-path:"+icon, "CONFTEST", "conf e2e "+strconv.Itoa(sent)))
 		// Some desktops ignore the expire time, so popups are closed by ID.
 		t.Cleanup(func() { closeNotification(t, id) })
 		return id
