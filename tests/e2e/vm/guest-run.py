@@ -235,7 +235,9 @@ def dump_diagnostics(de: str, session: str, log_dir: Path) -> None:
             pass
     print("--- journalctl (last 300 lines) ---", file=sys.stderr, flush=True)
     # Plasma's crash reporter retries all the time in SDDM's session and hides the rest.
-    journal = "journalctl -b --no-pager | grep -v drkonqi-coredump-launcher | tail -n 300"
+    journal = (
+        "journalctl -b --no-pager | grep -v drkonqi-coredump-launcher | tail -n 300"
+    )
     run_best_effort(["sudo", "sh", "-c", journal])
 
 
