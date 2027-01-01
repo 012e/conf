@@ -27,7 +27,7 @@ jobs:
         run: go tool arch-go --color no
 
   e2e:
-    name: e2e tests (docker)
+    name: e2e (headless)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
