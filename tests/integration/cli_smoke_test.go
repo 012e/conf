@@ -322,7 +322,6 @@ func TestMissingDepsEmptyPath(t *testing.T) {
 	// Representative commands requiring external binaries fail cleanly in JSON mode.
 	for _, args := range [][]string{
 		{"--json", "audio", "volume", "get"},
-		{"--json", "display", "monitor", "list"},
 	} {
 		res := testkit.RunConf(t, args, opts...)
 		testkit.AssertCleanJSONError(t, res, 1, "not found in PATH")

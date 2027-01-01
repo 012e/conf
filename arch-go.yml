@@ -198,26 +198,6 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # The display backend additionally talks to Mutter over D-Bus.
-  - package: '^conf/internal/backends/display$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/dbusx$'
-        - '^conf/internal/desktop$'
-        - '^conf/internal/domain$'
-        - '^conf/internal/execx$'
-        - '^conf/internal/fsx$'
-        - '^conf/internal/registry$'
-        - '^conf/internal/tools/.+$'
-      external:
-        - '^github\.com/godbus/dbus/v5(/.+)?$'
-
-  - package: '^conf/internal/backends/display$'
-    shouldNotDependsOn:
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
   # Bluetooth and Wi-Fi backends may additionally use pure-Go godbus/dbus for native D-Bus access.
   - package: '^conf/internal/backends/(bluetooth|wifi)$'
     shouldOnlyDependsOn:
@@ -257,7 +237,7 @@ dependenciesRules:
 
   # Standard CLI subcommand groups: no sibling CLI imports, no TUI/bubbletea,
   # no app/backends/execx/registry/os/exec.
-  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|power)$'
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|display|power)$'
     shouldOnlyDependsOn:
       internal:
         - '^conf/internal/cli$'
@@ -267,41 +247,7 @@ dependenciesRules:
       external:
         - '^github\.com/spf13/cobra$'
 
-  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|power)$'
-    shouldNotDependsOn:
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # Display CLI group additionally hosts interactive `display arrange` via layoutcanvas/bubbletea.
-  - package: '^conf/internal/cli/display$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/cli$'
-        - '^conf/internal/config$'
-        - '^conf/internal/domain$'
-        - '^conf/internal/term$'
-        - '^conf/internal/tui/layoutcanvas$'
-      external:
-        - '^github\.com/spf13/cobra$'
-        - '^charm\.land/bubbletea/v2$'
-
-  - package: '^conf/internal/cli/display$'
-    shouldNotDependsOn:
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
-  # Interactive layout canvas: pure domain + term + bubbletea.
-  - package: '^conf/internal/tui/layoutcanvas$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/domain$'
-        - '^conf/internal/term$'
-      external:
-        - '^charm\.land/bubbletea/v2$'
-
-  - package: '^conf/internal/tui/layoutcanvas$'
+  - package: '^conf/internal/cli/(audio|bluetooth|defaultapps|defaultdirs|display|power)$'
     shouldNotDependsOn:
       standard:
         - '^os/exec$'
@@ -342,25 +288,6 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # Display TUI tab additionally embeds the interactive layout canvas.
-  - package: '^conf/internal/tui/tabs/display$'
-    shouldOnlyDependsOn:
-      internal:
-        - '^conf/internal/cli$'
-        - '^conf/internal/domain$'
-        - '^conf/internal/term$'
-        - '^conf/internal/tui$'
-        - '^conf/internal/tui/layoutcanvas$'
-      external:
-        - '^charm\.land/bubbletea/v2$'
-        - '^charm\.land/lipgloss/v2(/.+)?$'
-
-  - package: '^conf/internal/tui/tabs/display$'
-    shouldNotDependsOn:
-      standard:
-        - '^os/exec$'
-        - '^golang\.org/x/.+$'
-
   # Wi-Fi TUI tab may additionally use pure-Go skip2/go-qrcode for QR sharing.
   - package: '^conf/internal/tui/tabs/wifi$'
     shouldOnlyDependsOn:
@@ -370,7 +297,6 @@ dependenciesRules:
         - '^conf/internal/domain$'
         - '^conf/internal/term$'
         - '^conf/internal/tui$'
-        - '^conf/internal/tui/layoutcanvas$'
       external:
         - '^charm\.land/bubbletea/v2$'
         - '^charm\.land/lipgloss/v2(/.+)?$'

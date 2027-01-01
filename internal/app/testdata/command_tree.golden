@@ -23,17 +23,7 @@ audio mic: list get set
 audio mic list
 audio mic get
 audio mic set
-display: monitor arrange profile brightness
-display monitor: list
-display monitor list
-display arrange
-display profile: list get apply auto save remove
-display profile list
-display profile get
-display profile apply
-display profile auto
-display profile save
-display profile remove
+display: brightness
 display brightness: get set up down
 display brightness get
 display brightness set
