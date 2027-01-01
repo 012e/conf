@@ -3,26 +3,18 @@ FROM golang:1.27-trixie
 RUN apt-get update && apt-get install -y --no-install-recommends \
     alsa-utils \
     dbus \
-    dunst \
-    feh \
-    gsettings-desktop-schemas \
     libasound2-plugins \
-    libglib2.0-bin \
-    libnotify-bin \
     pipewire \
     pipewire-pulse \
     pulseaudio \
     pulseaudio-utils \
     python3 \
     wireplumber \
-    x11-xserver-utils \
     xdg-user-dirs \
     xdg-utils \
-    xwallpaper \
-    xvfb \
     && rm -rf /var/lib/apt/lists/*
 
-# Create an unprivileged user so PulseAudio, PipeWire, and D-Bus behave like a normal desktop session.
+# Create an unprivileged user so PulseAudio, PipeWire, and D-Bus behave like a normal user session.
 RUN useradd -m -s /bin/bash tester
 
 WORKDIR /src
