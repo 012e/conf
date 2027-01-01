@@ -16,6 +16,8 @@ const (
 	// XScreenSaver's default timeout and its longest one, in seconds.
 	xscreensaverDefaultSec = 600
 	xscreensaverMaxSec     = 12 * 3600
+	// xscreensaverNoLockSec is added to the lock delay while the screensaver is off.
+	xscreensaverNoLockSec = 1000 * 3600
 )
 
 // XscreensaverFactory returns the registry factory for XScreenSaver, which ignores
@@ -98,6 +100,9 @@ func (b *xscreensaverBackend) set(on bool, sec int) (domain.SessionState, error)
 	if sec > 0 {
 		c.Set("timeout", xscreensaver.Duration(sec))
 	}
+	if err := setLockDelay(c, on); err != nil {
+		return domain.SessionState{}, err
+	}
 	if err := c.Save(); err != nil {
 		return domain.SessionState{}, err
 	}
@@ -109,4 +114,24 @@ func (b *xscreensaverBackend) set(on bool, sec int) (domain.SessionState, error)
 		err = errors.New("XScreenSaver kept its previous setting")
 	}
 	return st, err
+}
+
+// setLockDelay keeps a disabled XScreenSaver from locking the screen: with its lock option
+// on, it still locks after the timeout plus this delay. Turning that option off instead
+// would lose the user's choice, and locking before suspend.
+func setLockDelay(c *xscreensaver.Config, on bool) error {
+	const key = "lockTimeout"
+	sec, err := c.Seconds(key, 0)
+	if err != nil {
+		return err
+	}
+	// XScreenSaver's own settings window cuts the longer delay to its maximum.
+	postponed := sec >= xscreensaverMaxSec
+	switch {
+	case on && postponed:
+		c.Set(key, xscreensaver.Duration(max(0, sec-xscreensaverNoLockSec)))
+	case !on && !postponed && c.Bool("lock", false):
+		c.Set(key, xscreensaver.Duration(sec+xscreensaverNoLockSec))
+	}
+	return nil
 }
