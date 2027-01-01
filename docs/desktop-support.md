@@ -11,12 +11,14 @@ To see what `conf` detects on your machine, run `conf doctor`.
 | Tier | Desktops | What it means |
 |---|---|---|
 | **1. Supported** | GNOME, KDE Plasma 6, standalone X11 window managers (dwm, i3, bspwm, awesome, Openbox, ...) | Gaps in the matrix are bugs or planned work. Regressions block a release. |
-| **2. Best effort** | Sway, Hyprland, niri, river, labwc, Wayfire, XFCE, Cinnamon, MATE, Budgie, LXQt, LXDE, COSMIC, Pantheon, Deepin, Unity, Enlightenment, KDE Plasma 5 | Has working backends, but no automated test on the real desktop. |
+| **2. Best effort** | Sway, Hyprland, niri, river, labwc, Wayfire, XFCE, Cinnamon, MATE, Budgie, LXQt, LXDE, COSMIC, Pantheon, Deepin, Unity, Enlightenment, KDE Plasma 5 | Has working backends. Some are tested weekly, and a failure does not block a release. |
 
-CI runs the end-to-end suite in real GNOME and KDE Plasma 6 virtual machines, each on X11 and Wayland.
+CI runs the end-to-end suite in real virtual machines. Every pull request tests GNOME and KDE Plasma 6, each on X11 and
+Wayland, and i3, which stands for the X11 window managers. A weekly run adds Sway, XFCE, Cinnamon, MATE, LXQt and LXDE.
 
-**Tier 2 backends have not been run on a live desktop yet.** They were written from each desktop's source code and are
-covered by unit tests with simulated commands and services. Bug reports are welcome.
+**Tier 2 backends may not work on a live desktop yet.** They were written from each desktop's source code and are
+covered by unit tests with simulated commands and services. The weekly tests are new, and the other Tier 2 desktops have
+no test on the real desktop. Bug reports are welcome.
 
 ## Works on any desktop
 
@@ -190,4 +192,4 @@ A new desktop-specific backend should:
 5. Update the matrix on this page and the [implementation notes](implementation-notes.md) in the same change.
 
 A desktop moves to Tier 1 only when it has a desktop VM in CI and someone committed to fixing its regressions.
-Standalone X11 window managers are the current exception: they are Tier 1 without a desktop VM.
+Of the standalone X11 window managers, only i3 has one; `conf` treats the others almost the same way.
