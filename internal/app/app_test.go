@@ -518,10 +518,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"default-apps", "role"},
 		{"default-apps", "mime"},
 		{"default-dirs"},
-		{"personalization"},
-		{"personalization", "background"},
-		{"personalization", "cursor"},
-		{"personalization", "color-scheme"},
 		{"audit"},
 	}
 
@@ -536,9 +532,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		a.Bluetooth = registry.New[domain.Bluetooth]("bluetooth")
 		a.DefaultApps = registry.New[domain.DefaultApps]("default-apps")
 		a.DefaultDirs = registry.New[domain.DefaultDirs]("default-dirs")
-		a.Background = registry.New[domain.Background]("background")
-		a.Cursor = registry.New[domain.Cursor]("cursor")
-		a.ColorScheme = registry.New[domain.ColorScheme]("color-scheme")
 
 		root := a.NewRootCmd()
 		root.SetOut(&out)
@@ -858,27 +851,6 @@ func TestExplicitMissingConfigErrorsAndExitCodes(t *testing.T) {
 		errBuf.Reset()
 		if code := Run(args, &out, &errBuf); code != 2 {
 			t.Errorf("Run(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
-		}
-	}
-}
-
-func TestPersonalizationUsageExitCodes(t *testing.T) {
-	t.Parallel()
-	for _, args := range [][]string{
-		{"personalization", "--backend", "feh"},
-		{"personalization", "background", "set"},
-		{"personalization", "background", "set", "--bg-color", "nope"},
-		{"personalization", "background", "set", "--bg-color", "#1e1e2e", "--mode", "bogus"},
-		{"personalization", "cursor", "set"},
-		{"personalization", "cursor", "set", "--size", "0"},
-		{"personalization", "cursor", "set", "--size", "999"},
-	} {
-		var out, errBuf bytes.Buffer
-		cfg := config.Default()
-		cfg.Audit.Enabled = false
-		a := New(cfg, "", nil, &out, &errBuf)
-		if code := a.Execute(args); code != 2 {
-			t.Errorf("Execute(%v) exited %d, want 2 (stderr: %s)", args, code, errBuf.String())
 		}
 	}
 }

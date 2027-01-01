@@ -11,7 +11,4 @@ const (
 	DomainWifi        = "wifi"
 	DomainDefaultApps = "default-apps"
 	DomainDefaultDirs = "default-dirs"
-	DomainBackground  = "background"
-	DomainCursor      = "cursor"
-	DomainColorScheme = "color-scheme"
 )

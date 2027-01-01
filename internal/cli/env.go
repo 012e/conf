@@ -41,9 +41,6 @@ type Env struct {
 	Wifi        *registry.Registry[domain.Wifi]
 	DefaultApps *registry.Registry[domain.DefaultApps]
 	DefaultDirs *registry.Registry[domain.DefaultDirs]
-	Background  *registry.Registry[domain.Background]
-	Cursor      *registry.Registry[domain.Cursor]
-	ColorScheme *registry.Registry[domain.ColorScheme]
 
 	mutated bool
 }
@@ -128,15 +125,6 @@ func (e *Env) Registries() []DomainRegistry {
 	}
 	if e.DefaultDirs != nil {
 		regs = append(regs, e.DefaultDirs)
-	}
-	if e.Background != nil {
-		regs = append(regs, e.Background)
-	}
-	if e.Cursor != nil {
-		regs = append(regs, e.Cursor)
-	}
-	if e.ColorScheme != nil {
-		regs = append(regs, e.ColorScheme)
 	}
 	return regs
 }

@@ -13,12 +13,9 @@ import (
 	"conf/internal/audit"
 
 	"conf/internal/backends/audio"
-	"conf/internal/backends/background"
 	"conf/internal/backends/backlight"
 	"conf/internal/backends/battery"
 	"conf/internal/backends/bluetooth"
-	"conf/internal/backends/colorscheme"
-	"conf/internal/backends/cursor"
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
 	"conf/internal/backends/display"
@@ -30,7 +27,6 @@ import (
 	clidefaultapps "conf/internal/cli/defaultapps"
 	clidefaultdirs "conf/internal/cli/defaultdirs"
 	clidisplay "conf/internal/cli/display"
-	clipersonalization "conf/internal/cli/personalization"
 	clipower "conf/internal/cli/power"
 	"conf/internal/config"
 	"conf/internal/domain"
@@ -166,45 +162,6 @@ func (a *App) registerBackends() {
 	defaultDirsReg.Register(defaultdirs.UserDirsFactory())
 	defaultDirsReg.Register(defaultdirs.XdgUserDirsFactory(a.Runner))
 
-	backgroundReg := registry.New[domain.Background](domain.DomainBackground)
-	backgroundReg.Register(background.PlasmaFactory(a.Runner))
-	backgroundReg.Register(background.GsettingsFactory(a.Runner))
-	backgroundReg.Register(background.CinnamonFactory(a.Runner))
-	backgroundReg.Register(background.MateFactory(a.Runner))
-	backgroundReg.Register(background.XfceFactory(a.Runner))
-	backgroundReg.Register(background.LxqtFactory(a.Runner))
-	backgroundReg.Register(background.LxdeFactory(a.Runner))
-	backgroundReg.Register(background.CosmicFactory(a.Runner))
-	backgroundReg.Register(background.DeepinFactory(a.Runner))
-	backgroundReg.Register(background.EnlightenmentFactory(a.Runner))
-	backgroundReg.Register(background.SwwwFactory(a.Runner))
-	backgroundReg.Register(background.FehFactory(a.Runner))
-	backgroundReg.Register(background.XwallpaperFactory(a.Runner))
-
-	cursorReg := registry.New[domain.Cursor](domain.DomainCursor)
-	cursorReg.Register(cursor.PlasmaFactory(a.Runner))
-	cursorReg.Register(cursor.GsettingsFactory(a.Runner))
-	cursorReg.Register(cursor.CinnamonFactory(a.Runner))
-	cursorReg.Register(cursor.MateFactory(a.Runner))
-	cursorReg.Register(cursor.XfceFactory(a.Runner))
-	cursorReg.Register(cursor.LxqtFactory(a.Runner))
-	cursorReg.Register(cursor.LxdeFactory(a.Runner))
-	cursorReg.Register(cursor.CosmicFactory())
-	cursorReg.Register(cursor.DeepinFactory(a.Runner))
-	cursorReg.Register(cursor.XcursorFactory(a.Runner))
-
-	colorSchemeReg := registry.New[domain.ColorScheme](domain.DomainColorScheme)
-	colorSchemeReg.Register(colorscheme.PlasmaFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.GsettingsFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.XappFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.PantheonFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.XfceFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.MateFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.LxdeFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.CosmicFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.DeepinFactory(a.Runner))
-	colorSchemeReg.Register(colorscheme.EnlightenmentFactory(a.Runner))
-
 	a.Audio = audioReg
 	a.Display = displayReg
 	a.Backlight = backlightReg
@@ -214,9 +171,6 @@ func (a *App) registerBackends() {
 	a.Wifi = wifiReg
 	a.DefaultApps = defaultAppsReg
 	a.DefaultDirs = defaultDirsReg
-	a.Background = backgroundReg
-	a.Cursor = cursorReg
-	a.ColorScheme = colorSchemeReg
 }
 
 func skipConfigLoad(cmd *cobra.Command) bool {
@@ -362,12 +316,6 @@ func deriveDomainFromCommandPath(commandPath string) string {
 		return domain.DomainBacklight
 	case strings.HasPrefix(commandPath, "power battery"):
 		return domain.DomainBattery
-	case strings.HasPrefix(commandPath, "personalization background"):
-		return domain.DomainBackground
-	case strings.HasPrefix(commandPath, "personalization cursor"):
-		return domain.DomainCursor
-	case strings.HasPrefix(commandPath, "personalization color-scheme"):
-		return domain.DomainColorScheme
 	}
 	if first, _, _ := strings.Cut(commandPath, " "); first != "" {
 		return first
@@ -454,7 +402,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, power, Bluetooth, default applications, default user directories, and personalization with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, display, power, Bluetooth, default applications, and default user directories with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -504,7 +452,6 @@ func (a *App) NewRootCmd() *cobra.Command {
 		clibluetooth.New(a.Env),
 		clidefaultapps.New(a.Env),
 		clidefaultdirs.New(a.Env),
-		clipersonalization.New(a.Env),
 	}
 	for _, cmd := range desktopCmds {
 		cmd.GroupID = groupDesktop
