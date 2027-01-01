@@ -238,7 +238,8 @@ func TestPlasmaWrites(t *testing.T) {
 		}
 	}
 	const key = "kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key Until "
-	want := []string{key + "--type string --notify 2028,3,5,09,7,3", key + "--delete --notify"}
+	const signal = "busctl --user emit /plasmanotifyrc org.kde.kconfig.notify ConfigChanged a{saay} 1 DoNotDisturb 1 5 85 110 116 105 108"
+	want := []string{key + "--type string 2028,3,5,09,7,3", signal, key + "--delete", signal}
 	if !slices.Equal(d.writes, want) {
 		t.Fatalf("writes = %q, want %q", d.writes, want)
 	}

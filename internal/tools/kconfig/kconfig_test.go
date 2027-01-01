@@ -32,7 +32,7 @@ func (r *recorder) LookPath(name string) (string, error) {
 
 func TestCommands(t *testing.T) {
 	t.Parallel()
-	r := &recorder{out: "7\n"}
+	r := &recorder{out: "7\n", missing: "busctl"}
 	g := kconfig.Open(r, "rc").Group("A", "B")
 	watched := kconfig.Open(r, "rc").WithNotify().Group("A")
 
@@ -52,6 +52,22 @@ func TestCommands(t *testing.T) {
 		if r.last != tc.want {
 			t.Errorf("ran %q\nwant %q", r.last, tc.want)
 		}
+	}
+}
+
+// kwriteconfig6 --notify sometimes exits before its signal is sent.
+func TestPlasma6AnnouncesWithBusctl(t *testing.T) {
+	t.Parallel()
+	r := &recorder{}
+	if err := kconfig.Open(r, "rc").WithNotify().Group("A").SetBool("k", true); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"kwriteconfig6 --file rc --group A --key k --type bool true",
+		"busctl --user emit /rc org.kde.kconfig.notify ConfigChanged a{saay} 1 A 1 1 107",
+	}
+	if !slices.Equal(r.all, want) {
+		t.Errorf("ran %q\nwant %q", r.all, want)
 	}
 }
 
