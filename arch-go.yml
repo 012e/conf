@@ -135,19 +135,85 @@ dependenciesRules:
         - '^os/exec$'
         - '^golang\.org/x/.+$'
 
-  # Backends implement domain interfaces, use execx for external commands (never os/exec),
-  # and register via registry. No cross-backend or CLI dependencies, no external libraries.
-  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|notify|power|session)$'
+  # Safe file writes.
+  - package: '^conf/internal/fsx$'
+    shouldNotDependsOn:
+      internal:
+        - '^conf(/.+)?$'
+      external:
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Session detection for backend probes.
+  - package: '^conf/internal/desktop$'
     shouldOnlyDependsOn:
       internal:
-        - '^conf/internal/domain$'
-        - '^conf/internal/execx$'
         - '^conf/internal/registry$'
 
-  - package: '^conf/internal/backends/(audio|background|backlight|battery|cursor|defaultapps|defaultdirs|display|notify|power|session)$'
+  - package: '^conf/internal/desktop$'
     shouldNotDependsOn:
       external:
         - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Reusable wrappers around external CLI tools, shared by backends.
+  - package: '^conf/internal/tools/.+$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/desktop$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/fsx$'
+        - '^conf/internal/registry$'
+        - '^conf/internal/tools/.+$'
+
+  - package: '^conf/internal/tools/.+$'
+    shouldNotDependsOn:
+      external:
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # Backends implement domain interfaces, use execx for external commands (never os/exec),
+  # and register via registry. No cross-backend or CLI dependencies, no external libraries.
+  - package: '^conf/internal/backends/(audio|background|backlight|battery|colorscheme|cursor|defaultapps|defaultdirs|idle|notify|power|session)$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/desktop$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/fsx$'
+        - '^conf/internal/registry$'
+        - '^conf/internal/tools/.+$'
+
+  - package: '^conf/internal/backends/(audio|background|backlight|battery|colorscheme|cursor|defaultapps|defaultdirs|idle|notify|power|session)$'
+    shouldNotDependsOn:
+      external:
+        - '^.+$'
+      standard:
+        - '^os/exec$'
+        - '^golang\.org/x/.+$'
+
+  # The display backend additionally talks to Mutter over D-Bus.
+  - package: '^conf/internal/backends/display$'
+    shouldOnlyDependsOn:
+      internal:
+        - '^conf/internal/dbusx$'
+        - '^conf/internal/desktop$'
+        - '^conf/internal/domain$'
+        - '^conf/internal/execx$'
+        - '^conf/internal/fsx$'
+        - '^conf/internal/registry$'
+        - '^conf/internal/tools/.+$'
+      external:
+        - '^github\.com/godbus/dbus/v5(/.+)?$'
+
+  - package: '^conf/internal/backends/display$'
+    shouldNotDependsOn:
       standard:
         - '^os/exec$'
         - '^golang\.org/x/.+$'

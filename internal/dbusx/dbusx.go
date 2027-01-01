@@ -31,6 +31,11 @@ func ConnectSystemBus() (*dbus.Conn, error) {
 	return dbus.ConnectSystemBus()
 }
 
+// ConnectSessionBus connects to the user's session D-Bus daemon.
+func ConnectSessionBus() (*dbus.Conn, error) {
+	return dbus.ConnectSessionBus()
+}
+
 // ConnectAddress dials addr, authenticates, and performs the D-Bus Hello handshake.
 // The connection is closed if authentication or Hello fails.
 func ConnectAddress(addr string) (*dbus.Conn, error) {

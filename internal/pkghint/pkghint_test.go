@@ -25,6 +25,8 @@ func TestResolverPackage(t *testing.T) {
 		{"commented id", "#ID=arch\nID=debian\n", "bluetoothctl", "bluez"},
 		{"unknown distro", "ID=gentoo\n", "xset", ""},
 		{"empty", "", "xset", ""},
+		{"not packaged", "ID=debian\n", "xidlehook", ""},
+		{"packaged elsewhere", "ID=arch\n", "xidlehook", "xidlehook"},
 		{"unknown tool", "ID=debian\n", "nope", ""},
 	}
 	for _, tt := range tests {
