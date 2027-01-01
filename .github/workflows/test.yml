@@ -43,3 +43,10 @@ jobs:
     uses: ./.github/workflows/e2e-desktop.yml
     with:
       tier: 1
+
+  # Temporary: these run weekly (e2e-weekly.yml) once they have passed here.
+  e2e-desktop-tier2:
+    name: tier 2
+    uses: ./.github/workflows/e2e-desktop.yml
+    with:
+      tier: 2
