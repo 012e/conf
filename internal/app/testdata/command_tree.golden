@@ -1,5 +1,5 @@
 # root sections
-Desktop Settings: audio display power bluetooth default-apps default-dirs personalization tui
+Desktop Settings: audio display power bluetooth default-apps default-dirs tui
 Configuration & Diagnostics: doctor config audit
 Additional Commands: version help completion
 
@@ -68,17 +68,6 @@ default-dirs list
 default-dirs get
 default-dirs set
 default-dirs unset
-personalization: background color-scheme cursor
-personalization background: get set
-personalization background get
-personalization background set
-personalization color-scheme: get set
-personalization color-scheme get
-personalization color-scheme set
-personalization cursor: list get set
-personalization cursor list
-personalization cursor get
-personalization cursor set
 tui
 doctor
 config: show path init

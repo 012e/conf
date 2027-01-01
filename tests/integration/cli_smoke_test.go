@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -61,7 +60,6 @@ func TestCLIBinaryContract(t *testing.T) {
 			{"--color", "purple", "version"},
 			{"display", "--backend", "xrandr"},
 			{"power", "--backend", "powerprofilesctl"},
-			{"personalization", "--backend", "feh"},
 		}
 		for _, args := range usageCases {
 			res := testkit.RunConf(t, args, baseOpts...)
@@ -290,7 +288,6 @@ func TestMissingDepsEmptyPath(t *testing.T) {
 	for dom, want := range map[string]string{
 		domain.DomainDefaultApps: "mimeapps",
 		domain.DomainDefaultDirs: "user-dirs",
-		domain.DomainCursor:      "xcursor",
 	} {
 		if got := selected[dom]; got != want {
 			t.Errorf("domain %q selected = %q, want %q", dom, got, want)
@@ -321,28 +318,6 @@ func TestMissingDepsEmptyPath(t *testing.T) {
 		t.Errorf("default-dirs download = %q, want %q", gotDir.Path, dlDir)
 	}
 	testkit.MustRunConf(t, []string{"default-dirs", "unset", "download"}, opts...)
-
-	// cursor round-trip with a temp icon theme.
-	themeDir := filepath.Join(xdgData, "icons", "TestCursor", "cursors")
-	if err := os.MkdirAll(themeDir, 0o755); err != nil {
-		t.Fatalf("mkdir cursor theme: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(xdgData, "icons", "TestCursor", "index.theme"), []byte("[Icon Theme]\nName=TestCursor\nComment=Integration test cursor\n"), 0o644); err != nil {
-		t.Fatalf("write index.theme: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(themeDir, "left_ptr"), []byte("dummy"), 0o644); err != nil {
-		t.Fatalf("write left_ptr: %v", err)
-	}
-
-	themes := testkit.MustJSON[[]domain.CursorTheme](t, testkit.MustRunConf(t, []string{"--json", "personalization", "cursor", "list"}, opts...).Stdout)
-	if !slices.ContainsFunc(themes, func(ct domain.CursorTheme) bool { return ct.Name == "TestCursor" }) {
-		t.Errorf("cursor list missing TestCursor: %+v", themes)
-	}
-	testkit.MustRunConf(t, []string{"personalization", "cursor", "set", "TestCursor", "--size", "32"}, opts...)
-	curState := testkit.MustJSON[domain.CursorState](t, testkit.MustRunConf(t, []string{"--json", "personalization", "cursor", "get"}, opts...).Stdout)
-	if curState.Theme != "TestCursor" || curState.Size != 32 {
-		t.Errorf("cursor get = %+v, want Theme=TestCursor Size=32", curState)
-	}
 
 	// Representative commands requiring external binaries fail cleanly in JSON mode.
 	for _, args := range [][]string{

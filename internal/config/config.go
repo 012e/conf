@@ -34,16 +34,12 @@ const (
 	AliasInputDevices = "input_devices"
 	AliasDefaultApps  = "default_apps"
 	AliasDefaultDirs  = "default_dirs"
-	AliasBackgrounds  = "backgrounds"
-	AliasCursors      = "cursors"
 )
 
 // Default setting keys used under [defaults].
 const (
-	DefaultBacklight      = "backlight"
-	DefaultBattery        = "battery"
-	DefaultBackgroundMode = "background_mode"
-	DefaultCursorSize     = "cursor_size"
+	DefaultBacklight = "backlight"
+	DefaultBattery   = "battery"
 )
 
 // Audit configuration keys and environment variable overrides.
@@ -173,11 +169,8 @@ var knownDomains = []string{
 	domain.DomainWifi,
 	domain.DomainDefaultApps,
 	domain.DomainDefaultDirs,
-	domain.DomainBackground,
-	domain.DomainCursor,
-	domain.DomainColorScheme,
 }
-var knownDefaults = []string{DefaultBacklight, DefaultBattery, DefaultBackgroundMode, DefaultCursorSize}
+var knownDefaults = []string{DefaultBacklight, DefaultBattery}
 
 // KnownDomains returns a copy of the built-in domain names bound by Load and Parse.
 func KnownDomains() []string {
@@ -338,15 +331,10 @@ func Template() string {
 # wifi = "networkmanager"     # networkmanager | iwd
 # default-apps = "mimeapps"   # mimeapps | xdg-mime
 # default-dirs = "user-dirs"  # user-dirs | xdg-user-dirs
-# background = "feh"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | enlightenment | swww | feh | xwallpaper
-# cursor = "xcursor"          # plasma | gsettings | cinnamon | mate | xfce | lxqt | lxde | cosmic | deepin | xcursor
-# color-scheme = "gsettings"  # plasma | gsettings | xapp | pantheon | xfce | lxde | cosmic | deepin | enlightenment
 
 [defaults]
 # backlight = "intel_backlight"  # sysfs/logind device or xrandr output name
 # battery = "BAT0"               # default battery name for 'power battery get'
-# background_mode = "fill"       # fill | fit | stretch | center | tile | span
-# cursor_size = "24"
 
 [aliases.audio_outputs]
 # speakers / headphones
@@ -363,12 +351,6 @@ func Template() string {
 
 [aliases.default_dirs]
 # dl = "download"
-
-[aliases.backgrounds]
-# nord = "~/Pictures/wallpapers/nord.png"
-
-[aliases.cursors]
-# bibata = "Bibata-Modern-Classic"
 
 [audit]
 # enabled = true
