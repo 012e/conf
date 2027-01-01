@@ -43,8 +43,6 @@ var packages = map[string]string{
 	"kreadconfig6":         "libkf6config-bin,kconfig,kf6-kconfig",
 	"kwriteconfig6":        "libkf6config-bin,kconfig,kf6-kconfig",
 	"busctl":               "systemd",
-	"kscreen-doctor":       "libkscreen-bin,libkscreen,libkscreen",
-	"wlr-randr":            "wlr-randr",
 	"kreadconfig5":         "libkf5config-bin,kconfig5,kf5-kconfig-core",
 	"kwriteconfig5":        "libkf5config-bin,kconfig5,kf5-kconfig-core",
 	"xfconf-query":         "xfconf",

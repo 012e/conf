@@ -9,13 +9,11 @@ import (
 	"conf/internal/term"
 	"conf/internal/tui"
 	bluetoothtab "conf/internal/tui/tabs/bluetooth"
-	displaytab "conf/internal/tui/tabs/display"
 	wifitab "conf/internal/tui/tabs/wifi"
 )
 
 func (a *App) buildTUITabs(p term.Palette) []tui.Tab {
 	return []tui.Tab{
-		displaytab.New(a.Env, p),
 		bluetoothtab.New(a.Env, p),
 		wifitab.New(a.Env, p),
 	}
@@ -24,7 +22,7 @@ func (a *App) buildTUITabs(p term.Palette) []tui.Tab {
 func (a *App) newTUICmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tui [tab]",
-		Short: "Open interactive desktop settings TUI",
+		Short: "Open interactive system settings TUI",
 		Args:  cobra.MaximumNArgs(1),
 		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 			if len(args) > 0 {

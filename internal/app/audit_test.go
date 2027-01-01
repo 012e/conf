@@ -357,10 +357,6 @@ func TestMutatingCommandAnnotationsComplete(t *testing.T) {
 		"display brightness down",
 		"display brightness set",
 		"display brightness up",
-		"display profile apply",
-		"display profile auto",
-		"display profile remove",
-		"display profile save",
 		"power profile set",
 	}
 	if cmd, _, err := root.Find([]string{"display", "brightness", "up"}); err == nil && cmd != nil && cmd.Name() == "up" {

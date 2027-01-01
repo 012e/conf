@@ -161,7 +161,6 @@ func (c *Config) GetDefault(key, fallback string) string {
 // knownDomains lists the canonical domain names registered by internal/app.
 var knownDomains = []string{
 	domain.DomainAudio,
-	domain.DomainDisplay,
 	domain.DomainBacklight,
 	domain.DomainPower,
 	domain.DomainBattery,
@@ -323,7 +322,6 @@ func Template() string {
 
 [backends]
 # audio = "wpctl"     # wpctl | pactl | amixer
-# display = "xrandr"          # mutter | muffin | deepin | kscreen | wlr-randr | xrandr
 # backlight = "logind"        # logind | sysfs | xrandr
 # power = "powerprofilesctl"
 # battery = "sysfs"           # sysfs | upower

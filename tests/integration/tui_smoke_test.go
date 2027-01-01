@@ -36,7 +36,7 @@ func TestTUIShellSmoke(t *testing.T) {
 	if badTab.Code != 2 {
 		t.Errorf("tui nonexistent exit code = %d, want 2", badTab.Code)
 	}
-	for _, want := range []string{"display", "bluetooth", "wifi"} {
+	for _, want := range []string{"bluetooth", "wifi"} {
 		if !strings.Contains(badTab.Stderr, want) {
 			t.Errorf("tui nonexistent stderr missing %q: %q", want, badTab.Stderr)
 		}
@@ -44,7 +44,7 @@ func TestTUIShellSmoke(t *testing.T) {
 
 	// Shell completion lists tabs.
 	comp := testkit.MustRunConf(t, []string{"__complete", "tui", ""}, tuiEnv...)
-	for _, want := range []string{"display", "bluetooth", "wifi"} {
+	for _, want := range []string{"bluetooth", "wifi"} {
 		if !strings.Contains(comp.Stdout, want) {
 			t.Errorf("__complete tui missing %q: %q", want, comp.Stdout)
 		}
@@ -52,14 +52,12 @@ func TestTUIShellSmoke(t *testing.T) {
 
 	// Real PTY interactive shell smoke.
 	s := testkit.StartTUI(t, []string{"tui"}, testkit.WithTUIEnv(tuiEnv...))
-	s.WaitForAll(testkit.DefaultTUITimeout, "Display", "Bluetooth", "Wi-Fi", "j/k move")
+	s.WaitForAll(testkit.DefaultTUITimeout, "Bluetooth", "Wi-Fi", "j/k move")
 
-	s.SendText("3")
-	s.WaitForCursorLine("Wi-Fi", testkit.DefaultTUITimeout)
 	s.SendText("2")
-	s.WaitForCursorLine("Bluetooth", testkit.DefaultTUITimeout)
+	s.WaitForCursorLine("Wi-Fi", testkit.DefaultTUITimeout)
 	s.SendText("1")
-	s.WaitForCursorLine("Display", testkit.DefaultTUITimeout)
+	s.WaitForCursorLine("Bluetooth", testkit.DefaultTUITimeout)
 
 	// Focus content and return to sidebar.
 	s.PressEnter()
@@ -69,20 +67,20 @@ func TestTUIShellSmoke(t *testing.T) {
 
 	// Resize small then back to default.
 	s.Resize(50, 24)
-	s.WaitFor("Display", testkit.DefaultTUITimeout)
+	s.WaitFor("Bluetooth", testkit.DefaultTUITimeout)
 	s.Resize(120, 36)
-	s.WaitFor("Display", testkit.DefaultTUITimeout)
+	s.WaitFor("Bluetooth", testkit.DefaultTUITimeout)
 
 	// Mouse click switches tab.
-	s.ClickText("Bluetooth")
-	s.WaitForCursorLine("Bluetooth", testkit.DefaultTUITimeout)
+	s.ClickText("Wi-Fi")
+	s.WaitForCursorLine("Wi-Fi", testkit.DefaultTUITimeout)
 
 	s.SendText("q")
 	s.MustExitZero(testkit.DefaultTUITimeout)
 
 	// Direct launch exits cleanly with Ctrl+C.
-	s2 := testkit.StartTUI(t, []string{"tui", "display"}, testkit.WithTUIEnv(tuiEnv...))
-	s2.WaitFor("Display", testkit.DefaultTUITimeout)
+	s2 := testkit.StartTUI(t, []string{"tui", "wifi"}, testkit.WithTUIEnv(tuiEnv...))
+	s2.WaitFor("Wi-Fi", testkit.DefaultTUITimeout)
 	s2.PressCtrlC()
 	s2.MustExitZero(testkit.DefaultTUITimeout)
 }

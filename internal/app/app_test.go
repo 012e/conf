@@ -289,14 +289,14 @@ func TestDoctorBackendOverride(t *testing.T) {
 	}
 
 	// Repeatable --backend overrides work across domains and reject malformed/conflicting entries.
-	displayReg := registry.New[domain.Display]("display")
-	displayReg.Register(registry.Factory[domain.Display]{
-		Name:     "xrandr",
+	backlightReg := registry.New[domain.Backlight]("backlight")
+	backlightReg.Register(registry.Factory[domain.Backlight]{
+		Name:     "sysfs",
 		Priority: 90,
 		Probe:    func() registry.ProbeResult { return registry.OK("ready") },
-		New:      func() (domain.Display, error) { return nil, nil },
+		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
 	})
-	a.Display = displayReg
+	a.Backlight = backlightReg
 	audioReg.Register(registry.Factory[domain.Audio]{
 		Name:     "pactl",
 		Priority: 80,
@@ -306,7 +306,7 @@ func TestDoctorBackendOverride(t *testing.T) {
 
 	out.Reset()
 	root = a.NewRootCmd()
-	root.SetArgs([]string{"--json", "doctor", "--backend", "audio=pactl", "--backend", "display=xrandr"})
+	root.SetArgs([]string{"--json", "doctor", "--backend", "audio=pactl", "--backend", "backlight=sysfs"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("repeatable doctor --backend failed: %v", err)
 	}
@@ -320,8 +320,8 @@ func TestDoctorBackendOverride(t *testing.T) {
 		if dr.Domain == "audio" && dr.Selected != "pactl" {
 			t.Errorf("audio selected = %q, want pactl", dr.Selected)
 		}
-		if dr.Domain == "display" && dr.Selected != "xrandr" {
-			t.Errorf("display selected = %q, want xrandr", dr.Selected)
+		if dr.Domain == "backlight" && dr.Selected != "sysfs" {
+			t.Errorf("backlight selected = %q, want sysfs", dr.Selected)
 		}
 	}
 
@@ -346,98 +346,71 @@ func TestDoctorSharedBackendNameAcrossDomains(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
 
-	displayReg := registry.New[domain.Display]("display")
-	displayReg.Register(registry.Factory[domain.Display]{
-		Name:     "xrandr",
+	a.Audio = registry.New[domain.Audio]("audio")
+	a.Audio.Register(registry.Factory[domain.Audio]{
+		Name:     "shared",
 		Priority: 80,
-		Probe:    func() registry.ProbeResult { return registry.OK("display xrandr") },
-		New:      func() (domain.Display, error) { return nil, nil },
+		Probe:    func() registry.ProbeResult { return registry.OK("audio shared") },
+		New:      func() (domain.Audio, error) { return stubAudioNoSwitch{}, nil },
 	})
-	a.Display = displayReg
 
-	backlightReg := registry.New[domain.Backlight]("backlight")
-	backlightReg.Register(registry.Factory[domain.Backlight]{
+	a.Backlight = registry.New[domain.Backlight]("backlight")
+	a.Backlight.Register(registry.Factory[domain.Backlight]{
 		Name:     "logind",
 		Priority: 90,
 		Probe:    func() registry.ProbeResult { return registry.OK("logind ready") },
 		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
 	})
-	backlightReg.Register(registry.Factory[domain.Backlight]{
-		Name:     "xrandr",
+	a.Backlight.Register(registry.Factory[domain.Backlight]{
+		Name:     "shared",
 		Priority: 60,
-		Probe:    func() registry.ProbeResult { return registry.OK("backlight xrandr") },
+		Probe:    func() registry.ProbeResult { return registry.OK("backlight shared") },
 		New:      func() (domain.Backlight, error) { return stubBacklight{}, nil },
 	})
-	a.Backlight = backlightReg
 
-	// Scoped backlight=xrandr overrides only backlight.
-	root := a.NewRootCmd()
-	root.SetArgs([]string{"--json", "doctor", "--backend", "backlight=xrandr"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("doctor --backend backlight=xrandr failed: %v", err)
-	}
-	var scoped struct {
-		Domains []registry.DomainReport `json:"domains"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &scoped); err != nil {
-		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
-	}
-	for _, dr := range scoped.Domains {
-		if dr.Domain == "backlight" {
-			if dr.Selected != "xrandr" {
-				t.Errorf("backlight selected = %q, want xrandr", dr.Selected)
-			}
+	// overridden runs doctor and reports which domains marked "shared" as override.
+	overridden := func(backend string) map[string]bool {
+		t.Helper()
+		out.Reset()
+		root := a.NewRootCmd()
+		root.SetArgs([]string{"--json", "doctor", "--backend", backend})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("doctor --backend %s failed: %v", backend, err)
+		}
+		var payload struct {
+			Domains []registry.DomainReport `json:"domains"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatalf("decode doctor json: %v\n%s", err, out.String())
+		}
+		got := map[string]bool{}
+		for _, dr := range payload.Domains {
 			for _, br := range dr.Backends {
-				if br.Name == "xrandr" && !br.Override {
-					t.Errorf("expected backlight xrandr marked override: %+v", br)
+				if br.Name == "shared" && br.Override {
+					if dr.Selected != "shared" {
+						t.Errorf("%s selected = %q, want shared", dr.Domain, dr.Selected)
+					}
+					got[dr.Domain] = true
 				}
 			}
 		}
-		if dr.Domain == "display" {
-			for _, br := range dr.Backends {
-				if br.Override {
-					t.Errorf("display backend should not be marked override for backlight=xrandr: %+v", br)
-				}
-			}
-		}
+		return got
 	}
 
-	// Bare --backend xrandr overrides both display and backlight without conflict.
-	out.Reset()
-	root = a.NewRootCmd()
-	root.SetArgs([]string{"--json", "doctor", "--backend", "xrandr"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("doctor --backend xrandr failed: %v", err)
+	// A scoped override applies to its domain only.
+	if got := overridden("backlight=shared"); !got["backlight"] || got["audio"] {
+		t.Errorf("backlight=shared overrode %v, want backlight only", got)
 	}
-	var bare struct {
-		Domains []registry.DomainReport `json:"domains"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &bare); err != nil {
-		t.Fatalf("decode doctor json: %v\n%s", err, out.String())
-	}
-	for _, dr := range bare.Domains {
-		if dr.Domain == "display" || dr.Domain == "backlight" {
-			if dr.Selected != "xrandr" {
-				t.Errorf("%s selected = %q, want xrandr", dr.Domain, dr.Selected)
-			}
-			foundOverride := false
-			for _, br := range dr.Backends {
-				if br.Name == "xrandr" && br.Override {
-					foundOverride = true
-				}
-			}
-			if !foundOverride {
-				t.Errorf("expected %s xrandr marked override: %+v", dr.Domain, dr.Backends)
-			}
-		}
+	// A bare name applies to every domain that has it, without conflict.
+	if got := overridden("shared"); !got["backlight"] || !got["audio"] {
+		t.Errorf("bare shared overrode %v, want audio and backlight", got)
 	}
 }
 
-func TestDisplayBrightnessDecoupledFromDisplay(t *testing.T) {
+func TestDisplayBrightnessGet(t *testing.T) {
 	t.Parallel()
 	var out, errBuf bytes.Buffer
 	a := New(config.Default(), "", nil, &out, &errBuf)
-	a.Display = registry.New[domain.Display]("display")
 	a.Backlight = registry.New[domain.Backlight]("backlight")
 	a.Backlight.Register(registry.Factory[domain.Backlight]{
 		Name:     "sysfs",
@@ -452,7 +425,7 @@ func TestDisplayBrightnessDecoupledFromDisplay(t *testing.T) {
 	root := a.NewRootCmd()
 	root.SetArgs([]string{"display", "brightness", "get"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("display brightness get failed without Display backend: %v", err)
+		t.Fatalf("display brightness get failed: %v", err)
 	}
 	if !strings.Contains(out.String(), "65% (650/1000 intel_backlight)") {
 		t.Errorf("unexpected output: %q", out.String())
@@ -507,8 +480,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		{"audio", "speaker"},
 		{"audio", "mic"},
 		{"display"},
-		{"display", "monitor"},
-		{"display", "profile"},
 		{"display", "brightness"},
 		{"power"},
 		{"power", "profile"},
@@ -525,7 +496,6 @@ func TestParentCommandsShowHelpWithoutSubcommand(t *testing.T) {
 		var out, errBuf bytes.Buffer
 		a := New(config.Default(), "", nil, &out, &errBuf)
 		a.Audio = registry.New[domain.Audio]("audio")
-		a.Display = registry.New[domain.Display]("display")
 		a.Backlight = registry.New[domain.Backlight]("backlight")
 		a.Power = registry.New[domain.Power]("power")
 		a.Battery = registry.New[domain.Battery]("battery")

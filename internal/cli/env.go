@@ -33,7 +33,6 @@ type Env struct {
 	NoColor    bool
 
 	Audio       *registry.Registry[domain.Audio]
-	Display     *registry.Registry[domain.Display]
 	Backlight   *registry.Registry[domain.Backlight]
 	Power       *registry.Registry[domain.Power]
 	Battery     *registry.Registry[domain.Battery]
@@ -101,9 +100,6 @@ func (e *Env) Registries() []DomainRegistry {
 	var regs []DomainRegistry
 	if e.Audio != nil {
 		regs = append(regs, e.Audio)
-	}
-	if e.Display != nil {
-		regs = append(regs, e.Display)
 	}
 	if e.Backlight != nil {
 		regs = append(regs, e.Backlight)

@@ -18,7 +18,6 @@ import (
 	"conf/internal/backends/bluetooth"
 	"conf/internal/backends/defaultapps"
 	"conf/internal/backends/defaultdirs"
-	"conf/internal/backends/display"
 	"conf/internal/backends/power"
 	"conf/internal/backends/wifi"
 	"conf/internal/cli"
@@ -123,14 +122,6 @@ func (a *App) registerBackends() {
 	audioReg.Register(audio.PactlFactory(a.Runner))
 	audioReg.Register(audio.AmixerFactory(a.Runner))
 
-	displayReg := registry.New[domain.Display](domain.DomainDisplay)
-	displayReg.Register(display.MutterFactory())
-	displayReg.Register(display.MuffinFactory())
-	displayReg.Register(display.KscreenFactory(a.Runner))
-	displayReg.Register(display.DeepinFactory(a.Runner))
-	displayReg.Register(display.WlrRandrFactory(a.Runner))
-	displayReg.Register(display.XrandrFactory(a.Runner))
-
 	backlightDefault := func() string {
 		return a.Config.GetDefault(config.DefaultBacklight, "")
 	}
@@ -163,7 +154,6 @@ func (a *App) registerBackends() {
 	defaultDirsReg.Register(defaultdirs.XdgUserDirsFactory(a.Runner))
 
 	a.Audio = audioReg
-	a.Display = displayReg
 	a.Backlight = backlightReg
 	a.Power = powerReg
 	a.Battery = batteryReg
@@ -402,7 +392,7 @@ func (a *App) NewRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "conf",
 		Short:         "Control desktop settings from one command",
-		Long:          "conf lets you control audio, display, power, Bluetooth, default applications, and default user directories with one command. It automatically detects which system tools are installed.",
+		Long:          "conf lets you control audio, screen brightness, power, Bluetooth, default applications, and default user directories with one command. It automatically detects which system tools are installed.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
